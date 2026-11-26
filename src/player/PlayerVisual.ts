@@ -2,6 +2,7 @@ import { CatmullRomCurve3, Group, MathUtils, Mesh, TubeGeometry, Vector3 } from 
 import type { Object3D } from 'three';
 import { bloom, face, joint, paint, part } from '../world/Models';
 import { bake } from '../world/Batch';
+import { movement, tripDuration, tripTiming } from '../game/GameConfig';
 import type { Resources } from '../core/Resources';
 import type { PlayerController } from './PlayerController';
 
@@ -80,7 +81,10 @@ export class PlayerVisual {
     this.root.position.y -= player.height;
     this.root.rotation.y = preview ? 0.42 : player.facing;
     const running = player.state === 'moving';
-    if (running) this.stride += dt * 12;
+    if (running) {
+      const pace = Math.hypot(player.velocity.x, player.velocity.z) / movement.speed;
+      this.stride += dt * 12 * Math.max(0.55, pace);
+    }
     const blend = 1 - Math.exp(-13 * dt);
     this.paws.forEach((paw, index) => {
       const phase = this.stride + (index === 0 || index === 3 ? Math.PI : 0);
@@ -98,9 +102,12 @@ export class PlayerVisual {
     if (this.customHeadphones) {
       this.customHeadphones.visible = this.visibility > 0.012;
     }
-    const trip = player.state === 'tripping' ? Math.sin(Math.PI * Math.min(1, player.transition / 0.66)) : 0;
-    this.model.rotation.x = trip * 1.12;
-    this.model.position.y = running ? Math.abs(Math.sin(this.stride)) * 0.07 : 0;
+    const trip = player.state === 'tripping'
+      ? MathUtils.smoothstep(player.transition, 0, tripTiming.fall)
+        * (1 - MathUtils.smoothstep(player.transition, tripTiming.fall + tripTiming.rest, tripDuration))
+      : 0;
+    this.model.rotation.x = trip * 1.36;
+    this.model.position.y = running ? Math.abs(Math.sin(this.stride)) * 0.07 : trip * 0.14;
     if (player.state === 'drowning') this.model.position.y = -player.transition * 1.57;
     const emerge = player.state === 'respawning' ? Math.min(1, 0.86 + player.transition * 0.45) : 1;
     this.model.scale.setScalar(emerge);

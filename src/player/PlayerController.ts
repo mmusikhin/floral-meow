@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { MathUtils, Vector3 } from 'three';
-import { movement as config } from '../game/GameConfig';
+import { movement as config, tripDuration, tripTiming } from '../game/GameConfig';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 
 export type PlayerState = 'idle' | 'moving' | 'jumping' | 'falling' | 'interacting' | 'tripping' | 'drowning' | 'respawning';
@@ -50,7 +50,7 @@ export class PlayerController {
   respawn() { this.state = 'respawning'; this.transition = 0; }
   interact() { this.state = 'interacting'; this.transition = 0; }
 
-  update(dt: number, x: number, z: number, yaw: number, jump: boolean) {
+  update(dt: number, x: number, z: number, yaw: number, jump: boolean, sprint = false) {
     this.previous.copy(this.position);
     this.transition += dt;
     this.immunity = Math.max(0, this.immunity - dt);
@@ -60,14 +60,15 @@ export class PlayerController {
       if (this.transition >= 0.32) this.state = 'idle';
       return;
     }
-    if (this.state === 'tripping' && this.transition >= config.tripDuration) this.state = 'idle';
+    if (this.state === 'tripping' && this.transition >= tripDuration) this.state = 'idle';
     if (this.state === 'interacting' && this.transition >= 0.27) this.state = 'idle';
     const locked = this.state === 'tripping' || this.state === 'interacting';
     if (locked) { x = 0; z = 0; jump = false; }
     const length = Math.hypot(x, z) || 1;
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
-    const targetX = (x * cos + z * sin) / length * config.speed;
-    const targetZ = (x * sin - z * cos) / length * config.speed;
+    const speed = sprint && this.grounded ? config.speed * config.sprintMultiplier : config.speed;
+    const targetX = (x * cos + z * sin) / length * speed;
+    const targetZ = (x * sin - z * cos) / length * speed;
     const rate = (x || z ? config.acceleration : config.braking) * (this.grounded ? 1 : config.airControl);
     const change = 1 - Math.exp(-rate * dt);
     this.velocity.x += (targetX - this.velocity.x) * change;
@@ -105,7 +106,7 @@ export class PlayerController {
     }
     if (!locked && wasGrounded && grounded && tripHit !== undefined && tripHit !== this.tripContact
       && this.tripCooldown === 0 && Math.hypot(this.velocity.x, this.velocity.z) > 2.5) {
-      this.state = 'tripping'; this.transition = 0; this.tripCooldown = 1.12;
+      this.state = 'tripping'; this.transition = 0; this.tripCooldown = tripDuration + tripTiming.cooldown;
       this.velocity.x *= 0.2; this.velocity.z *= 0.2;
       this.tripContact = tripHit;
     } else if (!locked) {

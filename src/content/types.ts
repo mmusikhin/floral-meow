@@ -2,7 +2,10 @@ export type Point = readonly [x: number, z: number];
 export type FlowerKind = 'blue' | 'yellow';
 export type Animal = 'rabbit' | 'fox';
 
-export interface Flower { id: string; kind: FlowerKind; quest: string; at: Point; model?: string }
+export type FlowerRarity = 'common' | 'uncommon' | 'rare';
+export interface Flower {
+  id: string; name: string; rarity: FlowerRarity; kind: FlowerKind; quest: string; at: Point; model?: string;
+}
 export interface NPC { id: string; name: string; role: string; animal: Animal; at: Point; angle: number; model?: string }
 export interface Obstacle {
   id: string; kind: 'solid' | 'jumpable' | 'trip'; look: 'rock' | 'root' | 'log' | 'stone';

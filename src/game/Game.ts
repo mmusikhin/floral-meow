@@ -16,7 +16,7 @@ import { fresh, QuestLog, readSave, writeSave } from '../systems/Progress';
 import type { Settings } from '../systems/Progress';
 import { nearestPoint, nearestTarget } from '../systems/Interaction';
 import { UI } from '../ui/UI';
-import { playerModel, profiles } from './GameConfig';
+import { playerModel, profiles, shortcuts } from './GameConfig';
 import type { Quality } from './GameConfig';
 
 export class Game {
@@ -127,6 +127,7 @@ export class Game {
       this.setting('music', !this.settings.music);
       if (this.ui.modal === 'pause') this.ui.pause(this.settings);
     } else if (action === 'pause') this.pause();
+    else if (action === 'book') this.openBook();
     else if (action === 'close' || action === 'resume') this.close();
     else if (action === 'newGame') this.ui.confirm();
     else if (action === 'cancel') this.pause();
@@ -144,6 +145,11 @@ export class Game {
   private pause() {
     this.freeze();
     this.ui.pause(this.settings);
+  }
+  private openBook() {
+    this.freeze();
+    const collected = this.log.progress.collected;
+    this.ui.book(flowers.filter(flower => collected.includes(flower.id)), flowers.length);
   }
   private close() {
     this.ui.close();
@@ -175,7 +181,17 @@ export class Game {
   }
 
   private simulate(dt: number) {
-    if (this.input.take('KeyM')) this.action('music');
+    if (this.input.take('Key' + shortcuts.music)) this.action('music');
+    if (this.input.take('Key' + shortcuts.pause)) {
+      if (this.ui.modal === 'none') this.pause();
+      else if (this.ui.modal === 'pause') this.close();
+      return;
+    }
+    if (this.input.take('Key' + shortcuts.book)) {
+      if (this.ui.modal === 'none') this.openBook();
+      else if (this.ui.modal === 'book') this.close();
+      return;
+    }
     if (this.input.take('Escape')) {
       if (this.ui.modal === 'none') this.pause();
       else if (this.ui.modal === 'confirm') this.pause();
@@ -183,11 +199,11 @@ export class Game {
       return;
     }
     if (!this.started || this.ui.modal !== 'none') return;
-    const { x, z } = this.input.axis();
+    const { x, z, sprint } = this.input.axis();
     const jumped = this.input.take('Space');
     const interact = this.input.take('KeyE');
     const previousState = this.player.state;
-    this.player.update(dt, x, z, this.camera.yaw, jumped);
+    this.player.update(dt, x, z, this.camera.yaw, jumped, sprint);
     const { position, grounded } = this.player;
     if (previousState !== 'jumping' && this.player.state === 'jumping') this.audio.play('jump');
     if (this.player.state === 'drowning' && this.player.transition >= 0.57) {

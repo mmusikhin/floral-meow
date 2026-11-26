@@ -92,13 +92,26 @@ kbd {
 }
 .buttons { display: flex; gap: 8px; right: var(--gutter); bottom: var(--gutter); pointer-events: auto; }
 .icon {
-  display: grid; place-items: center; border-radius: 50%; width: 42px; height: 42px;
-  background: #f8efd9; border: 1px solid #ffffeb; color: #385340; font-size: 21px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: 99px; min-width: 60px; height: 42px; padding: 0 9px;
+  background: #f8efd9; border: 1px solid #ffffeb; color: #385340; font-size: 20px; font-weight: 700;
   box-shadow: 0 3px 8px #21382739;
 }
 .icon:hover { background: #ffda94; }
 #music[aria-pressed='false'] { background: #e1e1ca; color: #728071; }
-#music[aria-pressed='false']::after { content: ''; position: absolute; width: 17px; height: 2px; background: #526e5c; transform: rotate(-37deg); }
+.icon kbd { background: #e5eacb; border: 1px solid #ccd4ad; box-shadow: 0 1px 0 #bac39c; }
+.music-symbol { position: relative; }
+#music[aria-pressed='false'] .music-symbol::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 17px; height: 2px; background: #526e5c; transform: translate(-50%, -50%) rotate(-37deg);
+}
+.book-symbol {
+  position: relative; display: block; width: 18px; height: 14px;
+  border: 1.75px solid currentColor; border-radius: 3px 3px 4px 4px;
+}
+.book-symbol::after {
+  content: ''; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid currentColor;
+}
 #prompt {
   bottom: 15%; left: 50%; translate: -50%; padding: 8px 13px 8px 8px;
   display: flex; align-items: center; gap: 8px; background: #253e32ed; color: #fff7e2;
@@ -112,7 +125,7 @@ kbd {
 }
 #shade { background: #294955; opacity: 0; }
 #modal { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; }
-#modal:is(.pause,.confirm) { background: #21372f8c; }
+#modal:is(.pause,.confirm,.book) { background: #21372f8c; }
 #modal.dialogue { align-items: end; background: linear-gradient(0deg, #1b3829a1, transparent 55%); padding-bottom: max(23px, 7vh); }
 .panel {
   background: #f9f0d8; color: var(--ink); border: 1px solid #fff8e6; border-radius: 22px;
@@ -129,6 +142,33 @@ kbd {
   border-radius: 99px; padding: 9px 15px; font-weight: 650;
 }
 .ghost:hover { background: #e0e4bd; }
+.flower-book {
+  width: min(540px, 100%); max-height: 100%; min-height: 0;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px;
+  padding-left: clamp(26px, 4vw, 42px);
+  box-shadow: inset 8px 0 #b18455, inset 11px 0 #e6cda3, 0 14px 45px #1a32297a;
+}
+.book-header { display: flex; justify-content: space-between; gap: 8px 16px; align-items: baseline; flex-wrap: wrap; }
+.book-header h2 { font: bold clamp(24px, 3vw, 38px)/1 Georgia, serif; letter-spacing: -0.035em; margin: 0; }
+.book-header p { color: #546a4c; font-size: 13px; font-weight: 700; margin: 0; }
+.book-entries { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.book-entries:focus-visible { outline: 2px solid #d5964b; outline-offset: -2px; border-radius: 6px; }
+.book-empty { padding: 16px 0; color: #53684e; }
+.book-entry {
+  display: grid; grid-template-columns: 29px minmax(0, 1fr) auto; gap: 9px;
+  align-items: center; padding: 6px 1px; border-bottom: 1px solid #ddcfaa;
+}
+.flower-symbol {
+  display: grid; place-items: center; width: 26px; aspect-ratio: 1; border-radius: 50%;
+  background: #e5e8c7; font-size: 19px;
+}
+.flower-symbol.blue { color: #495f9e; background: #e1e4f2; }
+.flower-symbol.yellow { color: #92611f; background: #f5e0a6; }
+.flower-rarity { border-radius: 20px; padding: 3px 7px; font-size: 11px; font-weight: 750; }
+.flower-rarity.common { color: #3f5a3a; background: #e6eacc; }
+.flower-rarity.uncommon { color: #365e75; background: #dde8e9; }
+.flower-rarity.rare { color: #6c4974; background: #eee2ed; }
+.flower-book > .ghost { justify-self: start; }
 .menu { width: min(420px, 100%); max-height: 100%; overflow-y: auto; }
 .fields { display: grid; gap: 12px; margin: 22px 0; }
 .fields label { display: flex; gap: 10px; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; }
@@ -148,7 +188,7 @@ kbd {
   .objective { width: min(51vw, 223px); padding: 9px 10px; }
   .objective p { font-size: 15px; }
   #count { padding: 3px 6px; }
-  .controls { gap: 6px; padding: 6px; }
+  .controls { gap: 6px; padding: 6px; bottom: calc(var(--gutter) + 49px); }
   .controls span { gap: 3px; font-size: 10px; }
   #notice { top: auto; bottom: 25%; }
 }

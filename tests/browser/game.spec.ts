@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { flowers, gate, npcs, river, water } from '../../src/content/world';
 import type { Point } from '../../src/content/types';
+import { cameraConfig } from '../../src/game/GameConfig';
 import { SAVE_KEY } from '../../src/systems/Progress';
 import type { Progress } from '../../src/systems/Progress';
 
@@ -20,7 +21,7 @@ async function denyPointerLock(page: Page) {
 async function begin(page: Page) { await page.getByRole('button', { name: 'Begin exploring' }).click(); }
 
 async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' = 'walk') {
-  return page.evaluate(async ({ x, z, mode }) => {
+  return page.evaluate(async ({ x, z, mode, sensitivity }) => {
     const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     const key = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
     const start = window.floralDebug.snapshot();
@@ -29,8 +30,8 @@ async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' 
     const canvas = document.querySelector('canvas#view')!;
     const pointer = { pointerId: 777, button: 0, bubbles: true };
     canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX: 0 }));
-    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: -diff / 0.003 }));
-    window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: -diff / 0.003 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: diff / sensitivity }));
+    window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: diff / sensitivity }));
     await frame(); await frame();
     if (mode !== 'fall') {
       for (let i = 0; i < 20 && !window.floralDebug.snapshot().grounded; i++) await frame();
@@ -62,7 +63,7 @@ async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' 
       if (current.state === 'drowning') throw new Error('Drowned after landing near ' + JSON.stringify({ x, z, current }));
     } while (performance.now() - settle < 280 || !current.grounded && performance.now() - settle < 1400);
     return current;
-  }, { x, z, mode });
+  }, { x, z, mode, sensitivity: cameraConfig.sensitivity });
 }
 async function visit(page: Page, at: Point, mode: 'walk' | 'jump' = 'walk', tolerance = 0.9) {
   const result = await moveTo(page, at, mode);
@@ -93,6 +94,11 @@ test('plays both quests, crosses both ways and preserves the right bank and flow
   await expect(page.getByRole('dialog')).toBeHidden();
   await interact(page, 'Accept quest');
   await expect(page.locator('#count')).toHaveText('0/5');
+  await page.keyboard.press('b');
+  const book = page.getByRole('dialog', { name: 'Flower book' });
+  await expect(book).toContainText('No flowers collected yet.');
+  await page.keyboard.press('b');
+  await expect(book).toBeHidden();
   const blues = flowers.filter(flower => flower.kind === 'blue');
   for (const [index, flower] of blues.entries()) {
     await visit(page, flower.at);
@@ -105,6 +111,11 @@ test('plays both quests, crosses both ways and preserves the right bank and flow
       await page.reload();
       await begin(page);
       await expect(page.locator('#count')).toHaveText('1/5');
+      await page.keyboard.press('b');
+      await expect(book.getByRole('listitem')).toHaveCount(1);
+      await expect(book.getByRole('listitem')).toContainText(flower.name);
+      await page.keyboard.press('b');
+      await expect(book).toBeHidden();
       await visit(page, flower.at);
       await expect(page.locator('#prompt')).toBeHidden();
     }
@@ -157,12 +168,18 @@ test('plays both quests, crosses both ways and preserves the right bank and flow
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('#objective')).toHaveText('Wander to your heart’s content.');
   expect((await state(page)).progress.completed).toEqual(['blue-flowers', 'yellow-flowers']);
+  await page.keyboard.press('b');
+  await expect(book.getByRole('listitem')).toHaveCount(flowers.length);
+  await expect(book).toContainText('9 / 9 collected');
+  await expect(book.getByText('Rare', { exact: true })).toHaveCount(2);
+  await page.keyboard.press('b');
+  await expect(book).toBeHidden();
 
   expect((await state(page)).listening).toBe(true);
   await page.keyboard.press('m');
   await expect.poll(async () => (await state(page)).listening).toBe(false);
   await expect(page.getByRole('button', { name: 'Music', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('p');
   await page.getByRole('button', { name: 'New game', exact: true }).click();
   await page.getByRole('button', { name: 'New game', exact: true }).click();
   await expect(page.locator('#objective')).toHaveText('Meet Pip');
@@ -191,7 +208,16 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   await frame.getByRole('button', { name: 'Begin exploring' }).click();
   await expect.poll(() => iframe.evaluate(() => document.pointerLockElement)).toBeNull();
   await page.mouse.move(650, 365); await page.mouse.down(); await page.mouse.move(765, 390, { steps: 6 }); await page.mouse.up();
-  await expect.poll(() => iframe.evaluate(() => window.floralDebug.snapshot().yaw)).not.toBe(yaw);
+  await expect.poll(() => iframe.evaluate(() => window.floralDebug.snapshot().yaw)).toBeGreaterThan(yaw);
+  for (const key of ['M', 'P', 'B']) await expect(frame.locator('.buttons kbd', { hasText: key })).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(frame.getByRole('dialog', { name: 'Taking a breather' })).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(frame.getByRole('dialog')).toBeHidden();
+  await page.keyboard.press('b');
+  await expect(frame.getByRole('dialog', { name: 'Flower book' })).toBeVisible();
+  await page.keyboard.press('b');
+  await expect(frame.getByRole('dialog')).toBeHidden();
 
   await page.keyboard.down('w');
   await iframe.evaluate(() => window.dispatchEvent(new Event('blur')));

@@ -14,8 +14,8 @@ export class OrbitCamera {
   constructor(private readonly physics: PhysicsWorld) {}
 
   input(dx: number, dy: number, zoom: number) {
-    this.yaw -= dx * config.sensitivity;
-    this.pitch = MathUtils.clamp(this.pitch + dy * config.sensitivity, 0.06, 1.16);
+    this.yaw += dx * config.sensitivity;
+    this.pitch = MathUtils.clamp(this.pitch + dy * config.sensitivity, config.minPitch, config.maxPitch);
     this.distance = MathUtils.clamp(this.distance + zoom * 0.53, config.near, config.far);
   }
   reset(point: Vector3, facing: number) {

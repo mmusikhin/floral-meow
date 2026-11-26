@@ -1,4 +1,8 @@
-const codes = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','KeyM','Escape']);
+import { shortcuts } from '../game/GameConfig';
+
+const globalCodes = new Set(['Escape', ...Object.values(shortcuts).map(key => 'Key' + key)]);
+const codes = new Set([...globalCodes, 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
+  'Space', 'KeyE', 'ShiftLeft', 'ShiftRight']);
 export class Input {
   readonly keys = new Set<string>();
   private readonly presses = new Set<string>();
@@ -10,8 +14,8 @@ export class Input {
   constructor(readonly surface: HTMLCanvasElement) {
     window.addEventListener('keydown', event => {
       if (!codes.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
-      const control = event.target instanceof HTMLElement && !!event.target.closest('input,select,button,textarea');
-      if (control && !this.enabled && event.code !== 'Escape' && event.code !== 'KeyM') return;
+      const control = event.target instanceof HTMLElement && !!event.target.closest('input,select,button,textarea,[tabindex="0"]');
+      if (control && !this.enabled && !globalCodes.has(event.code)) return;
       event.preventDefault();
       if (!event.repeat && !this.keys.has(event.code)) this.presses.add(event.code);
       this.keys.add(event.code);
@@ -45,7 +49,11 @@ export class Input {
   take(code: string) { return this.presses.delete(code); }
   axis() {
     const has = (a: string, b: string) => Number(this.keys.has(a) || this.keys.has(b));
-    return { x: has('KeyD','ArrowRight') - has('KeyA','ArrowLeft'), z: has('KeyW','ArrowUp') - has('KeyS','ArrowDown') };
+    return {
+      x: has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft'),
+      z: has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown'),
+      sprint: Boolean(has('ShiftLeft', 'ShiftRight')),
+    };
   }
   orbit() {
     const result = { dx: this.dx, dy: this.dy, zoom: this.zoom };

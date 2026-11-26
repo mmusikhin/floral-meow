@@ -8,11 +8,11 @@ export const meadow: Zone = {
   paths: [[[0, 18], [0.7, 12], [0.35, 8], [-0.65, 4], [-1, -1], [-0.1, -6], [0.85, -12], [0, gate.z]]],
   npcs: [{ id: 'pip', name: 'Pip', role: 'The gardener', animal: 'rabbit', at: [-1.65, 5.3], angle: 0.28 }],
   flowers: [
-    { id: 'blue-fern', kind: 'blue', quest: 'blue-flowers', at: [3.1, 4.1] },
-    { id: 'blue-garden', kind: 'blue', quest: 'blue-flowers', at: [-4.1, 0.2] },
-    { id: 'blue-boulder', kind: 'blue', quest: 'blue-flowers', at: [7.2, -4.9] },
-    { id: 'blue-willow', kind: 'blue', quest: 'blue-flowers', at: [-8.2, -9.4] },
-    { id: 'blue-gate', kind: 'blue', quest: 'blue-flowers', at: [3.7, -13.8] },
+    { id: 'blue-fern', name: 'Blue Flax', rarity: 'common', kind: 'blue', quest: 'blue-flowers', at: [3.1, 4.1] },
+    { id: 'blue-garden', name: 'Woodland Violet', rarity: 'common', kind: 'blue', quest: 'blue-flowers', at: [-4.1, 0.2] },
+    { id: 'blue-boulder', name: 'Cornflower', rarity: 'uncommon', kind: 'blue', quest: 'blue-flowers', at: [7.2, -4.9] },
+    { id: 'blue-willow', name: 'Willow Iris', rarity: 'rare', kind: 'blue', quest: 'blue-flowers', at: [-8.2, -9.4] },
+    { id: 'blue-gate', name: 'Meadow Bellflower', rarity: 'uncommon', kind: 'blue', quest: 'blue-flowers', at: [3.7, -13.8] },
   ],
   obstacles: [
     { id: 'meadow-boulder', kind: 'solid', look: 'rock', at: [8.5, -6.3], size: [2.5, 1.6, 2.3] },
@@ -35,10 +35,10 @@ export const river: Zone = {
     [[0, water.north], [0.3, -44], [-0.25, -48.5]]],
   npcs: [{ id: 'finch', name: 'Finch', role: 'The river watcher', animal: 'fox', at: [-2.1, -22.1], angle: -0.18 }],
   flowers: [
-    { id: 'yellow-bank', kind: 'yellow', quest: 'yellow-flowers', at: [-3.4, -43.3] },
-    { id: 'yellow-islet', kind: 'yellow', quest: 'yellow-flowers', at: [3.6, -44.3] },
-    { id: 'yellow-fern', kind: 'yellow', quest: 'yellow-flowers', at: [6.4, -48.4] },
-    { id: 'yellow-willow', kind: 'yellow', quest: 'yellow-flowers', at: [-5.2, -49.7] },
+    { id: 'yellow-bank', name: 'Marsh Marigold', rarity: 'common', kind: 'yellow', quest: 'yellow-flowers', at: [-3.4, -43.3] },
+    { id: 'yellow-islet', name: 'Meadow Buttercup', rarity: 'common', kind: 'yellow', quest: 'yellow-flowers', at: [3.6, -44.3] },
+    { id: 'yellow-fern', name: 'Golden Yarrow', rarity: 'uncommon', kind: 'yellow', quest: 'yellow-flowers', at: [6.4, -48.4] },
+    { id: 'yellow-willow', name: 'Yellow Daylily', rarity: 'rare', kind: 'yellow', quest: 'yellow-flowers', at: [-5.2, -49.7] },
   ],
   obstacles: [
     ...stones.map((at, i) => ({ id: 'stone-' + (i + 1), kind: 'jumpable', look: 'stone', at,

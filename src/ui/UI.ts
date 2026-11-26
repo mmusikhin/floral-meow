@@ -1,10 +1,11 @@
-import { TITLE } from '../game/GameConfig';
+import { shortcuts, TITLE } from '../game/GameConfig';
 import { text } from '../content/strings';
+import type { Flower } from '../content/types';
 import type { Settings } from '../systems/Progress';
 import { Minimap } from './Minimap';
 
-export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm';
-type Action = 'begin' | 'music' | 'pause' | 'resume' | 'newGame' | 'cancel' | 'reset' | 'close';
+export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book';
+type Action = 'begin' | 'music' | 'book' | 'pause' | 'resume' | 'newGame' | 'cancel' | 'reset' | 'close';
 export class UI {
   readonly surface: HTMLCanvasElement;
   readonly minimap: Minimap;
@@ -46,12 +47,20 @@ export class UI {
         <div id="notice" role="status" hidden></div>
         <div class="controls">
           <span><kbd>WASD</kbd> ${text.move}</span>
+          <span><kbd>SHIFT</kbd> ${text.sprint}</span>
           <span><kbd>SPACE</kbd> ${text.jump}</span>
           <span><kbd>E</kbd> ${text.interact}</span>
         </div>
         <div class="buttons">
-          <button id="music" class="icon" data-action="music" title="${text.music} (M)" aria-label="${text.music}">♫</button>
-          <button class="icon" data-action="pause" title="${text.pause} (Esc)" aria-label="${text.pause}">Ⅱ</button>
+          <button id="music" class="icon" data-action="music" title="${text.music} (${shortcuts.music})" aria-label="${text.music}" aria-keyshortcuts="${shortcuts.music}">
+            <span class="music-symbol" aria-hidden="true">♫</span><kbd aria-hidden="true">${shortcuts.music}</kbd>
+          </button>
+          <button class="icon" data-action="book" title="${text.book} (${shortcuts.book})" aria-label="${text.book}" aria-keyshortcuts="${shortcuts.book}">
+            <span class="book-symbol" aria-hidden="true"></span><kbd aria-hidden="true">${shortcuts.book}</kbd>
+          </button>
+          <button class="icon" data-action="pause" title="${text.pause} (${shortcuts.pause})" aria-label="${text.pause}" aria-keyshortcuts="${shortcuts.pause}">
+            <span aria-hidden="true">Ⅱ</span><kbd aria-hidden="true">${shortcuts.pause}</kbd>
+          </button>
         </div>
       </div>
       <div id="start"><button class="primary" data-action="begin">${text.begin} <span aria-hidden="true">↗</span></button><p>${text.enter}</p></div>
@@ -70,7 +79,7 @@ export class UI {
     });
     this.modalRoot.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
-      const controls = [...this.modalRoot.querySelectorAll<HTMLElement>('button,input,select')];
+      const controls = [...this.modalRoot.querySelectorAll<HTMLElement>('button,input,select,[tabindex="0"]')];
       const first = controls[0], last = controls.at(-1);
       if (event.shiftKey && document.activeElement === first) { last?.focus(); event.preventDefault(); }
       if (!event.shiftKey && document.activeElement === last) { first?.focus(); event.preventDefault(); }
@@ -131,6 +140,35 @@ export class UI {
     const button = this.modalRoot.querySelector<HTMLButtonElement>('#reply')!;
     button.textContent = label;
     button.onclick = action;
+  }
+  book(flowers: readonly Flower[], total: number) {
+    this.show('book', `<section class="panel flower-book" role="dialog" aria-modal="true" aria-labelledby="book-title">
+      <header class="book-header"><h2 id="book-title">${text.book}</h2><p>${text.bookCount(flowers.length, total)}</p></header>
+      <ul class="book-entries" tabindex="0"></ul>
+      <button class="ghost" data-action="close">${text.close}</button>
+    </section>`);
+    const list = this.modalRoot.querySelector('.book-entries')!;
+    if (!flowers.length) {
+      const empty = document.createElement('li');
+      empty.className = 'book-empty';
+      empty.textContent = text.bookEmpty;
+      list.append(empty);
+    }
+    for (const flower of flowers) {
+      const entry = document.createElement('li');
+      entry.className = 'book-entry';
+      const icon = document.createElement('span');
+      icon.className = 'flower-symbol ' + flower.kind;
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = '✿';
+      const name = document.createElement('strong');
+      name.textContent = flower.name;
+      const rarity = document.createElement('small');
+      rarity.className = 'flower-rarity ' + flower.rarity;
+      rarity.textContent = text.rarity[flower.rarity];
+      entry.append(icon, name, rarity);
+      list.append(entry);
+    }
   }
   pause(settings: Settings) {
     this.show('pause', `<section class="panel menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">
