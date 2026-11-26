@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "FLORAL MEOW",
+  "tagline": "auto",
+  "description": "A cozy 3D adventure about a kitten who gathers flowers for new friends and hops across a sunny river.",
+  "genre": "auto",
+  "kind": "game",
+  "build": {
+    "command": "npm run build",
+    "output": "dist"
+  },
+  "controls": "auto",
+  "players": {
+    "mode": "single"
+  }
+}

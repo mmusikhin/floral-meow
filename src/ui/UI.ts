@@ -1,0 +1,163 @@
+import { TITLE } from '../game/GameConfig';
+import { text } from '../content/strings';
+import type { Settings } from '../systems/Progress';
+import { Minimap } from './Minimap';
+
+export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm';
+type Action = 'begin' | 'music' | 'pause' | 'resume' | 'newGame' | 'cancel' | 'reset' | 'close';
+export class UI {
+  readonly surface: HTMLCanvasElement;
+  readonly minimap: Minimap;
+  readonly debug: HTMLPreElement;
+  private readonly overlay: HTMLElement;
+  private readonly start: HTMLElement;
+  private readonly modalRoot: HTMLElement;
+  private readonly objective: HTMLElement;
+  private readonly prompt: HTMLElement;
+  private readonly notice: HTMLElement;
+  private readonly zone: HTMLElement;
+  private readonly musician: HTMLButtonElement;
+  private readonly label: HTMLElement;
+  private readonly shade: HTMLElement;
+  private readonly count: HTMLElement;
+  private toastTimer = 0;
+  private previousFocus: HTMLElement | null = null;
+  modal: Modal = 'none';
+
+  constructor(root: HTMLElement, private readonly action: (action: Action) => void,
+    private readonly setting: (key: keyof Settings, value: boolean | number | string) => void) {
+    root.innerHTML = `
+      <canvas id="view" aria-label="${TITLE}" tabindex="-1"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+      <div id="hud">
+        <header class="brand">
+          <span class="brand-flower" aria-hidden="true">✿</span><h1>${TITLE}</h1>
+        </header>
+        <section class="objective" aria-label="${text.objective}">
+          <div class="objective-kicker"><span aria-hidden="true">✦</span> ${text.diary}</div>
+          <div class="objective-row"><p id="objective" aria-live="polite"></p><span id="count" hidden></span></div>
+        </section>
+        <aside class="navigation" aria-label="${text.map}">
+          <div class="map-shell"><canvas id="map" aria-label="${text.map}"></canvas><span class="north" aria-hidden="true">N</span></div>
+          <span id="zone"></span>
+        </aside>
+        <div id="npc-label" class="npc-label" hidden></div>
+        <div id="prompt" hidden><kbd>E</kbd><span></span></div>
+        <div id="notice" role="status" hidden></div>
+        <div class="controls">
+          <span><kbd>WASD</kbd> ${text.move}</span>
+          <span><kbd>SPACE</kbd> ${text.jump}</span>
+          <span><kbd>E</kbd> ${text.interact}</span>
+        </div>
+        <div class="buttons">
+          <button id="music" class="icon" data-action="music" title="${text.music} (M)" aria-label="${text.music}">♫</button>
+          <button class="icon" data-action="pause" title="${text.pause} (Esc)" aria-label="${text.pause}">Ⅱ</button>
+        </div>
+      </div>
+      <div id="start"><button class="primary" data-action="begin">${text.begin} <span aria-hidden="true">↗</span></button><p>${text.enter}</p></div>
+      <div id="shade" aria-hidden="true"></div>
+      <div id="modal" hidden></div><pre id="debug" hidden></pre>`;
+    const get = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+    this.surface = get<HTMLCanvasElement>('#view');
+    this.minimap = new Minimap(get<HTMLCanvasElement>('#map'));
+    this.debug = get('#debug'); this.overlay = get('#hud'); this.start = get('#start'); this.modalRoot = get('#modal');
+    this.objective = get('#objective'); this.prompt = get('#prompt'); this.notice = get('#notice');
+    this.zone = get('#zone'); this.musician = get<HTMLButtonElement>('#music'); this.label = get('#npc-label');
+    this.shade = get('#shade'); this.count = get('#count');
+    root.addEventListener('click', event => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-action]') : null;
+      if (button?.dataset.action) this.action(button.dataset.action as Action);
+    });
+    this.modalRoot.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') return;
+      const controls = [...this.modalRoot.querySelectorAll<HTMLElement>('button,input,select')];
+      const first = controls[0], last = controls.at(-1);
+      if (event.shiftKey && document.activeElement === first) { last?.focus(); event.preventDefault(); }
+      if (!event.shiftKey && document.activeElement === last) { first?.focus(); event.preventDefault(); }
+    });
+  }
+
+  started(value: boolean) {
+    this.start.hidden = value;
+    this.overlay.classList.toggle('playing', value);
+    if (value) this.surface.focus({ preventScroll: true });
+  }
+  setZone(name: string) { if (this.zone.textContent !== name) this.zone.textContent = name; }
+  setObjective(message: string, count?: string) {
+    if (this.objective.textContent !== message) this.objective.textContent = message;
+    if (this.count.textContent !== (count || '')) this.count.textContent = count ?? '';
+    this.count.hidden = count === undefined;
+  }
+  setMusic(on: boolean) { this.musician.setAttribute('aria-pressed', String(on)); }
+  setPrompt(message?: string) {
+    const label = this.prompt.lastElementChild!;
+    if (label.textContent !== (message ?? '')) label.textContent = message ?? '';
+    this.prompt.hidden = !message;
+  }
+  npcLabel(message?: string, x = 0, y = 0) {
+    this.label.hidden = !message;
+    if (!message) return;
+    if (this.label.textContent !== message) this.label.textContent = message;
+    this.label.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
+  }
+  fade(value: number) { this.shade.style.opacity = String(value); }
+  toast(message: string) {
+    window.clearTimeout(this.toastTimer);
+    this.notice.textContent = message; this.notice.hidden = false;
+    this.toastTimer = window.setTimeout(() => { this.notice.hidden = true; }, 2750);
+  }
+  clearToast() { window.clearTimeout(this.toastTimer); this.notice.hidden = true; }
+
+  private show(modal: Modal, markup: string, initial?: string) {
+    if (this.modal === 'none') this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.modal = modal; this.modalRoot.className = modal; this.modalRoot.innerHTML = markup;
+    this.modalRoot.hidden = false;
+    this.modalRoot.querySelector<HTMLElement>(initial ?? 'button')?.focus({ preventScroll: true });
+  }
+  close() {
+    this.modal = 'none'; this.modalRoot.hidden = true; this.modalRoot.replaceChildren();
+    if (this.previousFocus?.isConnected) this.previousFocus.focus({ preventScroll: true });
+    this.previousFocus = null;
+  }
+  dialogue(name: string, role: string, message: string, label: string, action: () => void) {
+    this.show('dialogue', `<section class="dialog-card panel" role="dialog" aria-modal="true" aria-labelledby="speaker">
+      <div class="speaker"><div id="speaker"></div><small id="role"></small></div>
+      <p id="line"></p><div class="modal-actions">
+      <button class="primary" id="reply"></button><button class="ghost" data-action="close">${text.close}</button>
+      </div></section>`, '#reply');
+    this.modalRoot.querySelector('#speaker')!.textContent = name;
+    this.modalRoot.querySelector('#role')!.textContent = role;
+    this.modalRoot.querySelector('#line')!.textContent = message;
+    const button = this.modalRoot.querySelector<HTMLButtonElement>('#reply')!;
+    button.textContent = label;
+    button.onclick = action;
+  }
+  pause(settings: Settings) {
+    this.show('pause', `<section class="panel menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <h2 id="pause-title">${text.paused}</h2>
+      <div class="fields">
+        <label>${text.music} <input data-setting="music" type="checkbox" ${settings.music ? 'checked' : ''}></label>
+        <label>${text.volume} <input data-setting="volume" type="range" min="0" max="1" step="0.01" value="${settings.volume}"></label>
+        <label>${text.effects} <input data-setting="effects" type="checkbox" ${settings.effects ? 'checked' : ''}></label>
+        <label>${text.fxVolume} <input data-setting="fxVolume" type="range" min="0" max="1" step="0.01" value="${settings.fxVolume}"></label>
+        <label>${text.quality} <select data-setting="quality">${(['low', 'medium', 'high'] as const).map(value =>
+          `<option value="${value}" ${settings.quality === value ? 'selected' : ''}>${text[value]}</option>`).join('')}</select></label>
+      </div>
+      <div class="modal-actions"><button class="primary" data-action="resume">${text.resume}</button>
+        <button class="ghost" data-action="newGame">${text.newGame}</button></div>
+      </section>`, '[data-action="resume"]');
+    for (const element of this.modalRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-setting]')) {
+      element.oninput = () => {
+        const key = element.dataset.setting as keyof Settings;
+        const value = element instanceof HTMLInputElement ? element.type === 'checkbox' ? element.checked : element.valueAsNumber : element.value;
+        this.setting(key, value);
+      };
+    }
+  }
+  confirm() {
+    this.show('confirm', `<section class="panel menu" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">${text.confirm}</h2><p>${text.resetWarning}</p>
+      <div class="modal-actions"><button class="primary" data-action="cancel">${text.cancel}</button>
+        <button class="ghost" data-action="reset">${text.newGame}</button></div></section>`);
+  }
+}

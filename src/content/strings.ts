@@ -1,0 +1,18 @@
+export const text = {
+  diary: 'Field notes', objective: 'Your next step', talk: 'Talk', collect: 'Gather',
+  begin: 'Begin exploring', clickCamera: 'Click the meadow to use mouse look',
+  enter: 'Click to look around. You can also drag the meadow.',
+  map: 'Minimap', music: 'Music', pause: 'Pause', paused: 'Taking a breather',
+  resume: 'Resume', newGame: 'New game', confirm: 'Start a new adventure?',
+  resetWarning: 'Your field notes and collected flowers will be cleared.',
+  cancel: 'Cancel', accept: 'Accept quest', deliver: 'Give flowers', continue: 'Continue',
+  close: 'Close', volume: 'Music volume', effects: 'Sound effects', fxVolume: 'Effects volume',
+  quality: 'Graphics quality', low: 'Low', medium: 'Medium', high: 'High',
+  move: 'Move', jump: 'Jump', interact: 'Interact', look: 'Look', drag: 'Mouse / drag',
+  speak: (name: string) => 'Meet ' + name, return: (name: string) => 'Return to ' + name,
+  gateOpen: 'The willow gate is open', checkpoint: 'Resting spot saved',
+  complete: 'Adventure complete', wander: 'Wander to your heart’s content.',
+  gathered: (kind: string) => kind === 'blue' ? 'Blue flower gathered' : 'Yellow flower gathered',
+  error: 'The meadow couldn’t open. Enable WebGL 2 or try a different browser.',
+  retry: 'Try again', loading: 'Growing the meadow…',
+};
