@@ -1,7 +1,8 @@
+import { slotKeys } from '../content/equipment';
 import { shortcuts } from '../game/GameConfig';
 
 const globalCodes = new Set(['Escape', ...Object.values(shortcuts).map(key => 'Key' + key)]);
-const codes = new Set([...globalCodes, 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
+const codes = new Set([...globalCodes, ...slotKeys, 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'Space', 'KeyE', 'ShiftLeft', 'ShiftRight']);
 export class Input {
   readonly keys = new Set<string>();
@@ -9,6 +10,7 @@ export class Input {
   private dx = 0; private dy = 0; private zoom = 0;
   private drag: number | null = null;
   private lastX = 0; private lastY = 0;
+  private dragDistance = 0;
   enabled = false;
 
   constructor(readonly surface: HTMLCanvasElement) {
@@ -24,19 +26,27 @@ export class Input {
     surface.addEventListener('pointerdown', event => {
       if (!this.enabled || event.button !== 0) return;
       this.drag = event.pointerId;
+      this.dragDistance = 0;
       this.lastX = event.clientX; this.lastY = event.clientY;
       try { surface.setPointerCapture(event.pointerId); } catch { /* Old or restricted browser. */ }
     });
     window.addEventListener('pointermove', event => {
       if (!this.enabled) return;
-      if (document.pointerLockElement === surface) {
+      if (this.locked) {
         this.dx += event.movementX; this.dy += event.movementY;
       } else if (event.pointerId === this.drag) {
-        this.dx += event.clientX - this.lastX; this.dy += event.clientY - this.lastY;
+        const x = event.clientX - this.lastX, y = event.clientY - this.lastY;
+        this.dragDistance += Math.hypot(x, y);
+        this.dx += x; this.dy += y;
         this.lastX = event.clientX; this.lastY = event.clientY;
       }
     });
-    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    window.addEventListener('pointerup', event => {
+      if (event.pointerId !== this.drag || event.button !== 0) return;
+      if (this.enabled && (this.locked || this.dragDistance < 5)) this.presses.add('MouseLeft');
+      this.drag = null;
+    });
+    for (const name of ['pointercancel', 'lostpointercapture']) {
       window.addEventListener(name, () => { this.drag = null; });
     }
     surface.addEventListener('wheel', event => {
@@ -64,12 +74,13 @@ export class Input {
     this.keys.clear(); this.presses.clear(); this.drag = null;
     this.dx = this.dy = this.zoom = 0;
   }
+  get locked() { return document.pointerLockElement === this.surface; }
   lock() {
-    if (document.pointerLockElement === this.surface) return;
+    if (this.locked) return;
     try { void this.surface.requestPointerLock?.()?.catch(() => undefined); }
     catch { /* Drag remains available when pointer lock is forbidden. */ }
   }
   release() {
-    if (document.pointerLockElement === this.surface) document.exitPointerLock?.();
+    if (this.locked) document.exitPointerLock?.();
   }
 }

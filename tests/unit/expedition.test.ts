@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { caveEntry, caveExit, caveOpeningZ, caveX, forestOpening, forestPosition, twigs } from '../../src/content/cave';
+import { fish } from '../../src/content/fish';
+import { CaveChallenge } from '../../src/systems/CaveChallenge';
+import { Fishing, castDuration } from '../../src/systems/Fishing';
+
+describe('Hush Cave', () => {
+  it('recognizes the full doorway even during a jump and maps it to the forest', () => {
+    const cave = new CaveChallenge();
+    expect(cave.step(1 / 60, caveX + 1.08, caveOpeningZ + 0.02, 0)).toBeUndefined();
+    expect(cave.step(1 / 60, caveX + 1.08, caveOpeningZ - 0.02, 1.82)).toBe('exit');
+    expect(forestPosition(caveX + 1.08, caveOpeningZ - 0.02)[0]).toBeCloseTo(forestOpening[0] - 1.08);
+    expect(forestPosition(caveX + 1.08, caveOpeningZ - 0.02)[1]).toBeCloseTo(forestOpening[1] + 0.02);
+  });
+  it('waits for a second noise while the same creatures are still stirring, then permits a reset', () => {
+    const cave = new CaveChallenge();
+    const at = (point: readonly [number, number], feet = 0, dt = 1 / 60) => cave.step(dt, ...point, feet);
+    expect(at(twigs[0], 0.4)).toBeUndefined();
+    expect(at(twigs[0])).toBe('stir');
+    expect(cave.listeners.has(0)).toBe(true);
+    expect(at(twigs[0])).toBeUndefined();
+    expect(at(twigs[1])).toBe('wake');
+    expect(at(caveExit, 0, 0.51)).toBe('eaten');
+    cave.reset();
+    expect(cave.warning).toBe(0);
+    expect(cave.listeners.size).toBe(0);
+    expect(at(twigs[0])).toBe('stir');
+    expect(at(caveEntry.at, 0, 3.15)).toBeUndefined();
+    expect(at(twigs[1])).toBe('stir');
+    expect(cave.attack).toBe(0);
+    expect(at(caveExit)).toBe('exit');
+  });
+});
+
+describe('fishing', () => {
+  it('requires waiting for a bite and reeling before the float rises', () => {
+    const [bank, water] = [[0, 0], [0, -4]] as const;
+    const fishing = new Fishing(() => 0.05);
+    fishing.cast(bank, water);
+    expect(fishing.phase).toBe('casting');
+    expect(fishing.step(castDuration / 2)).toBeUndefined();
+    expect(fishing.castProgress).toBeCloseTo(0.5);
+    expect(fishing.reel()).toBeUndefined();
+    expect(fishing.step(castDuration / 2)).toBe('landed');
+    expect(fishing.castProgress).toBeNull();
+    expect(fishing.phase).toBe('waiting');
+    expect(fishing.step(2)).toBe('bite');
+    expect(fishing.step(1.31)).toBe('missed');
+    expect(fishing.reel()).toBeUndefined();
+    fishing.cast(bank, water);
+    expect(fishing.step(castDuration + 2)).toBe('bite');
+    expect(fishing.reel()?.id).toBe('willow-roach');
+    expect(fishing.reel()).toBeUndefined();
+  });
+
+  it('has six common, three rare and three legendary specimens with weighted catches', () => {
+    expect(fish.map(entry => entry.rarity)).toEqual([
+      ...Array(6).fill('common'), ...Array(3).fill('rare'), ...Array(3).fill('legendary'),
+    ]);
+    for (const [sample, rarity] of [[0.719, 'common'], [0.72, 'rare'], [0.95, 'legendary']] as const) {
+      const rolls = [0, sample, 0.5];
+      const fishing = new Fishing(() => rolls.shift()!);
+      fishing.cast([0, 0], [0, -2]);
+      fishing.step(castDuration + 2);
+      expect(fishing.reel()?.rarity).toBe(rarity);
+    }
+  });
+});

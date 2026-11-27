@@ -1,70 +1,141 @@
-import { CatmullRomCurve3, Group, MathUtils, Mesh, TubeGeometry, Vector3 } from 'three';
+import { CatmullRomCurve3, Group, MathUtils, Mesh, SphereGeometry, TubeGeometry, Vector3 } from 'three';
 import type { Object3D } from 'three';
-import { bloom, face, joint, paint, part } from '../world/Models';
+import { bloom, branch, joint, paint, part } from '../world/Models';
 import { bake } from '../world/Batch';
 import { movement, tripDuration, tripTiming } from '../game/GameConfig';
 import type { Resources } from '../core/Resources';
+import { EquipmentVisual, rodCastAngle } from './EquipmentVisual';
+import type { FlowerKind } from '../content/types';
+import type { Accessory, Equipment } from '../content/equipment';
+import { swingDuration } from './PlayerController';
 import type { PlayerController } from './PlayerController';
+import { catCoat } from './CatTextures';
+
+function sculptSphere(width: number, height: number,
+  shape: (x: number, y: number, z: number) => [number, number, number]) {
+  const geometry = new SphereGeometry(1, width, height);
+  const positions = geometry.getAttribute('position');
+  for (let i = 0; i < positions.count; i++) {
+    positions.setXYZ(i, ...shape(positions.getX(i), positions.getY(i), positions.getZ(i)));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+const headGeometry = sculptSphere(20, 14, (x, y, z) => {
+  const cheeks = Math.exp(-11 * (y + 0.29) ** 2);
+  const muzzle = Math.max(0, z) * (0.19 * Math.exp(-9 * x * x - 20 * (y + 0.49) ** 2)
+    + 0.035 * cheeks);
+  return [x * (1 + cheeks * 0.10 - y * 0.065), Math.sign(y) * Math.abs(y) ** 0.78, z + muzzle];
+});
+const bodyGeometry = sculptSphere(14, 10, (x, y, z) => [x * (1 - 0.15 * y), y, z]);
+const footGeometry = sculptSphere(12, 8, (x, y, z) => [
+  x * (1 - y * 0.19),
+  y < -0.57 ? -0.57 + (y + 0.57) * 0.16 : y,
+  z * (1 - 0.13 * y) - MathUtils.smoothstep(y, -0.08, 0.89) * 0.36,
+]);
+const cupGeometry = sculptSphere(14, 10, (x, y, z) => [
+  Math.sign(x) * Math.abs(x) ** 0.81, y, Math.sign(z) * Math.abs(z) ** 0.85,
+]);
+
 
 export class PlayerVisual {
   readonly root = new Group();
   private readonly model = joint(this.root, 'cat');
+  private readonly mounts = joint(this.root, 'mount');
+  private frogPace = 0;
+  private readonly held = new EquipmentVisual(this.model, this.mounts);
   private readonly body = joint(this.model, 'body');
-  private readonly head = joint(this.model, 'head', 0, 1.06, 0.035);
+  private readonly head = joint(this.model, 'head', 0, 0.985, 0.037);
   private readonly tail = joint(this.model, 'tail', 0, 0.4, -0.22);
   private readonly headphones = joint(this.head, 'headphones');
+  private readonly shades = joint(this.head, 'sunglasses');
+  private readonly bow = joint(this.head, 'ribbon-bow', 0.339, 0.317, 0.245);
   private readonly paws: Group[] = [];
+  private readonly flower = joint(this.model, 'held-flower', -0.34, 0.41, 0.28);
+  private readonly flowerHeads: Group[] = [];
   private stride = 0;
   private customHeadphones?: Object3D;
   private visibility = 1;
 
   constructor() {
-    const fur = 0xb49480, shade = 0x846b61, cream = 0xf6debf;
-    part(this.body, 'ball', fur, 0, 0.49, 0, 0.31, 0.37, 0.265);
-    part(this.body, 'ball', cream, 0, 0.49, 0.18, 0.213, 0.275, 0.105);
-    part(this.head, 'ball', fur, 0, 0, 0, 0.448, 0.365, 0.375);
-    part(this.head, 'ball', cream, 0, -0.173, 0.145, 0.357, 0.164, 0.258);
-    face(this.head, 0.171, 0.006, 0.333, cream, 0xb97572);
+    const ivory = 0xffe9df;
+    const body = new Mesh(bodyGeometry, paint(0xffffff, catCoat.body));
+    body.position.y = 0.411;
+    body.scale.set(0.31, 0.389, 0.274);
+    this.body.add(body);
+    const face = new Mesh(headGeometry, paint(0xffffff, catCoat.head));
+    face.scale.set(0.478, 0.381, 0.391);
+    this.head.add(face);
     for (const side of [-1, 1]) {
-      const ear = joint(this.head, 'ear', side * 0.293, 0.258, -0.031);
-      ear.rotation.z = -side * 0.23;
-      part(ear, 'cone', fur, 0, 0.09, 0, 0.228, 0.475, 0.177).rotation.y = Math.PI / 4;
-      part(ear, 'cone', 0xd59690, 0, 0.085, 0.104, 0.158, 0.32, 0.079).rotation.y = Math.PI / 4;
-      part(this.head, 'ball', shade, side * 0.145, 0.256, 0.246, 0.043, 0.11, 0.039).rotation.z = side * 0.34;
-      part(this.head, 'ball', shade, side * 0.33, 0.058, 0.222, 0.085, 0.025, 0.045).rotation.z = side * 0.24;
-      part(this.head, 'ball', 0xd49289, side * 0.28, -0.122, 0.271, 0.064, 0.035, 0.031);
+      const ear = joint(this.head, 'ear', side * 0.322, 0.258, -0.075);
+      ear.rotation.z = -side * 0.41;
+      part(ear, 'cone', 0x9b827e, 0, 0.033, 0, 0.193, 0.267, 0.17).rotation.y = Math.PI / 4;
+      part(ear, 'cone', 0xc8a4a0, 0, 0.016, 0.086, 0.126, 0.165, 0.069).rotation.y = Math.PI / 4;
       for (const front of [false, true]) {
-        const paw = joint(this.model, 'paw', side * (front ? 0.29 : 0.19), front ? 0.49 : 0.175, front ? 0.05 : 0.13);
+        const paw = joint(this.model, 'paw', side * (front ? 0.238 : 0.154), front ? 0.592 : 0.177,
+          front ? 0.025 : 0.085);
         if (front) {
-          paw.rotation.z = side * 0.12;
-          part(paw, 'ball', fur, 0, -0.08, 0.04, 0.112, 0.164, 0.099);
-          part(paw, 'ball', cream, 0, -0.192, 0.067, 0.097, 0.087, 0.098);
-        } else part(paw, 'ball', cream, 0, -0.084, 0.056, 0.136, 0.101, 0.172);
+          paw.rotation.z = side * 0.57;
+          part(paw, 'ball', 0xffffff, 0, -0.105, 0.035, 0.109, 0.192, 0.111, catCoat.paws);
+        } else {
+          const foot = new Mesh(footGeometry, paint(0xffffff, catCoat.paws));
+          foot.position.set(0, -0.022, 0.043);
+          foot.scale.set(0.144, 0.216, 0.145);
+          paw.add(foot);
+        }
+
         this.paws.push(paw);
       }
-      part(this.headphones, 'ball', 0xb7b3a6, side * 0.45, 0.035, -0.045, 0.133, 0.191, 0.154);
-      part(this.headphones, 'ball', 0xfffaf0, side * 0.507, 0.046, -0.045, 0.124, 0.21, 0.16);
-      part(this.headphones, 'ball', 0xe8ddd2, side * 0.606, 0.047, -0.042, 0.026, 0.096, 0.094);
+      part(this.headphones, 'ball', 0xcbb4aa, side * 0.456, -0.028, 0.014, 0.112, 0.213, 0.178);
+      const cup = new Mesh(cupGeometry, paint(ivory));
+      cup.position.set(side * 0.508, -0.023, 0.009);
+      cup.scale.set(0.132, 0.245, 0.205);
+      cup.rotation.z = -0.068 * side;
+      this.headphones.add(cup);
     }
-    part(this.head, 'ball', shade, 0, 0.28, 0.221, 0.048, 0.11, 0.071);
     const strap = new CatmullRomCurve3([
-      new Vector3(-0.49, 0.11, -0.075), new Vector3(-0.39, 0.388, -0.115),
-      new Vector3(0, 0.495, -0.135), new Vector3(0.39, 0.388, -0.115), new Vector3(0.49, 0.11, -0.075),
+      new Vector3(-0.533, 0.083, -0.018), new Vector3(-0.406, 0.363, -0.035),
+      new Vector3(0, 0.484, -0.043), new Vector3(0.406, 0.363, -0.035), new Vector3(0.533, 0.083, -0.018),
     ]);
-    this.headphones.add(new Mesh(new TubeGeometry(strap, 24, 0.069, 8, false), paint(0xfffaf0)));
-    bloom(this.headphones, -0.344, 0.355, 0.143, 0xfff2d8, 0.091).rotation.x = Math.PI / 2.25;
+    const band = new TubeGeometry(strap, 20, 0.065, 8, false);
+    band.scale(1, 1, 1.48);
+    this.headphones.add(new Mesh(band, paint(ivory)));
+    bloom(this.headphones, -0.339, 0.316, 0.242, 0xffeee8, 0.101, 0xf0bb50).rotation.x = Math.PI / 2.2;
+    for (const side of [-1, 1]) {
+      const lens = part(this.shades, 'ball', 0x30323c, side * 0.188, -0.046, 0.364, 0.159, 0.124, 0.048);
+      lens.rotation.y = side * 0.24;
+      part(this.shades, 'box', 0x30323c, side * 0.322, 0.009, 0.283, 0.035, 0.032, 0.239).rotation.y = -side * 0.51;
+      part(this.shades, 'ball', 0x62616b, side * 0.185 - 0.038, -0.015, 0.404, 0.038, 0.009, 0.01).rotation.z = 0.39;
+      part(this.bow, 'ball', 0xd98c9e, side * 0.085, 0.009, 0, 0.092, 0.067, 0.046).rotation.z = side * 0.39;
+      part(this.bow, 'leaf', 0xb66c86, side * 0.046, -0.075, -0.012, 0.036, 0.077, 0.028).rotation.z = side * 0.41;
+    }
+    part(this.shades, 'box', 0x32333d, 0, -0.034, 0.394, 0.116, 0.027, 0.028);
+    part(this.bow, 'ball', 0xf0acb8, 0, 0, 0.03, 0.049, 0.052, 0.037);
+    this.bow.rotation.z = -0.13;
+    bake(this.bow); bake(this.shades);
+    this.bow.visible = this.shades.visible = false;
+    branch(this.flower, 0x668849, new Vector3(0, -0.12, 0), new Vector3(-0.12, 0.43, 0.07), 0.024);
+    part(this.flower, 'leaf', 0x80a556, -0.138, 0.13, 0.06, 0.104, 0.042, 0.071).rotation.z = 0.62;
+    part(this.flower, 'leaf', 0x799e52, 0.013, 0.205, 0.031, 0.116, 0.039, 0.065).rotation.z = 0.52;
+    for (const [kind, tint] of [['yellow', 0xf0c360], ['blue', 0x9ba9eb], ['pink', 0xe592b2]] as const) {
+      const head = bloom(this.flower, -0.12, 0.43, 0.074, tint, 0.133, 0xf3cb77);
+      head.name = kind; head.rotation.x = 0.34;
+      bake(head); this.flowerHeads.push(head);
+    }
+    this.flower.visible = false;
     const brush = new CatmullRomCurve3([
-      new Vector3(0, 0, 0), new Vector3(0.015, 0.013, -0.28),
-      new Vector3(0.15, 0.12, -0.52), new Vector3(0.26, 0.33, -0.62),
+      new Vector3(0, 0, 0), new Vector3(0.027, -0.055, -0.245),
+      new Vector3(0.164, -0.022, -0.458), new Vector3(0.255, 0.115, -0.526),
     ]);
-    this.tail.add(new Mesh(new TubeGeometry(brush, 14, 0.087, 8, false), paint(fur)));
-    part(this.tail, 'ball', shade, 0.257, 0.326, -0.62, 0.088, 0.098, 0.089);
-    part(this.body, 'leaf', 0xc98656, 0.07, 0.72, 0.24, 0.2, 0.077, 0.098).rotation.z = -0.27;
+    this.tail.add(new Mesh(new TubeGeometry(brush, 14, 0.105, 7, false), paint(0xffffff, catCoat.tail)));
+    part(this.tail, 'ball', 0x82706a, 0.255, 0.115, -0.526, 0.106, 0.109, 0.107);
     bake(this.headphones, true);
     for (const ear of this.head.children) if (ear instanceof Group && ear.name === 'ear') bake(ear);
     for (const group of [this.body, this.head, this.tail, ...this.paws]) bake(group);
   }
 
+  rodTip(target: Vector3) { return this.held.rodTip.getWorldPosition(target); }
   get listening() { return this.headphones.visible; }
 
   async useModel(resources: Resources, path: string) {
@@ -76,21 +147,42 @@ export class PlayerVisual {
     if (headphones) this.customHeadphones = headphones;
   }
 
-  update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean) {
+  update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean, item?: Equipment | null, accessory?: Accessory | null, flower?: FlowerKind, cast: number | null = null) {
+    this.flower.visible = !!flower;
+    this.flowerHeads.forEach(head => { head.visible = head.name === flower; });
+    this.shades.visible = accessory === 'shades';
+    this.bow.visible = accessory === 'bow';
     this.root.position.lerpVectors(player.previous, player.position, alpha);
     this.root.position.y -= player.height;
-    this.root.rotation.y = preview ? 0.42 : player.facing;
+    this.root.rotation.y = preview ? 0.71 : player.facing;
     const running = player.state === 'moving';
     if (running) {
       const pace = Math.hypot(player.velocity.x, player.velocity.z) / movement.speed;
       this.stride += dt * 12 * Math.max(0.55, pace);
     }
+    const swingAmount = player.attackTimer > 0 ? Math.sin(Math.PI * player.attackTimer / swingDuration) : 0;
+    const mounted = item === 'frog';
+    const hop = mounted && (player.state === 'jumping' || player.state === 'falling')
+      ? MathUtils.clamp(player.velocity.y / 7, -1, 1) : 0;
+    const landing = Math.min(1, player.landing / 0.18);
+    const walking = mounted && running && player.grounded;
+    const pace = walking ? Math.min(1.25, Math.hypot(player.velocity.x, player.velocity.z) / movement.speed) : 0;
+    this.frogPace = walking || player.grounded ? MathUtils.damp(this.frogPace, pace, 13, dt) : 0;
+    const frogStep = Math.sin(this.stride) * this.frogPace;
+    const frogRise = Math.abs(frogStep) * 0.045;
+    const castAngle = rodCastAngle(cast);
+    this.held.update(item, swingAmount, hop, landing, frogStep, frogRise, castAngle);
     const blend = 1 - Math.exp(-13 * dt);
     this.paws.forEach((paw, index) => {
       const phase = this.stride + (index === 0 || index === 3 ? Math.PI : 0);
       const swing = running ? Math.sin(phase) * (index % 2 ? 0.44 : 0.64)
         : player.state === 'jumping' ? -0.46 : player.state === 'falling' ? 0.23 : 0;
-      paw.rotation.x = MathUtils.lerp(paw.rotation.x, swing, blend);
+      const grip = index === 1 && item === 'sword' ? -0.27 - swingAmount * 0.9
+        : index === 1 && (item === 'rod' || flower) ? -0.52 + castAngle * 0.62
+          : index === 3 && item === 'shield' ? -0.38
+          : mounted ? (index % 2 ? -0.43 : 0.68)
+            : item === 'pogo' ? (index % 2 ? -0.65 : 0.25) : swing;
+      paw.rotation.x = MathUtils.lerp(paw.rotation.x, grip, blend);
     });
     this.body.scale.y = 1 + Math.sin(time * 2.9) * 0.025 - player.landing * 0.67;
     this.head.rotation.z = Math.sin(time * 1.7) * 0.044;
@@ -109,7 +201,11 @@ export class PlayerVisual {
     this.model.rotation.x = trip * 1.36;
     this.model.position.y = running ? Math.abs(Math.sin(this.stride)) * 0.07 : trip * 0.14;
     if (player.state === 'drowning') this.model.position.y = -player.transition * 1.57;
-    const emerge = player.state === 'respawning' ? Math.min(1, 0.86 + player.transition * 0.45) : 1;
-    this.model.scale.setScalar(emerge);
+    this.mounts.position.y = player.state === 'drowning' ? this.model.position.y : 0;
+    this.mounts.rotation.x = this.model.rotation.x;
+    if (mounted) this.model.position.y = this.mounts.position.y + 0.43 - 0.07 * landing + hop * 0.04 + frogRise;
+    const swallowed = player.state === 'eaten' ? Math.max(0.01, 1 - player.transition * 2.9) : 1;
+    this.model.scale.setScalar(swallowed);
+    this.mounts.scale.setScalar(swallowed);
   }
 }

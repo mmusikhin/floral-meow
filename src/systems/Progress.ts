@@ -1,5 +1,10 @@
-import { flowers, checkpoints, meadow, quests, zones } from '../content/world';
-import type { FlowerKind, Quest } from '../content/types';
+import { flowers, checkpoints, start, quests } from '../content/world';
+import { caveEntry, caveMouth } from '../content/cave';
+import { fish } from '../content/fish';
+import type { FishCatch, FishId } from '../content/fish';
+import { accessoryChoices, rewardGroups } from '../content/equipment';
+import type { Accessory, Equipment, Rewards } from '../content/equipment';
+import type { Flower, FlowerKind, Quest } from '../content/types';
 import { profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
 
@@ -8,18 +13,22 @@ export interface Settings {
 }
 export interface Progress {
   active: string | null; completed: string[]; collected: string[];
-  inventory: Record<FlowerKind, number>; zones: string[]; gates: string[]; checkpoint: string;
+  inventory: Record<FlowerKind, number>; checkpoint: string; rewards: Rewards;
+  expedition: 'sealed' | 'trapped' | 'escaped'; accessory: Accessory | null; kitClaimed: boolean; fish: FishCatch[];
 }
 export const defaultSettings: Settings = { music: true, volume: 0.46, effects: true, fxVolume: 0.55, quality: 'medium' };
 export const fresh = (): Progress => ({
-  active: null, completed: [], collected: [], inventory: { blue: 0, yellow: 0 },
-  zones: [meadow.id], gates: [], checkpoint: meadow.checkpoints[0].id,
+  active: null, completed: [], collected: [], inventory: { blue: 0, yellow: 0, pink: 0 }, checkpoint: start.id, rewards: [null, null], expedition: 'sealed', accessory: null, kitClaimed: false, fish: [],
 });
 export type QuestState = 'locked' | 'available' | 'active' | 'ready' | 'completed';
 
 export class Inventory {
   constructor(private readonly quantities: Progress['inventory']) {}
   count(kind: FlowerKind) { return this.quantities[kind]; }
+  get flowers() {
+    const kind = (['yellow', 'blue', 'pink'] as const).find(color => this.quantities[color] > 0);
+    if (kind) return { kind, count: this.quantities[kind] };
+  }
   add(kind: FlowerKind) { this.quantities[kind] += 1; }
   remove(kind: FlowerKind, count: number) {
     if (!Number.isSafeInteger(count) || count <= 0 || this.count(kind) < count) return false;
@@ -38,13 +47,62 @@ export class QuestLog {
   }
   get current() { return quests.find(quest => this.state(quest) === 'active' || this.state(quest) === 'ready')
     ?? quests.find(quest => this.state(quest) === 'available'); }
+  get hazelComplete() { return this.progress.completed.includes('pink-flowers'); }
+  get hasRod() { return this.progress.kitClaimed; }
+  chooseAccessory(item: Accessory) {
+    if (!this.hazelComplete || this.progress.accessory) return false;
+    this.progress.accessory = item;
+    return true;
+  }
+  claimFishingKit() {
+    if (!this.hazelComplete || !this.progress.accessory || this.hasRod) return false;
+    this.progress.kitClaimed = true;
+    return true;
+  }
+  get readyToCollapse() {
+    const quest = this.current;
+    return this.progress.expedition === 'sealed' && quest?.id === 'pink-flowers' && this.state(quest) === 'ready';
+  }
+  enterCave() {
+    if (!this.readyToCollapse) return false;
+    this.progress.expedition = 'trapped';
+    this.progress.checkpoint = caveEntry.id;
+    return true;
+  }
+  escapeCave() {
+    if (this.progress.expedition !== 'trapped') return false;
+    this.progress.expedition = 'escaped';
+    this.progress.checkpoint = caveMouth.id;
+    return true;
+  }
+  recordFish(id: FishId) {
+    if (!this.hasRod) return false;
+    const previous = this.progress.fish.find(entry => entry.id === id);
+    if (previous) {
+      previous.count = Math.min(Number.MAX_SAFE_INTEGER, previous.count + 1);
+      return false;
+    }
+    this.progress.fish.push({ id, count: 1 });
+    return true;
+  }
+  get pendingReward() {
+    return rewardGroups.findIndex((group, index) =>
+      this.progress.completed.includes(group.quest) && this.progress.rewards[index] === null);
+  }
+  chooseReward(item: Equipment) {
+    const index = this.pendingReward;
+    if (index < 0 || !rewardGroups[index].items.some(option => option === item)) return false;
+    this.progress.rewards[index] = item;
+    return true;
+  }
   accept(quest: Quest, npc: string) {
     if (quest.giver !== npc || this.progress.active || this.state(quest) !== 'available') return false;
     this.progress.active = quest.id;
     return true;
   }
-  canGather(flower: (typeof flowers)[number]) {
-    return this.current?.id === flower.quest && this.current.item === flower.kind && this.state(this.current) === 'active'
+  canGather(flower: Flower) {
+    const quest = this.current;
+    return !!quest && quest.id === flower.quest && quest.item === flower.kind && this.state(quest) === 'active'
       && !this.progress.collected.includes(flower.id);
   }
   gather(id: string) {
@@ -54,35 +112,69 @@ export class QuestLog {
     this.inventory.add(flower.kind);
     return true;
   }
+  dropFrom(placed: readonly Flower[]) {
+    let lost = 0;
+    for (const flower of placed) {
+      if (flower.quest !== this.progress.active) continue;
+      const index = this.progress.collected.indexOf(flower.id);
+      if (index < 0 || !this.inventory.remove(flower.kind, 1)) continue;
+      this.progress.collected.splice(index, 1);
+      lost++;
+    }
+    return lost;
+  }
   deliver(quest: Quest, npc: string) {
-    if (quest.receiver !== npc || this.state(quest) !== 'ready' || !this.inventory.remove(quest.item, quest.count)) return false;
+    if (quest.receiver !== npc || this.state(quest) !== 'ready'
+      || (quest.id === 'pink-flowers' && this.progress.expedition !== 'escaped')
+      || !this.inventory.remove(quest.item, quest.count)) return false;
     this.progress.active = null;
     this.progress.completed.push(quest.id);
-    if (quest.unlock) {
-      if (!this.progress.zones.includes(quest.unlock.zone)) this.progress.zones.push(quest.unlock.zone);
-      if (!this.progress.gates.includes(quest.unlock.gate)) this.progress.gates.push(quest.unlock.gate);
-    }
     return true;
   }
 }
 
 export const SAVE_KEY = 'floral-meow.save';
+export const SAVE_VERSION = 7;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const records = (value: unknown): value is string[] => Array.isArray(value)
   && value.every(entry => typeof entry === 'string') && new Set(value).size === value.length;
 const bounded = (value: unknown, fallback: number) => typeof value === 'number' && Number.isFinite(value)
   ? Math.max(0, Math.min(1, value)) : fallback;
 
-function validateProgress(value: unknown): Progress {
+function validateProgress(value: unknown, version = 3): Progress {
   if (!object(value) || !records(value.completed) || !records(value.collected) || !object(value.inventory)
-    || !records(value.zones) || !records(value.gates) || typeof value.checkpoint !== 'string') return fresh();
+    || typeof value.checkpoint !== 'string') return fresh();
   const candidate = fresh();
+  if (version >= 6) {
+    const { expedition, accessory, fish: caught, kitClaimed } = value;
+    if (expedition !== 'sealed' && expedition !== 'trapped' && expedition !== 'escaped') return fresh();
+    if (accessory !== null && !accessoryChoices.some(item => item === accessory)) return fresh();
+    candidate.expedition = expedition;
+    candidate.accessory = accessory as Accessory | null;
+    if (version === 6) {
+      if (!records(caught) || caught.some(id => !fish.some(entry => entry.id === id))) return fresh();
+      candidate.fish = caught.map(id => ({ id: id as FishId, count: 1 }));
+      candidate.kitClaimed = value.completed.includes('pink-flowers') && candidate.accessory !== null;
+    } else {
+      if (!Array.isArray(caught) || typeof kitClaimed !== 'boolean') return fresh();
+      const seen = new Set<FishId>();
+      for (const record of caught) {
+        if (!object(record)) return fresh();
+        const entry = fish.find(fish => fish.id === record.id);
+        const count = record.count;
+        if (!entry || seen.has(entry.id) || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) return fresh();
+        seen.add(entry.id);
+        candidate.fish.push({ id: entry.id, count });
+      }
+      candidate.kitClaimed = kitClaimed;
+    }
+  }
   const log = new QuestLog(candidate);
-  const collected = value.collected;
+  const collected = value.collected, completed = value.completed;
   if (collected.some(id => !flowers.some(flower => flower.id === id))) return fresh();
   for (const quest of quests) {
     const picked = flowers.filter(flower => flower.quest === quest.id && collected.includes(flower.id));
-    const complete = value.completed.includes(quest.id);
+    const complete = completed.includes(quest.id);
     if (!complete && value.active !== quest.id) {
       if (picked.length) return fresh();
       continue;
@@ -91,13 +183,68 @@ function validateProgress(value: unknown): Progress {
     for (const flower of picked) if (!log.gather(flower.id)) return fresh();
     if (complete && !log.deliver(quest, quest.receiver)) return fresh();
   }
-  const same = (actual: string[], expected: string[]) => actual.length === expected.length && expected.every(id => actual.includes(id));
-  if (value.active !== candidate.active || !same(value.completed, candidate.completed)
-    || !same(value.zones, candidate.zones) || !same(value.gates, candidate.gates)
-    || value.inventory.blue !== candidate.inventory.blue || value.inventory.yellow !== candidate.inventory.yellow) return fresh();
-  const checkpoint = checkpoints.find(entry => entry.id === value.checkpoint);
-  if (checkpoint && zones.some(zone => candidate.zones.includes(zone.id) && zone.checkpoints.includes(checkpoint))) candidate.checkpoint = checkpoint.id;
+  if (value.active !== candidate.active || completed.length !== candidate.completed.length
+    || !candidate.completed.every(id => completed.includes(id))
+    || value.inventory.blue !== candidate.inventory.blue || value.inventory.yellow !== candidate.inventory.yellow
+    || (version >= 5 ? value.inventory.pink !== candidate.inventory.pink
+      : candidate.inventory.pink !== 0 || candidate.completed.includes('pink-flowers') || candidate.active === 'pink-flowers')) return fresh();
+  if (checkpoints.some(entry => entry.id === value.checkpoint)) candidate.checkpoint = value.checkpoint;
+  if (candidate.expedition === 'trapped') candidate.checkpoint = caveEntry.id;
+  else if (candidate.checkpoint === caveEntry.id || (candidate.checkpoint === caveMouth.id && candidate.expedition === 'sealed')) {
+    candidate.checkpoint = start.id;
+  }
+  if (candidate.expedition !== 'sealed' && !log.hazelComplete && (candidate.active !== 'pink-flowers' || candidate.inventory.pink !== 5)) return fresh();
+  if ((!log.hazelComplete && (candidate.accessory || candidate.kitClaimed))
+    || (candidate.kitClaimed && !candidate.accessory) || (!log.hasRod && candidate.fish.length)) return fresh();
+  if (version >= 4) {
+    if (!Array.isArray(value.rewards) || value.rewards.length !== rewardGroups.length) return fresh();
+    for (const [index, group] of rewardGroups.entries()) {
+      const item = value.rewards[index];
+      if (item === null) continue;
+      if (!completed.includes(group.quest) || !group.items.some(option => option === item)) return fresh();
+      candidate.rewards[index] = item;
+    }
+  }
   return candidate;
+}
+
+function migratePreviousRoute(value: unknown) {
+  if (!object(value) || !records(value.completed) || !records(value.collected) || !object(value.inventory)) return fresh();
+  const completed = value.completed;
+  const collected = value.collected;
+  // Yellow specimens carry over. The old blue specimens belonged to the original meadow.
+  return validateProgress({
+    active: value.active === 'yellow-flowers' ? value.active : null,
+    completed: completed.includes('yellow-flowers') ? ['yellow-flowers'] : [],
+    collected: flowers.filter(flower => flower.kind === 'yellow' && collected.includes(flower.id)).map(flower => flower.id),
+    inventory: { blue: 0, yellow: value.inventory.yellow },
+    checkpoint: value.checkpoint === 'far-bank' || value.checkpoint === 'near-bank' ? value.checkpoint : start.id,
+  });
+}
+
+function migrateExpandedGlade(value: unknown) {
+  if (!object(value) || !records(value.completed) || !value.completed.includes('blue-flowers')) return validateProgress(value);
+  if (value.active !== null || !object(value.inventory) || value.inventory.blue !== 0 || !records(value.collected)) return fresh();
+  const previousIds = ['blue-fern', 'blue-garden', 'blue-boulder', 'blue-willow', 'blue-gate'];
+  const picked = value.collected;
+  if (!previousIds.every(id => picked.includes(id))) return fresh();
+  return validateProgress({
+    ...value,
+    active: 'blue-flowers',
+    completed: value.completed.filter(id => id !== 'blue-flowers'),
+    inventory: { ...value.inventory, blue: previousIds.length },
+  });
+}
+
+function migrateSummit(value: unknown) {
+  if (!object(value) || !records(value.completed) || !value.completed.includes('pink-flowers') || !object(value.inventory)) {
+    return validateProgress(value, 5);
+  }
+  if (value.active !== null || value.inventory.pink !== 0) return fresh();
+  return validateProgress({
+    ...value, active: 'pink-flowers', completed: value.completed.filter(id => id !== 'pink-flowers'),
+    inventory: { ...value.inventory, pink: flowers.filter(flower => flower.quest === 'pink-flowers').length },
+  }, 5);
 }
 
 export function decodeSave(raw: string | null) {
@@ -105,7 +252,7 @@ export function decodeSave(raw: string | null) {
   if (!raw) return fallback;
   try {
     const data: unknown = JSON.parse(raw);
-    if (!object(data) || data.version !== 1) return fallback;
+    if (!object(data) || (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5 && data.version !== 6 && data.version !== SAVE_VERSION)) return fallback;
     if (object(data.settings)) {
       const settings = data.settings;
       fallback.settings = {
@@ -117,7 +264,9 @@ export function decodeSave(raw: string | null) {
           ? settings.quality as Quality : defaultSettings.quality,
       };
     }
-    fallback.progress = validateProgress(data.progress);
+    fallback.progress = data.version === 1 ? migratePreviousRoute(data.progress)
+      : data.version === 2 ? migrateExpandedGlade(data.progress)
+        : data.version === 5 ? migrateSummit(data.progress) : validateProgress(data.progress, data.version);
   } catch { /* LocalStorage may contain incomplete JSON. */ }
   return fallback;
 }
@@ -126,6 +275,6 @@ export function readSave() {
   try { return decodeSave(localStorage.getItem(SAVE_KEY)); } catch { return decodeSave(null); }
 }
 export function writeSave(progress: Progress, settings: Settings) {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 1, progress, settings })); }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, progress, settings })); }
   catch { /* Continue playing if storage is unavailable or full. */ }
 }

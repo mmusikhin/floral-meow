@@ -1,17 +1,28 @@
 import './styles/main.css';
 import { text } from './content/strings';
-import { PhysicsWorld } from './core/PhysicsWorld';
-import { Game } from './game/Game';
 import { TITLE } from './game/GameConfig';
 
 const root = document.querySelector<HTMLElement>('#game')!;
+const loading = document.querySelector<HTMLElement>('#boot')!;
+const stage = loading.querySelector('p')!;
+const meter = loading.querySelector('progress')!;
+
 async function boot() {
   try {
     document.title = TITLE;
+    const [{ PhysicsWorld }, { Game }] = await Promise.all([
+      import('./core/PhysicsWorld'), import('./game/Game'),
+    ]);
+    stage.textContent = 'Preparing physics…';
+    meter.value = 0.40;
     const physics = await PhysicsWorld.create();
-    new Game(root, physics);
+    stage.textContent = 'Growing the meadow…';
+    meter.value = 0.72;
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    new Game(root, physics, () => loading.remove());
   } catch (cause) {
     console.error('FLORAL MEOW failed to start', cause);
+    loading.remove();
     const shell = document.createElement('section');
     shell.className = 'boot-error panel';
     const message = document.createElement('p'), retry = document.createElement('button');

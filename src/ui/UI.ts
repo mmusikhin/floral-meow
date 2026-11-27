@@ -1,10 +1,16 @@
 import { shortcuts, TITLE } from '../game/GameConfig';
 import { text } from '../content/strings';
-import type { Flower } from '../content/types';
+import type { FlowerKind } from '../content/types';
 import type { Settings } from '../systems/Progress';
+import { equipment, gifts, slotKeys } from '../content/equipment';
+import type { Equipment, Gift } from '../content/equipment';
+import { drawEquipment } from './EquipmentIcon';
+import { fish, rarityName } from '../content/fish';
+import type { FishCatch } from '../content/fish';
+import { drawFish } from './FishIcon';
 import { Minimap } from './Minimap';
 
-export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book';
+export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward';
 type Action = 'begin' | 'music' | 'book' | 'pause' | 'resume' | 'newGame' | 'cancel' | 'reset' | 'close';
 export class UI {
   readonly surface: HTMLCanvasElement;
@@ -21,12 +27,15 @@ export class UI {
   private readonly label: HTMLElement;
   private readonly shade: HTMLElement;
   private readonly count: HTMLElement;
+  private readonly slots: HTMLButtonElement[];
+  private readonly bookButton: HTMLButtonElement;
   private toastTimer = 0;
   private previousFocus: HTMLElement | null = null;
   modal: Modal = 'none';
 
   constructor(root: HTMLElement, private readonly action: (action: Action) => void,
-    private readonly setting: (key: keyof Settings, value: boolean | number | string) => void) {
+    private readonly setting: (key: keyof Settings, value: boolean | number | string) => void,
+    selectSlot: (index: number) => void) {
     root.innerHTML = `
       <canvas id="view" aria-label="${TITLE}" tabindex="-1"></canvas>
       <div class="vignette" aria-hidden="true"></div>
@@ -51,11 +60,17 @@ export class UI {
           <span><kbd>SPACE</kbd> ${text.jump}</span>
           <span><kbd>E</kbd> ${text.interact}</span>
         </div>
+        <div class="gear-bar" role="group" aria-label="Inventory">
+          ${slotKeys.map((_, index) => `<button class="gear-slot${index === 3 ? ' flower-slot' : ''}" aria-keyshortcuts="${index + 1}" type="button">
+            <kbd aria-hidden="true">${index + 1}</kbd><canvas width="48" height="48" aria-hidden="true"></canvas>
+            ${index === 3 ? '<span class="slot-flower" aria-hidden="true">✿</span><b class="slot-count" hidden></b>' : ''}
+          </button>`).join('')}
+        </div>
         <div class="buttons">
           <button id="music" class="icon" data-action="music" title="${text.music} (${shortcuts.music})" aria-label="${text.music}" aria-keyshortcuts="${shortcuts.music}">
             <span class="music-symbol" aria-hidden="true">♫</span><kbd aria-hidden="true">${shortcuts.music}</kbd>
           </button>
-          <button class="icon" data-action="book" title="${text.book} (${shortcuts.book})" aria-label="${text.book}" aria-keyshortcuts="${shortcuts.book}">
+          <button class="icon" data-action="book" hidden title="${text.book} (${shortcuts.book})" aria-label="${text.book}" aria-keyshortcuts="${shortcuts.book}">
             <span class="book-symbol" aria-hidden="true"></span><kbd aria-hidden="true">${shortcuts.book}</kbd>
           </button>
           <button class="icon" data-action="pause" title="${text.pause} (${shortcuts.pause})" aria-label="${text.pause}" aria-keyshortcuts="${shortcuts.pause}">
@@ -73,6 +88,9 @@ export class UI {
     this.objective = get('#objective'); this.prompt = get('#prompt'); this.notice = get('#notice');
     this.zone = get('#zone'); this.musician = get<HTMLButtonElement>('#music'); this.label = get('#npc-label');
     this.shade = get('#shade'); this.count = get('#count');
+    this.slots = [...root.querySelectorAll<HTMLButtonElement>('.gear-slot')];
+    this.bookButton = get<HTMLButtonElement>('[data-action="book"]');
+    this.slots.forEach((button, index) => { button.onclick = () => selectSlot(index); });
     root.addEventListener('click', event => {
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-action]') : null;
       if (button?.dataset.action) this.action(button.dataset.action as Action);
@@ -91,6 +109,26 @@ export class UI {
     this.overlay.classList.toggle('playing', value);
     if (value) this.surface.focus({ preventScroll: true });
   }
+  setInventory(items: readonly (Equipment | null)[], selected: number, flowers: { kind: FlowerKind; count: number } | undefined, journal: boolean) {
+    this.bookButton.hidden = !journal;
+    this.slots.forEach((button, index) => {
+      const item = items[index];
+      const kind = flowers?.kind;
+      const label = (index + 1) + ' · ' + (index === 3
+        ? flowers ? flowers.count + ' ' + flowers.kind + ' flowers' : 'Flower pouch'
+        : item ? equipment[item].name : 'Empty');
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-pressed', String(index === selected));
+      button.dataset.item = item ?? '';
+      if (index === 3) {
+        button.dataset.flower = kind ?? '';
+        const count = button.querySelector<HTMLElement>('.slot-count')!;
+        count.hidden = !kind;
+        count.textContent = flowers ? String(flowers.count) : '';
+      } else drawEquipment(button.querySelector('canvas')!, item);
+    });
+  }
   setZone(name: string) { if (this.zone.textContent !== name) this.zone.textContent = name; }
   setObjective(message: string, count?: string) {
     if (this.objective.textContent !== message) this.objective.textContent = message;
@@ -98,7 +136,10 @@ export class UI {
     this.count.hidden = count === undefined;
   }
   setMusic(on: boolean) { this.musician.setAttribute('aria-pressed', String(on)); }
-  setPrompt(message?: string) {
+  setPrompt(message?: string, shortcut = 'E') {
+    const key = this.prompt.firstElementChild as HTMLElement;
+    key.hidden = !shortcut;
+    if (key.textContent !== shortcut) key.textContent = shortcut;
     const label = this.prompt.lastElementChild!;
     if (label.textContent !== (message ?? '')) label.textContent = message ?? '';
     this.prompt.hidden = !message;
@@ -110,10 +151,10 @@ export class UI {
     this.label.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
   }
   fade(value: number) { this.shade.style.opacity = String(value); }
-  toast(message: string) {
+  toast(message: string, duration = 2750) {
     window.clearTimeout(this.toastTimer);
     this.notice.textContent = message; this.notice.hidden = false;
-    this.toastTimer = window.setTimeout(() => { this.notice.hidden = true; }, 2750);
+    this.toastTimer = window.setTimeout(() => { this.notice.hidden = true; }, duration);
   }
   clearToast() { window.clearTimeout(this.toastTimer); this.notice.hidden = true; }
 
@@ -128,47 +169,82 @@ export class UI {
     if (this.previousFocus?.isConnected) this.previousFocus.focus({ preventScroll: true });
     this.previousFocus = null;
   }
-  dialogue(name: string, role: string, message: string, label: string, action: () => void) {
+  dialogue(name: string, role: string, message: string, choices: readonly { label: string; action: () => void }[]) {
     this.show('dialogue', `<section class="dialog-card panel" role="dialog" aria-modal="true" aria-labelledby="speaker">
       <div class="speaker"><div id="speaker"></div><small id="role"></small></div>
       <p id="line"></p><div class="modal-actions">
-      <button class="primary" id="reply"></button><button class="ghost" data-action="close">${text.close}</button>
-      </div></section>`, '#reply');
+      <button class="ghost" data-action="close">${text.close}</button>
+      </div></section>`);
     this.modalRoot.querySelector('#speaker')!.textContent = name;
     this.modalRoot.querySelector('#role')!.textContent = role;
     this.modalRoot.querySelector('#line')!.textContent = message;
-    const button = this.modalRoot.querySelector<HTMLButtonElement>('#reply')!;
-    button.textContent = label;
-    button.onclick = action;
+    const close = this.modalRoot.querySelector<HTMLButtonElement>('[data-action="close"]')!;
+    for (const choice of choices) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'primary';
+      button.textContent = choice.label;
+      button.onclick = choice.action;
+      close.before(button);
+    }
+    this.modalRoot.querySelector<HTMLButtonElement>('button.primary')?.focus({ preventScroll: true });
   }
-  book(flowers: readonly Flower[], total: number) {
-    this.show('book', `<section class="panel flower-book" role="dialog" aria-modal="true" aria-labelledby="book-title">
-      <header class="book-header"><h2 id="book-title">${text.book}</h2><p>${text.bookCount(flowers.length, total)}</p></header>
-      <ul class="book-entries" tabindex="0"></ul>
+  reward<T extends Gift>(name: string, message: string, items: readonly T[], choose: (item: T) => void, title = 'Choose a gift') {
+    this.show('reward', `<section class="panel reward-card" role="dialog" aria-modal="true" aria-labelledby="reward-title">
+      <h2 id="reward-title">${title}</h2><p class="reward-line"></p>
+      <div class="reward-options">${items.map(item => `<button type="button" class="reward-option">
+        <canvas width="48" height="48" aria-hidden="true"></canvas>
+        <strong>${gifts[item].name}</strong><span>${gifts[item].description}</span>
+      </button>`).join('')}</div>
+    </section>`);
+    this.modalRoot.querySelector('.reward-line')!.textContent = name + ' · ' + message;
+    this.modalRoot.querySelectorAll<HTMLButtonElement>('.reward-option').forEach((button, index) => {
+      drawEquipment(button.querySelector('canvas')!, items[index]);
+      button.onclick = () => choose(items[index]);
+    });
+  }
+  fishingKit(claim: () => void) {
+    this.show('reward', `<section class="panel reward-card" role="dialog" aria-modal="true" aria-labelledby="kit-title">
+      <h2 id="kit-title">Fishing rod &amp; journal</h2>
+      <p class="reward-line">Hazel · Something for your next visit to the river.</p>
+      <button type="button" class="reward-option fishing-kit">
+        <span class="kit-icons" aria-hidden="true"><canvas width="48" height="48"></canvas><span class="book-symbol"></span></span>
+        <strong>Take the fishing rod and journal</strong>
+        <span>Equip the rod with <kbd>3</kbd>. Left-click at the river to cast and click again when the float dips.
+          Open your journal with <kbd>B</kbd> to see what you caught.</span>
+      </button>
+    </section>`);
+    const button = this.modalRoot.querySelector<HTMLButtonElement>('.fishing-kit')!;
+    drawEquipment(button.querySelector('canvas')!, 'rod');
+    button.onclick = claim;
+  }
+
+  book(caught: readonly FishCatch[]) {
+    const page = '<ul class="fish-page">' + '<li class="fish-slot" aria-label="Empty fish slot"></li>'.repeat(6) + '</ul>';
+    this.show('book', `<section class="panel fish-book" role="dialog" aria-modal="true" aria-labelledby="book-title">
+      <header class="book-header"><h2 id="book-title">${text.book}</h2><p>${caught.length} / ${fish.length} caught</p></header>
+      <div class="book-spread">${page + page}</div>
       <button class="ghost" data-action="close">${text.close}</button>
     </section>`);
-    const list = this.modalRoot.querySelector('.book-entries')!;
-    if (!flowers.length) {
-      const empty = document.createElement('li');
-      empty.className = 'book-empty';
-      empty.textContent = text.bookEmpty;
-      list.append(empty);
-    }
-    for (const flower of flowers) {
-      const entry = document.createElement('li');
-      entry.className = 'book-entry';
-      const icon = document.createElement('span');
-      icon.className = 'flower-symbol ' + flower.kind;
+    const slots = this.modalRoot.querySelectorAll<HTMLElement>('.fish-slot');
+    caught.forEach(({ id, count }, i) => {
+      const entry = fish.find(fish => fish.id === id)!;
+      const slot = slots[i];
+      slot.removeAttribute('aria-label');
+      slot.dataset.rarity = entry.rarity;
+      const icon = document.createElement('canvas');
+      icon.width = 72; icon.height = 53;
       icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = '✿';
+      drawFish(icon, entry);
       const name = document.createElement('strong');
-      name.textContent = flower.name;
+      name.textContent = entry.name;
       const rarity = document.createElement('small');
-      rarity.className = 'flower-rarity ' + flower.rarity;
-      rarity.textContent = text.rarity[flower.rarity];
-      entry.append(icon, name, rarity);
-      list.append(entry);
-    }
+      rarity.textContent = rarityName[entry.rarity];
+      const total = document.createElement('b');
+      total.className = 'fish-count'; total.textContent = '×' + count;
+      total.setAttribute('aria-label', count + ' caught');
+      slot.append(icon, name, rarity, total);
+    });
   }
   pause(settings: Settings) {
     this.show('pause', `<section class="panel menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">

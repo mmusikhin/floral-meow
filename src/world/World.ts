@@ -1,42 +1,59 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight,
+  BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight,
   LineBasicMaterial, LineSegments, MathUtils, Mesh, Scene,
 } from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { InstancedMesh, Vector3 } from 'three';
+import { Cave } from './Cave';
+import { caveMouth } from '../content/cave';
+import type { CaveChallenge } from '../systems/CaveChallenge';
+import { cedarPeak } from './Mountain';
 import type { Collider } from '@dimforge/rapier3d-compat';
-import { gate, meadow, river, water, zones } from '../content/world';
+import type { Object3D, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { contains, glade, hungryPlants, mountain, river, water, worldBounds, zones } from '../content/world';
 import type { Obstacle, Point } from '../content/types';
 import type { Resources } from '../core/Resources';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
-import { animalModel, flowerModel, joint, paint, part } from './Models';
-import { ground, riverSurface, scenery, shadow, trail, vegetation } from './Environment';
+import { animalModel, flowerModel, joint, part } from './Models';
+import { ground, riverSurface, scenery, setGroundCoverDensity, shadow, trail, vegetation } from './Environment';
+import type { GroundCoverBatch } from './Environment';
 import { bake } from './Batch';
+import { surfaces } from './Textures';
+import { Wilderness } from './Wilderness';
+import { shieldBlocks, swordReaches } from '../systems/Equipment';
+import { Snapflower } from '../systems/Snapflower';
+import { SnapflowerVisual } from './SnapflowerVisual';
+import { steppingStone } from './SteppingStone';
 
-type PlacedFlower = { id: string; root: Group; picked: number | null };
+type Animal = ReturnType<typeof animalModel> & { at: Point; flinch: number };
+const flinchDuration = 0.36;
+type PlacedFlower = { id: string; root: Group; picked: number | null; elevation: number };
 export class World {
   readonly scene = new Scene();
+  readonly cameraObstacles = new Set<Object3D>();
   private readonly root = new Group();
-  private readonly foliage: { mesh: InstancedMesh; count: number }[] = [];
+  private readonly foliage: GroundCoverBatch[] = [];
   private readonly flowers: PlacedFlower[] = [];
-  private readonly animals: ReturnType<typeof animalModel>[] = [];
-  private readonly locks: Collider[] = [];
-  private readonly doors: Group[] = [];
+  private readonly animals: Animal[] = [];
   private readonly stream: Group;
-  private readonly hazard: Collider;
-  private readonly physicsLines = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ vertexColors: true }));
+  private readonly cavern: Cave;
+  private readonly peak: ReturnType<typeof cedarPeak>;
+  private readonly ambient = new HemisphereLight(0xfff2df, 0xb9b4a5, 2.12);
+  private readonly sun = new DirectionalLight(0xffe4c0, 2.03);
+  private inside = false;
   private open = false;
+  private readonly wilderness: Wilderness;
+  readonly plants = hungryPlants.map(seed => new Snapflower(seed));
+  private readonly plantVisuals = this.plants.map((plant, i) => new SnapflowerVisual(plant, i));
+  private readonly physicsLines = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ vertexColors: true }));
   private effects = true;
 
   constructor(private readonly physics: PhysicsWorld, private readonly resources?: Resources) {
-    this.scene.background = new Color(0xc0dfe0);
-    this.scene.fog = new Fog(0xc0dfe0, 25, 71);
-    this.scene.add(new HemisphereLight(0xfff6df, 0xadc190, 2.05));
-    const sun = new DirectionalLight(0xffe6bf, 2.12);
-    sun.position.set(-9, 16, 9);
-    this.scene.add(sun, this.root);
+    this.scene.background = new Color(0xc9e1df);
+    this.scene.fog = new Fog(0xc9e1df, 22, 53);
+    this.wilderness = new Wilderness(this.root, physics, this.cameraObstacles);
+    this.sun.position.set(-9, 16, 9);
+    this.scene.add(this.ambient, this.sun, this.root);
     this.physicsLines.visible = false; this.physicsLines.frustumCulled = false;
     this.scene.add(this.physicsLines);
     scenery(this.root);
@@ -47,87 +64,119 @@ export class World {
         this.physics.box((left + right) / 2, -0.6, (north + south) / 2, right - left, 1.2, south - north, 'ground');
       }
       const path = zone.paths.flatMap(points => trail(this.root, points));
-      for (const mesh of vegetation(this.root, zone, path)) this.foliage.push({ mesh, count: mesh.count });
+      this.foliage.push(...vegetation(this.root, zone, path, this.cameraObstacles));
       for (const [x, z] of zone.trees) {
         this.physics.box(x, 1.03, z, 0.61, 2.06, 0.61);
         this.root.add(shadow(x, z, 1.02, 0.74));
       }
       for (const obstacle of zone.obstacles) this.obstacle(obstacle);
-      for (const point of zone.checkpoints) if (point.radius > 0) this.restPoint(point.at);
+      for (const point of zone.checkpoints) if (point.radius > 0) this.restPoint(point.at, point.elevation);
       for (const npc of zone.npcs) {
+        this.physics.characterBody(...npc.at, 0.34, 1.22);
         const model = animalModel(npc.animal);
         model.root.position.set(npc.at[0], 0.027, npc.at[1]);
         model.root.rotation.y = npc.angle;
         this.root.add(model.root, shadow(npc.at[0], npc.at[1], 0.61, 0.45));
-        this.animals.push(model);
+        this.animals.push({ ...model, at: npc.at, flinch: 0 });
         this.mountModel(model.root, npc.model);
       }
       for (const flower of zone.flowers) {
         const root = flowerModel(flower.kind);
-        root.position.set(flower.at[0], 0, flower.at[1]);
+        root.position.set(flower.at[0], flower.elevation ?? 0, flower.at[1]);
         this.root.add(root);
-        this.flowers.push({ id: flower.id, root, picked: null });
+        this.flowers.push({ id: flower.id, root, picked: null, elevation: flower.elevation ?? 0 });
         this.mountModel(root, flower.model);
       }
     }
 
-    const [left, right, , south] = meadow.bounds, north = river.bounds[2];
-    const width = right - left, depth = south - north;
-    this.physics.box(left - 0.12, 1.35, (north + south) / 2, 0.24, 3.5, depth, 'ground');
-    this.physics.box(right + 0.12, 1.35, (north + south) / 2, 0.24, 3.5, depth, 'ground');
-    this.physics.box(0, 1.35, north - 0.12, width, 3.5, 0.24, 'ground');
-    this.physics.box(0, 1.35, south + 0.12, width, 3.5, 0.24, 'ground');
-    this.fence(left, -gate.halfWidth, gate.z, 1.55);
-    this.fence(gate.halfWidth, right, gate.z, 1.55);
-    this.fence(left, right, north + 0.15, 1);
-    this.fence(left, right, south - 0.15, 1);
-    this.physics.box((left - gate.halfWidth) / 2, 1.23, gate.z, -gate.halfWidth - left, 2.46, 0.24);
-    this.physics.box((right + gate.halfWidth) / 2, 1.23, gate.z, right - gate.halfWidth, 2.46, 0.24);
-    this.locks.push(this.physics.box(0, 1.23, gate.z, gate.halfWidth * 2, 2.46, 0.24));
-    for (const side of [-1, 1]) {
-      const hinge = joint(this.root, 'gate-' + side, gate.halfWidth * side, 0, gate.z);
-      this.makeDoor(hinge, side);
-      bake(hinge);
-      this.doors.push(hinge);
-    }
     this.garden();
+    this.peak = cedarPeak(this.root, this.physics);
+    this.cameraObstacles.add(this.peak.group);
+    this.cavern = new Cave(this.physics, this.cameraObstacles);
+    this.scene.add(this.cavern.root);
     bake(this.root);
-    this.stream = riverSurface(this.root, width);
-    this.hazard = this.physics.box(0, water.surface - water.depth / 2, (water.north + water.south) / 2,
-      width, water.depth, water.south - water.north, 'water');
-    const shore = new BoxGeometry(width, 0.53, 0.13);
-    for (const z of [water.north, water.south]) {
-      const edge = new Mesh(shore, paint(0x9d875d)); edge.position.set(0, -0.268, z);
-      this.root.add(edge);
-    }
+    this.stream = riverSurface(this.root, worldBounds[0], worldBounds[1]);
+    for (const plant of this.plants) this.physics.characterBody(...plant.at, 0.21, 1.14);
+    this.root.add(...this.plantVisuals.map(model => model.root));
+    this.scene.updateMatrixWorld(true);
   }
 
-  private fence(start: number, end: number, z: number, height: number) {
-    const span = end - start;
-    const sections = Math.ceil(span / 2.5);
-    for (let i = 0; i <= sections; i++) {
-      const x = start + span / sections * i;
-      part(this.root, 'box', 0x8b6747, x, height * 0.53, z, 0.22, height * 1.06, 0.24);
-      part(this.root, 'cone', 0x937252, x, height * 1.11, z, 0.168, 0.18, 0.168).rotation.y = Math.PI / 4;
-    }
-    for (const rail of [0.35, 0.72]) {
-      part(this.root, 'box', 0xb58d5c, (start + end) / 2, height * rail, z, span, 0.14, 0.17);
-    }
+  groundBelow(position: Vector3, body: Collider) {
+    return contains(mountain.bounds, position.x, position.z) ? this.physics.surfaceHeight(position, body) : 0;
   }
-  private makeDoor(hinge: Group, side: number) {
-    const length = gate.halfWidth - 0.04;
-    for (const y of [0.38, 0.98, 1.5]) part(hinge, 'box', 0xc09360, -side * length / 2, y, 0, length, 0.15, 0.17);
-    for (let i = 0; i < 5; i++) {
-      const x = -side * (0.16 + 0.38 * i);
-      part(hinge, 'box', 0xa97a51, x, 0.92, 0.025, 0.145, 1.45, 0.13);
-      part(hinge, 'cone', 0xc59b66, x, 1.71, 0.025, 0.102, 0.17, 0.102).rotation.y = Math.PI / 4;
-    }
-    part(hinge, 'box', 0x987050, -side * 1.76, 0.98, 0.12, 0.19, 0.12, 0.087);
+  setCave(inside: boolean, open: boolean) {
+    this.inside = inside; this.open = open;
+    if (inside) this.wilderness.around(...caveMouth.at);
+    this.showRegion(inside);
+    this.peak.update(open, null);
   }
+  private showRegion(inside: boolean) {
+    this.root.visible = !inside; this.cavern.root.visible = inside;
+    (this.scene.background as Color).setHex(inside ? 0x303b45 : 0xc9e1df);
+    const fog = this.scene.fog as Fog;
+    fog.color.setHex(inside ? 0x424c59 : 0xc9e1df);
+    fog.near = inside ? 18 : 22; fog.far = inside ? 52 : 53;
+    this.ambient.intensity = inside ? 1.55 : 2.12;
+    this.ambient.color.setHex(inside ? 0xe0e7f3 : 0xfff2df);
+    this.ambient.groundColor.setHex(inside ? 0x788899 : 0xb9b4a5);
+    this.sun.intensity = inside ? 0.79 : 2.03;
+  }
+
+  render(renderer: WebGLRenderer, camera: PerspectiveCamera) {
+    if (this.inside && this.cavern.portal.visibleFrom(camera)) {
+      this.showRegion(false);
+      try { this.cavern.portal.render(renderer, this.scene, camera); }
+      finally { this.showRegion(true); }
+    }
+    renderer.render(this.scene, camera);
+  }
+
+  streamAt(x: number, z: number) { if (!this.inside) this.wilderness.around(x, z); }
+  get loadedChunks() { return this.wilderness.loaded; }
+  resetPlants() { this.plants.forEach(plant => plant.reset()); }
+  swing(position: Vector3, feet: number, facing: number) {
+    if (feet > 1.04) return;
+    const { x, z } = position;
+    let nearest = Infinity;
+    let strike: (() => void) | undefined;
+    const consider = (point: Point, hit: () => void) => {
+      const range = distance(x, z, point);
+      if (range >= nearest || !swordReaches(x, z, facing, point)) return;
+      nearest = range; strike = hit;
+    };
+    for (const animal of this.animals) consider(animal.at, () => { animal.flinch = flinchDuration; });
+    for (const plant of this.plants) {
+      if (plant.phase === 'stunned') continue;
+      consider(plant.at, () => plant.stun());
+      const reach = plant.pose.forward;
+      if (reach > 0.25) {
+        consider([plant.at[0] + Math.sin(plant.facing) * reach, plant.at[1] + Math.cos(plant.facing) * reach], () => plant.stun());
+      }
+    }
+    strike?.();
+  }
+
+  updatePlants(dt: number, position: Vector3, halfHeight: number, vulnerable: boolean, shieldFacing?: number) {
+    let caught = false;
+    for (const plant of this.plants) {
+      if (!plant.step(dt, position.x, position.y - halfHeight, position.z, vulnerable && !caught)) continue;
+      if (shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)) plant.deflect();
+      else caught = true;
+    }
+    return caught;
+  }
+
   private garden() {
-    const [x, z] = meadow.npcs[0].at;
-    part(this.root, 'box', 0xa48252, x - 1.74, 0.095, z - 0.1, 2.25, 0.19, 1.3);
-    part(this.root, 'box', 0x795937, x - 1.74, 0.198, z - 0.1, 2.01, 0.035, 1.07);
+    const [x, z] = glade.npcs[0].at;
+    part(this.root, 'box', 0xbb966f, x - 1.74, 0.095, z - 0.1, 2.25, 0.19, 1.3, surfaces.wood);
+    part(this.root, 'box', 0x8e6b4e, x - 1.74, 0.198, z - 0.1, 2.01, 0.035, 1.07, surfaces.path);
+    const can = joint(this.root, 'watering-can', x - 2.63, 0, z + 0.83);
+    part(can, 'cylinder', 0x9fafa2, 0, 0.126, 0, 0.137, 0.252, 0.137);
+    part(can, 'cylinder', 0x548674, 0, 0.249, 0, 0.104, 0.012, 0.104);
+    part(can, 'ring', 0x7b9f8b, 0, 0.277, 0, 0.101, 0.109, 0.101);
+    part(can, 'cylinder', 0x759e8e, 0.166, 0.156, 0, 0.036, 0.194, 0.036).rotation.z = -1.03;
+    part(can, 'cylinder', 0x9db6a6, 0.243, 0.21, 0, 0.058, 0.042, 0.058).rotation.z = -1.03;
+    bake(can);
     for (let i = 0; i < 6; i++) {
       const plant = flowerModel(i % 2 ? 'yellow' : 'blue');
       plant.scale.setScalar(0.46);
@@ -141,8 +190,8 @@ export class World {
       if (model !== root) { root.clear(); root.add(model); }
     });
   }
-  private restPoint([x, z]: Point) {
-    const marker = joint(this.root, 'resting-spot', x, 0, z);
+  private restPoint([x, z]: Point, elevation = 0) {
+    const marker = joint(this.root, 'resting-spot', x, elevation, z);
     part(marker, 'cylinder', 0x8d9681, 0, 0.021, 0, 0.74, 0.058, 0.74);
     part(marker, 'cylinder', 0xbac3a7, 0, 0.053, 0, 0.63, 0.02, 0.63);
     for (let i = 0; i < 6; i++) {
@@ -154,40 +203,37 @@ export class World {
   }
   private obstacle(obstacle: Obstacle) {
     const [x, z] = obstacle.at, [w, h, d] = obstacle.size;
-    this.physics.box(x, h / 2, z, w, h, d, obstacle.kind === 'trip' ? 'trip' : obstacle.look === 'stone' ? 'ground' : 'solid');
     const model = joint(this.root, obstacle.id, x, 0, z);
+    this.cameraObstacles.add(model);
     this.mountModel(model, obstacle.model);
     if (obstacle.look === 'stone') {
-      const stone = new Mesh(new RoundedBoxGeometry(w, h + 0.51, d, 2, 0.16), paint(0x8b9b91));
-      stone.position.y = (h - 0.51) / 2; model.add(stone);
+      const stone = steppingStone(obstacle);
+      this.physics.stoneBody(x, z, stone.vertices);
+      model.add(stone.model);
       return;
     }
+    this.physics.box(x, h / 2, z, w, h, d, obstacle.kind === 'trip' ? 'trip' : 'solid');
     if (obstacle.look === 'log' || obstacle.look === 'root') {
-      part(model, 'cylinder', 0x926441, 0, h / 2, 0, h * 0.51, w, d * 0.5).rotation.z = Math.PI / 2;
+      part(model, 'cylinder', 0xa77a52, 0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood).rotation.z = Math.PI / 2;
       part(model, 'cylinder', 0xc79560, w * 0.465, h / 2, 0, h * 0.36, 0.027, d * 0.38).rotation.z = Math.PI / 2;
-    } else part(model, 'leaf', 0x8d9682, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59).rotation.y = 0.38;
+    } else part(model, 'leaf', 0xa6ad9e, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone).rotation.y = 0.38;
     this.root.add(shadow(x, z, w * 0.62, d * 0.6));
   }
 
-  inWater(player: Collider, position: Vector3, halfHeight: number) {
-    return position.y - halfHeight < water.surface + 0.035 && position.z > water.north && position.z < water.south
-      && this.physics.world.intersectionPair(this.hazard, player);
+  inWater(position: Vector3, halfHeight: number) {
+    return position.y - halfHeight < water.surface + 0.035 && position.z > water.north && position.z < water.south;
   }
-  gateOpen(open: boolean, snap = false) {
-    if (open && !this.open) for (const collider of this.locks.splice(0)) this.physics.remove(collider);
-    if (!open && this.open) this.locks.push(this.physics.box(0, 1.23, gate.z, gate.halfWidth * 2, 2.46, 0.24));
-    this.open = open;
-    if (snap) this.doors.forEach((hinge, index) => { hinge.rotation.y = open ? (index ? 1 : -1) * -1.51 : 0; });
-  }
+
   setQuality(quality: Quality) {
     const level = profiles[quality];
-    for (const { mesh, count } of this.foliage) mesh.count = Math.floor(count * level.vegetation);
+    setGroundCoverDensity(this.foliage, level.vegetation);
+    this.wilderness.setDensity(level.vegetation);
     this.effects = level.effects;
   }
   applyCollected(collected: string[]) {
     for (const item of this.flowers) {
       item.root.visible = !collected.includes(item.id);
-      item.picked = null; item.root.scale.setScalar(1); item.root.position.y = 0;
+      item.picked = null; item.root.scale.setScalar(1); item.root.position.y = item.elevation;
     }
   }
   pick(id: string, time: number) {
@@ -196,19 +242,23 @@ export class World {
   }
   setDebug(visible: boolean) { this.physicsLines.visible = visible; }
 
-  update(dt: number, time: number) {
-    this.doors.forEach((door, index) => {
-      const target = this.open ? (index ? -1 : 1) * 1.51 : 0;
-      door.rotation.y = MathUtils.lerp(door.rotation.y, target, 1 - Math.exp(-4.5 * dt));
-    });
+  update(dt: number, time: number, collapse: number | null = null, cave?: CaveChallenge) {
+    if (this.inside) { this.cavern.update(time, cave); return; }
+    if (collapse !== null) this.peak.update(this.open, collapse);
+    this.plantVisuals.forEach(plant => plant.update(time));
     this.stream.position.x = this.effects ? Math.sin(time * 0.7) * 0.87 : 0;
-    this.animals.forEach(({ head }, i) => { head.rotation.z = Math.sin(time * 1.65 + i) * 0.056; });
-    this.flowers.forEach(({ root, picked }, i) => {
+    this.animals.forEach((animal, i) => {
+      animal.flinch = Math.max(0, animal.flinch - dt);
+      const recoil = Math.sin(Math.PI * animal.flinch / flinchDuration) * 0.25;
+      animal.root.rotation.x = -recoil * 0.31;
+      animal.head.rotation.z = Math.sin(time * 1.65 + i) * 0.056 + recoil;
+    });
+    this.flowers.forEach(({ root, picked, elevation }, i) => {
       if (!root.visible) return;
       root.rotation.y = Math.sin(time * 1.3 + i) * 0.17;
       if (picked !== null) {
         const progress = Math.min(1, (time - picked) / 0.29);
-        root.position.y = progress * 0.45; root.scale.setScalar(Math.max(0.01, 1 - progress));
+        root.position.y = elevation + progress * 0.45; root.scale.setScalar(Math.max(0.01, 1 - progress));
         if (progress === 1) root.visible = false;
       }
     });
@@ -222,7 +272,11 @@ export class World {
       this.physicsLines.geometry.dispose(); this.physicsLines.geometry = geometry;
     }
   }
-  zoneAt(z: number) { return z < gate.z && this.open ? river : meadow; }
+  zoneName(x: number, z: number) {
+    if (contains(mountain.bounds, x, z)) return mountain.name;
+    if (contains(glade.bounds, x, z)) return glade.name;
+    return contains(worldBounds, x, z) ? river.name : 'Willow Wilds';
+  }
 }
 
 export function distance(x: number, z: number, point: Point) { return Math.hypot(x - point[0], z - point[1]); }
