@@ -32,6 +32,7 @@ export class PhysicsWorld {
     const collider = this.world.createCollider(shape.setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL));
     this.surfaceSolids.add(collider.handle);
     if (cliff) this.cliffFaces.add(collider.handle);
+    return collider;
   }
   hasFooting(x: number, feet: number, z: number, exclude: Collider) {
     return footSamples.some(([dx, dz]) => {

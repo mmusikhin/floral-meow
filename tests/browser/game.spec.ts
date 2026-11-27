@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { fish, rarityName } from '../../src/content/fish';
 import { caveExit, caveGates, caveX, forestOpening } from '../../src/content/cave';
-import { glade, gladeEntry, mountain, mountainEntry, nearBank, farBank, npcs, quests, river, summitRest, water } from '../../src/content/world';
+import { flowers, glade, gladeEntry, mountain, mountainEntry, nearBank, farBank, npcs, quests, river, summitRest, water } from '../../src/content/world';
 import type { Point, Quest } from '../../src/content/types';
 import { cameraConfig } from '../../src/game/GameConfig';
 import { defaultSettings, fresh, SAVE_KEY, SAVE_VERSION } from '../../src/systems/Progress';
@@ -99,8 +100,10 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
     await expect(page.getByRole('progressbar', { name: 'Loading progress' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Begin exploring' })).toHaveCount(0);
   } finally { load(); }
+  await expect(page.locator('.brand')).toBeVisible();
   await begin(page);
   await expect(page.locator('#boot')).toHaveCount(0);
+  await expect(page.locator('.brand')).toBeHidden();
   await visit(page, npcs[0].at);
   const { intro, offer } = quests[0].dialogue;
   await expect(page.locator('#prompt')).toBeVisible();
@@ -422,6 +425,51 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await expect(book.locator('.fish-slot:empty')).toHaveCount(11);
   await expect(book.locator('.fish-count')).toHaveText('×1');
   expect((await state(page)).progress.accessory).toBe('bow');
+});
+
+test('animates an empty retrieve and reveals the caught fish before returning to play', async ({ page }) => {
+  const progress: Progress = {
+    ...fresh(), checkpoint: nearBank.id, expedition: 'escaped', accessory: 'bow', kitClaimed: true,
+    completed: quests.map(quest => quest.id),
+    collected: quests.flatMap(quest => flowers.filter(flower => flower.quest === quest.id).slice(0, quest.count).map(flower => flower.id)),
+    rewards: ['shield', 'frog'],
+  };
+  await page.addInitScript(({ key, save }) => localStorage.setItem(key, save), {
+    key: SAVE_KEY, save: JSON.stringify({ version: SAVE_VERSION, progress, settings: { ...defaultSettings, quality: 'low' } }),
+  });
+  await denyPointerLock(page);
+  await page.goto(url);
+  await begin(page);
+  await page.keyboard.press('3');
+  const prompt = page.locator('#prompt');
+  const reel = () => page.mouse.click(520, 310);
+  const result = page.getByRole('dialog', { name: 'Fish caught!' });
+  await expect(prompt).toContainText('Cast the line');
+  await reel();
+  await expect(prompt).toContainText('Wait for a bite');
+  await reel();
+  await expect(prompt).toContainText('Reeling in');
+  await expect(prompt).toContainText('Cast the line');
+  await expect(result).toBeHidden();
+  expect((await state(page)).progress.fish).toEqual([]);
+
+  await reel();
+  await expect(prompt).toContainText('Reel in!', { timeout: 10_000 });
+  await reel();
+  await expect(prompt).toContainText('Reeling in');
+  await expect(result).toBeVisible();
+  const [caught] = (await state(page)).progress.fish;
+  const entry = fish.find(fish => fish.id === caught.id)!;
+  expect(caught.count).toBe(1);
+  await expect(result.locator('canvas')).toBeVisible();
+  await expect(result.getByText(entry.name, { exact: true })).toBeVisible();
+  await expect(result.getByText(rarityName[entry.rarity], { exact: true })).toBeVisible();
+  await result.getByRole('button', { name: 'Nice!' }).click();
+  await expect(prompt).toContainText('Cast the line');
+  await page.keyboard.press('b');
+  const slot = page.locator('.fish-slot').first();
+  await expect(slot).toContainText(entry.name);
+  await expect(slot).toContainText('×1');
 });
 
 test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', async ({ page }, testInfo) => {

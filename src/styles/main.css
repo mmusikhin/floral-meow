@@ -21,6 +21,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .vignette { background: linear-gradient(0deg, #172e2166, transparent 29%), linear-gradient(135deg, #21382931, transparent 38%); }
 #hud > * { position: absolute; }
 .brand { top: var(--gutter); left: var(--gutter); display: flex; align-items: center; gap: 11px; color: var(--ink); }
+.playing .brand { display: none; }
+.playing .objective { top: var(--gutter); }
 .brand-flower {
   display: grid; place-items: center; width: 36px; height: 36px; color: #f7d891;
   background: #304b37; border: 1px solid #f9efc888; border-radius: 50%;
@@ -146,7 +148,7 @@ kbd {
 }
 #shade { background: #294955; opacity: 0; }
 #modal { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; }
-#modal:is(.pause,.confirm,.book,.reward) { background: #21372f8c; }
+#modal:is(.pause,.confirm,.book,.reward,.catch) { background: #21372f8c; }
 #modal.dialogue { align-items: end; background: linear-gradient(0deg, #1b3829a1, transparent 55%); padding-bottom: max(23px, 7vh); }
 .panel {
   background: #f9f0d8; color: var(--ink); border: 1px solid #fff8e6; border-radius: 22px;
@@ -196,9 +198,22 @@ kbd {
 .fish-slot:empty { border-style: dashed; }
 .fish-slot canvas { width: clamp(38px, 9vw, 72px); height: auto; max-width: 100%; }
 .fish-slot strong { font: bold clamp(10px, 1.6vw, 15px)/1.12 Georgia, serif; overflow-wrap: anywhere; }
-.fish-slot small { font-size: clamp(9px, 1.15vw, 11px); color: #506942; }
-.fish-slot[data-rarity="rare"] small { color: #556789; }
-.fish-slot[data-rarity="legendary"] small { color: #84526f; }
+.fish-slot small { font-size: clamp(9px, 1.15vw, 11px); }
+:is(.fish-slot, .catch-specimen) small { color: #506942; }
+:is(.fish-slot, .catch-specimen)[data-rarity="rare"] small { color: #556789; }
+:is(.fish-slot, .catch-specimen)[data-rarity="legendary"] small { color: #84526f; }
+.catch-card {
+  width: min(340px, 100%); max-height: 100%; overflow: auto;
+  display: grid; justify-items: center; gap: 15px; text-align: center;
+}
+.catch-card h2 { margin: 0; font: bold clamp(27px, 4vw, 35px)/1.05 Georgia, serif; }
+.catch-specimen {
+  width: 100%; display: grid; justify-items: center; gap: 5px; padding: 4px 12px 13px;
+  border: 1px solid #d4bf90; border-radius: 12px; background: #fff6df;
+}
+.catch-specimen canvas { display: block; width: min(158px, 100%); height: auto; }
+.catch-specimen strong { font: bold 21px/1.1 Georgia, serif; }
+.catch-specimen small { font-weight: 700; }
 .fish-count { position: absolute; right: 5px; top: 4px; font-size: 11px; padding: 1px 4px; border-radius: 5px; background: #e5d5af; }
 .fishing-kit { width: 100%; max-width: 390px; margin: auto; }
 .kit-icons { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 16px; }

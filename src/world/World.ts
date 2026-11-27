@@ -168,21 +168,37 @@ export class World {
 
   private garden() {
     const [x, z] = glade.npcs[0].at;
-    part(this.root, 'box', 0xbb966f, x - 1.74, 0.095, z - 0.1, 2.25, 0.19, 1.3, surfaces.wood);
-    part(this.root, 'box', 0x8e6b4e, x - 1.74, 0.198, z - 0.1, 2.01, 0.035, 1.07, surfaces.path);
-    const can = joint(this.root, 'watering-can', x - 2.63, 0, z + 0.83);
+    const garden = joint(this.root, 'pip-garden', x - 2.4, 0, z);
+    const width = 4.4, depth = 1.6, height = 0.34, plank = 0.12;
+    for (const [row, offset] of [3.0, 5.6].entries()) {
+      const bed = joint(garden, 'raised-bed', 0, 0, offset);
+      part(bed, 'box', 0x896345, 0, 0.14, 0, width, 0.28, depth, surfaces.path);
+      for (const side of [-1, 1]) {
+        part(bed, 'box', 0xbb966f, 0, height / 2, side * (depth - plank) / 2, width, height, plank, surfaces.wood);
+        part(bed, 'box', 0xa7815a, side * (width - plank) / 2, height / 2, 0, plank, height, depth - 2 * plank, surfaces.wood);
+      }
+      this.physics.box(garden.position.x, height / 2, z + offset, width, height, depth);
+      bake(bed);
+      for (let i = 0; i < 10; i++) {
+        const plant = flowerModel((i + row) % 3 ? 'blue' : 'yellow');
+        plant.scale.setScalar(0.43 + (i % 3) * 0.065);
+        plant.rotation.y = i * 1.4;
+        plant.position.set(-1.68 + i % 5 * 0.83 + 0.045 * Math.sin(i * 3), 0.28, i < 5 ? -0.32 : 0.32);
+        bed.add(plant);
+      }
+    }
+    const can = joint(garden, 'watering-can', -2.63, 0, 3.3);
+    can.scale.setScalar(1.55);
     part(can, 'cylinder', 0x9fafa2, 0, 0.126, 0, 0.137, 0.252, 0.137);
     part(can, 'cylinder', 0x548674, 0, 0.249, 0, 0.104, 0.012, 0.104);
     part(can, 'ring', 0x7b9f8b, 0, 0.277, 0, 0.101, 0.109, 0.101);
     part(can, 'cylinder', 0x759e8e, 0.166, 0.156, 0, 0.036, 0.194, 0.036).rotation.z = -1.03;
     part(can, 'cylinder', 0x9db6a6, 0.243, 0.21, 0, 0.058, 0.042, 0.058).rotation.z = -1.03;
+    part(can, 'ring', 0x7b9f8b, -0.138, 0.155, 0, 0.102, 0.091, 0.095);
+    const canX = garden.position.x + can.position.x, canZ = z + can.position.z;
+    this.physics.characterBody(canX, canZ, 0.22, 0.54);
+    this.physics.box(canX + 0.29, 0.28, canZ, 0.35, 0.23, 0.15);
     bake(can);
-    for (let i = 0; i < 6; i++) {
-      const plant = flowerModel(i % 2 ? 'yellow' : 'blue');
-      plant.scale.setScalar(0.46);
-      plant.position.set(x - 2.5 + (i % 3) * 0.75, 0.218, z - 0.4 + Math.floor(i / 3) * 0.56);
-      this.root.add(plant);
-    }
   }
   private mountModel(root: Group, path?: string) {
     if (!path || !this.resources) return;

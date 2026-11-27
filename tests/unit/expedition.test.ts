@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { caveEntry, caveExit, caveOpeningZ, caveX, forestOpening, forestPosition, twigs } from '../../src/content/cave';
 import { fish } from '../../src/content/fish';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
-import { Fishing, castDuration } from '../../src/systems/Fishing';
+import { Fishing, castDuration, reelDuration } from '../../src/systems/Fishing';
 
 describe('Hush Cave', () => {
   it('recognizes the full doorway even during a jump and maps it to the forest', () => {
@@ -46,11 +46,24 @@ describe('fishing', () => {
     expect(fishing.phase).toBe('waiting');
     expect(fishing.step(2)).toBe('bite');
     expect(fishing.step(1.31)).toBe('missed');
+    expect(fishing.phase).toBe('reeling');
     expect(fishing.reel()).toBeUndefined();
+    expect(fishing.step(reelDuration)).toBe('retrieved');
+    fishing.cast(bank, water);
+    expect(fishing.step(castDuration)).toBe('landed');
+    expect(fishing.reel()).toBeUndefined();
+    expect(fishing.phase).toBe('reeling');
+    expect(fishing.hooked).toBeUndefined();
+    expect(fishing.step(reelDuration)).toBe('retrieved');
     fishing.cast(bank, water);
     expect(fishing.step(castDuration + 2)).toBe('bite');
     expect(fishing.reel()?.id).toBe('willow-roach');
     expect(fishing.reel()).toBeUndefined();
+    expect(fishing.step(reelDuration / 2)).toBeUndefined();
+    expect(fishing.reelProgress).toBeCloseTo(0.5);
+    expect(fishing.hooked?.id).toBe('willow-roach');
+    expect(fishing.step(reelDuration / 2)).toBe('retrieved');
+    expect(fishing.phase).toBe('idle');
   });
 
   it('has six common, three rare and three legendary specimens with weighted catches', () => {

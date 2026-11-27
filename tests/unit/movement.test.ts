@@ -8,6 +8,8 @@ import { World } from '../../src/world/World';
 import { QuestLog, fresh } from '../../src/systems/Progress';
 import type { Point } from '../../src/content/types';
 import { caveCreatures, caveEntry, caveExit, caveGates, caveMouth, caveX, forestPosition } from '../../src/content/cave';
+import { Fishing, castDuration, reelDuration } from '../../src/systems/Fishing';
+import { FishingVisual } from '../../src/world/FishingVisual';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
 import { insideSummitOpening, ledges, summit } from '../../src/content/mountain';
 import { nearestTarget } from '../../src/systems/Interaction';
@@ -186,6 +188,25 @@ describe('world collision and platforming', () => {
     }
   });
 
+  it('stops the kitten at Pip’s raised beds and watering can while keeping the trail open', () => {
+    const garden = world.scene.getObjectByName('pip-garden')!;
+    const [first, second] = garden.children.filter(child => child.name === 'raised-bed');
+    const can = garden.getObjectByName('watering-can')!;
+    for (const object of [first, second, can]) {
+      const { x, z } = object.getWorldPosition(new Vector3());
+      spawn(x, z + 1.55);
+      for (let tick = 0; tick < 45; tick++) step(0, 1);
+      const clearance = player.position.z - z;
+      expect(clearance, object.name).toBeGreaterThan(object === can ? 0.38 : 1.02);
+      expect(clearance, object.name).toBeLessThan(1.22);
+    }
+    const [, z] = glade.npcs[0].at;
+    spawn(8, z);
+    for (let tick = 0; tick < 75; tick++) step(1);
+    expect(player.position.x).toBeGreaterThan(12);
+    expect(player.grounded).toBe(true);
+  });
+
   it('normalizes diagonal movement and applies a single jump on a single press', () => {
     spawn(0, 10);
     for (let i = 0; i < 36; i++) step(1, 1);
@@ -311,6 +332,32 @@ describe('world collision and platforming', () => {
     expect(rod.rotation.x).toBeGreaterThan(0.7);
     update(null);
     expect(rod.rotation.x).toBe(0);
+  });
+
+  it('lifts the rod on retrieval and sends a hooked fish above the water on the line', () => {
+    const avatar = new PlayerVisual(), visual = new FishingVisual();
+    const fishing = new Fishing(() => 0.05);
+    const rod = avatar.root.getObjectByName('fishing-rod')!;
+    const caught = visual.root.getObjectByName('hooked-fish')!;
+    spawn(0, -25.55);
+    const render = () => {
+      avatar.update(player, STEP, 0, 1, true, false, 'rod', null, undefined, null, fishing.reelProgress);
+      visual.update(fishing, avatar.rodTip(new Vector3()), 0);
+    };
+
+    fishing.cast([0, -25.55], [0, water.south - 2]);
+    fishing.step(castDuration + 2);
+    fishing.reel();
+    fishing.step(reelDuration * 0.35);
+    render();
+    expect(rod.rotation.x).toBeLessThan(-0.8);
+    expect(caught.visible).toBe(true);
+    expect(caught.position.y).toBeGreaterThan(water.surface + 0.65);
+
+    fishing.step(reelDuration);
+    render();
+    expect(rod.rotation.x).toBe(0);
+    expect(visual.root.visible).toBe(false);
   });
 
   it('turns to the right with the mouse and clamps pitch to the expanded range', () => {
@@ -566,6 +613,23 @@ describe('world collision and platforming', () => {
     spawn(...caveMouth.at);
     expect(player.grounded).toBe(true);
     world.setCave(false, false);
+  });
+
+  it('moves collision with the rocks framing the exterior cave doorway', () => {
+    const [x, z] = caveMouth.at;
+    const approach = (atX: number) => {
+      spawn(atX, z + 1.30);
+      for (let tick = 0; tick < 48; tick++) step(0, 1);
+      return player.position.z;
+    };
+    try {
+      world.setCave(false, false);
+      expect(approach(x)).toBeGreaterThan(z - 0.85);
+      world.setCave(false, true);
+      expect(approach(x - 1.76)).toBeGreaterThan(z - 0.85);
+      expect(approach(x)).toBeLessThan(z - 1.2);
+      expect(player.grounded).toBe(true);
+    } finally { world.setCave(false, false); }
   });
 
   it('detects water on either side of the crossing only after the player falls', () => {

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshLambertMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshLambertMaterial, Vector3 } from 'three';
 import type { Group } from 'three';
 import { ledges, peakRings, summit, summitHole, terraceOutline } from '../content/mountain';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
@@ -116,6 +116,17 @@ function mountainShaft(root: Group) {
   return lining;
 }
 
+function portalRockCollider(physics: PhysicsWorld, mesh: Mesh) {
+  mesh.updateWorldMatrix(true, false);
+  const positions = mesh.geometry.getAttribute('position');
+  const vertices = new Float32Array(positions.count * 3);
+  const vertex = new Vector3();
+  for (let i = 0; i < positions.count; i++) {
+    vertex.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld).toArray(vertices, i * 3);
+  }
+  return physics.terrainBody(vertices, new Uint32Array(0), true, true);
+}
+
 export function cedarPeak(root: Group, physics: PhysicsWorld) {
   const group = joint(root, 'cedar-peak');
   const tiers = peakRings.map(ring => ({ outline: terraceOutline(ring), y: ring.elevation }));
@@ -167,18 +178,30 @@ export function cedarPeak(root: Group, physics: PhysicsWorld) {
   const hatch = physics.box(summit.at[0], summit.elevation - 0.12, summit.at[1], 4.55, 0.24, 4.5);
   const portal = joint(group, 'cave-mouth', 50, 0, 23.55);
   for (const side of [-1, 1]) {
-    part(portal, 'rock', 0x7f8d82, side * 1.49, 1.04, 0.12, 0.98, 1.42, 0.98, surfaces.stone).rotation.z = -0.34 * side;
+    const stone = part(portal, 'rock', 0x7f8d82, side * 1.49, 1.04, 0.12, 0.98, 1.42, 0.98, surfaces.stone);
+    stone.rotation.z = -0.34 * side;
+    portalRockCollider(physics, stone);
   }
-  part(portal, 'rock', 0x9aa08c, 0, 2.14, -0.08, 1.66, 0.72, 0.91, surfaces.stone).rotation.y = 0.34;
+  const lintel = part(portal, 'rock', 0x9aa08c, 0, 2.14, -0.08, 1.66, 0.72, 0.91, surfaces.stone);
+  lintel.rotation.y = 0.34;
+  portalRockCollider(physics, lintel);
   const entrance = part(portal, 'box', 0x303741, 0, 0.91, 0.18, 2.34, 1.82, 0.14);
-  const boulders = [-1, 1].map(side => part(portal, 'rock', 0x7f8d82, side * 0.58, 0.76, 0.72,
-    0.94, 1.07, 0.59, surfaces.stone));
+  const boulders = [-1, 1].map(side => {
+    const closedX = side * 0.58;
+    const mesh = part(portal, 'rock', 0x7f8d82, closedX, 0.76, 0.72, 0.94, 1.07, 0.59, surfaces.stone);
+    return { mesh, collider: portalRockCollider(physics, mesh), closedX, openX: side * 1.76 };
+  });
   return {
     group,
     update(open: boolean, collapse: number | null) {
       hatch.setEnabled(!open);
       entrance.visible = open;
-      boulders.forEach((stone, i) => { stone.position.x = (i ? 1 : -1) * (open ? 1.76 : 0.58); });
+      for (const { mesh, collider, closedX, openX } of boulders) {
+        const x = open ? openX : closedX;
+        if (mesh.position.x === x) continue;
+        mesh.position.x = x;
+        collider.setTranslation({ x: x - closedX, y: 0, z: 0 });
+      }
       intact.visible = !open || collapse !== null && collapse < 0.42;
       shaft.visible = open;
       lid.visible = collapse !== null && collapse >= 0.42;

@@ -134,12 +134,14 @@ export class Game {
       this.selectedSlot, this.log.inventory.flowers, this.log.hasRod);
   }
   private selectSlot(index: number) {
+    if (this.fishing.phase === 'reeling') return;
     this.selectedSlot = index;
     if (this.heldItem !== 'rod') this.fishing.cancel();
     this.syncInventory();
   }
   private applySave() {
     this.collapse = null;
+    this.fishing.cancel();
     this.selectSlot(0);
     this.world.resetPlants();
     this.world.applyCollected(this.log.progress.collected);
@@ -189,7 +191,7 @@ export class Game {
   private freeze() {
     if (this.ui.modal === 'none') this.restorePointerLock = this.input.locked;
     this.player.halt();
-    this.fishing.cancel();
+    if (this.fishing.phase !== 'reeling') this.fishing.cancel();
     this.input.enabled = false;
     this.input.release();
     this.input.clear();
@@ -344,6 +346,17 @@ export class Game {
 
   private updateFishing(dt: number, item: Equipment | null, click: boolean) {
     if (item !== 'rod') return;
+    if (this.fishing.phase === 'reeling') {
+      const caught = this.fishing.hooked;
+      if (this.fishing.step(dt) !== 'retrieved') return 'Reeling in…';
+      if (caught) {
+        this.ui.clearToast();
+        this.audio.play('gather');
+        this.freeze();
+        this.ui.catchFish(caught);
+      }
+      return;
+    }
     const { x, z } = this.player.position;
     const shore = z >= water.south ? water.south : z <= water.north ? water.north : null;
     if (this.fishing.phase !== 'idle') {
@@ -352,21 +365,26 @@ export class Game {
         return;
       }
       if (click && this.fishing.phase !== 'casting') {
+        this.player.halt();
         const caught = this.fishing.reel();
         if (caught) {
-          const added = this.log.recordFish(caught.id);
+          this.log.recordFish(caught.id);
           this.save();
-          this.audio.play('gather');
-          this.ui.toast(caught.name + (added ? ' added to your journal.' : ' · Catch count updated.'));
+          this.ui.clearToast();
+          this.audio.play('splash');
         } else this.ui.toast('Reeled in too soon.');
-        return;
+        return 'Reeling in…';
       }
       const event = this.fishing.step(dt);
       if (event === 'landed') this.audio.play('splash');
       else if (event === 'bite') {
         this.audio.play('nibble');
         this.ui.toast('A bite! Left-click now.');
-      } else if (event === 'missed') this.ui.toast('The fish slipped away.');
+      } else if (event === 'missed') {
+        this.player.halt();
+        this.ui.toast('The fish slipped away.');
+        return 'Reeling in…';
+      }
     } else if (this.player.grounded && shore !== null && Math.abs(shore - z) < 3.4) {
       if (click) {
         const direction = shore === water.south ? -1 : 1;
@@ -401,6 +419,12 @@ export class Game {
       return;
     }
     if (!this.started || this.ui.modal !== 'none') return;
+    if (this.fishing.phase === 'reeling') {
+      for (const code of slotKeys) this.input.take(code);
+      this.input.take('MouseLeft'); this.input.take('Space'); this.input.take('KeyE');
+      this.ui.setPrompt(this.updateFishing(dt, this.heldItem, false));
+      return;
+    }
     for (const [index, code] of slotKeys.entries()) if (this.input.take(code)) this.selectSlot(index);
     const item = this.heldItem;
     const swing = this.input.take('MouseLeft');
@@ -547,7 +571,7 @@ export class Game {
     const orbit = this.input.orbit();
     if (this.input.enabled) this.camera.input(orbit.dx, orbit.dy, orbit.zoom);
     this.avatar.update(this.player, dt, this.time, alpha, this.settings.music, !this.started, this.started ? this.heldItem : null, this.log.progress.accessory,
-      this.started && this.selectedSlot === 3 ? this.log.inventory.flowers?.kind : undefined, this.fishing.castProgress);
+      this.started && this.selectedSlot === 3 ? this.log.inventory.flowers?.kind : undefined, this.fishing.castProgress, this.fishing.reelProgress);
     this.fishingVisual.update(this.fishing, this.fishing.phase === 'idle' ? this.rodTip : this.avatar.rodTip(this.rodTip), this.time);
     this.blob.position.x = this.avatar.root.position.x; this.blob.position.z = this.avatar.root.position.z;
     this.blob.visible = this.player.state !== 'drowning' && this.player.state !== 'eaten' && (this.player.position.z >= water.south || this.player.position.z <= water.north);

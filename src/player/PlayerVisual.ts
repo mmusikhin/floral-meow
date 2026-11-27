@@ -4,7 +4,7 @@ import { bloom, branch, joint, paint, part } from '../world/Models';
 import { bake } from '../world/Batch';
 import { movement, tripDuration, tripTiming } from '../game/GameConfig';
 import type { Resources } from '../core/Resources';
-import { EquipmentVisual, rodCastAngle } from './EquipmentVisual';
+import { EquipmentVisual, rodCastAngle, rodReelAngle } from './EquipmentVisual';
 import type { FlowerKind } from '../content/types';
 import type { Accessory, Equipment } from '../content/equipment';
 import { swingDuration } from './PlayerController';
@@ -147,7 +147,7 @@ export class PlayerVisual {
     if (headphones) this.customHeadphones = headphones;
   }
 
-  update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean, item?: Equipment | null, accessory?: Accessory | null, flower?: FlowerKind, cast: number | null = null) {
+  update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean, item?: Equipment | null, accessory?: Accessory | null, flower?: FlowerKind, cast: number | null = null, reel: number | null = null) {
     this.flower.visible = !!flower;
     this.flowerHeads.forEach(head => { head.visible = head.name === flower; });
     this.shades.visible = accessory === 'shades';
@@ -170,15 +170,15 @@ export class PlayerVisual {
     this.frogPace = walking || player.grounded ? MathUtils.damp(this.frogPace, pace, 13, dt) : 0;
     const frogStep = Math.sin(this.stride) * this.frogPace;
     const frogRise = Math.abs(frogStep) * 0.045;
-    const castAngle = rodCastAngle(cast);
-    this.held.update(item, swingAmount, hop, landing, frogStep, frogRise, castAngle);
+    const rodAngle = rodCastAngle(cast) + rodReelAngle(reel);
+    this.held.update(item, swingAmount, hop, landing, frogStep, frogRise, rodAngle);
     const blend = 1 - Math.exp(-13 * dt);
     this.paws.forEach((paw, index) => {
       const phase = this.stride + (index === 0 || index === 3 ? Math.PI : 0);
       const swing = running ? Math.sin(phase) * (index % 2 ? 0.44 : 0.64)
         : player.state === 'jumping' ? -0.46 : player.state === 'falling' ? 0.23 : 0;
       const grip = index === 1 && item === 'sword' ? -0.27 - swingAmount * 0.9
-        : index === 1 && (item === 'rod' || flower) ? -0.52 + castAngle * 0.62
+        : index === 1 && (item === 'rod' || flower) ? -0.52 + rodAngle * 0.62
           : index === 3 && item === 'shield' ? -0.38
           : mounted ? (index % 2 ? -0.43 : 0.68)
             : item === 'pogo' ? (index % 2 ? -0.65 : 0.25) : swing;

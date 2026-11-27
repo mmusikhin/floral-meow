@@ -6,11 +6,12 @@ import { equipment, gifts, slotKeys } from '../content/equipment';
 import type { Equipment, Gift } from '../content/equipment';
 import { drawEquipment } from './EquipmentIcon';
 import { fish, rarityName } from '../content/fish';
+import type { Fish } from '../content/fish';
 import type { FishCatch } from '../content/fish';
 import { drawFish } from './FishIcon';
 import { Minimap } from './Minimap';
 
-export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward';
+export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward' | 'catch';
 type Action = 'begin' | 'music' | 'book' | 'pause' | 'resume' | 'newGame' | 'cancel' | 'reset' | 'close';
 export class UI {
   readonly surface: HTMLCanvasElement;
@@ -217,6 +218,18 @@ export class UI {
     const button = this.modalRoot.querySelector<HTMLButtonElement>('.fishing-kit')!;
     drawEquipment(button.querySelector('canvas')!, 'rod');
     button.onclick = claim;
+  }
+
+  catchFish(caught: Fish) {
+    this.show('catch', `<section class="panel catch-card" role="dialog" aria-modal="true" aria-labelledby="catch-title">
+      <h2 id="catch-title">Fish caught!</h2>
+      <div class="catch-specimen" data-rarity="${caught.rarity}">
+        <canvas width="72" height="53" aria-hidden="true"></canvas>
+        <strong>${caught.name}</strong><small>${rarityName[caught.rarity]}</small>
+      </div>
+      <button type="button" class="primary" data-action="close">Nice!</button>
+    </section>`);
+    drawFish(this.modalRoot.querySelector('canvas')!, caught);
   }
 
   book(caught: readonly FishCatch[]) {

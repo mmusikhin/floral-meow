@@ -23,6 +23,13 @@ export function rodCastAngle(progress: number | null) {
   return -0.95 * drawback + 0.82 * forward;
 }
 
+export function rodReelAngle(progress: number | null) {
+  if (progress === null) return 0;
+  const lift = MathUtils.smoothstep(progress, 0, 0.19);
+  const lower = MathUtils.smoothstep(progress, 0.53, 1);
+  return -1.02 * lift * (1 - lower) + Math.sin(progress * Math.PI * 5) * 0.10 * Math.sin(progress * Math.PI);
+}
+
 export class EquipmentVisual {
   private readonly models: Record<Equipment, Group>;
   private readonly hindLegs: Group[] = [];
