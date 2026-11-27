@@ -59,6 +59,24 @@ export const ledges = [
   shelf(-5.08, 20.19, 3.11, 2.78),
 ];
 
+// Include the lowest ledges, which extend beyond the main rock, in the tree clearance.
+const lowRockOutlines = [terraceOutline(peakRings[0]),
+  ...ledges.filter(ledge => ledge.elevation < 5).map(ledge => terraceOutline(ledge, true))];
+export function clearsCedarPeak(x: number, z: number, clearance = 3.2) {
+  if (Math.abs(x - center[0]) > 20 + clearance || Math.abs(z - center[1]) > 17 + clearance) return true;
+  return lowRockOutlines.every(outline => {
+    if (outline.every(([ax, az], i) => {
+      const [bx, bz] = outline[(i + 1) % outline.length];
+      return (bx - ax) * (z - az) >= (bz - az) * (x - ax);
+    })) return false;
+    return outline.every(([ax, az], i) => {
+      const [bx, bz] = outline[(i + 1) % outline.length], dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      return (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 > clearance ** 2;
+    });
+  });
+}
+
 export const mountainLaunch: Point = [32.53, 3.43];
 export const summitHole = 0.37;
 const opening = terraceOutline(summit, false, summitHole);

@@ -1,6 +1,6 @@
-import { CatmullRomCurve3, Group, MathUtils, Mesh, SphereGeometry, TubeGeometry, Vector3 } from 'three';
+import { CatmullRomCurve3, Group, MathUtils, Mesh, TubeGeometry, Vector3 } from 'three';
 import type { Object3D } from 'three';
-import { bloom, branch, joint, paint, part } from '../world/Models';
+import { bloom, branch, face, joint, paint, part, sculptSphere } from '../world/Models';
 import { bake } from '../world/Batch';
 import { movement, tripDuration, tripTiming } from '../game/GameConfig';
 import type { Resources } from '../core/Resources';
@@ -9,31 +9,22 @@ import type { FlowerKind } from '../content/types';
 import type { Accessory, Equipment } from '../content/equipment';
 import { swingDuration } from './PlayerController';
 import type { PlayerController } from './PlayerController';
-import { catCoat } from './CatTextures';
+import { characterCoat, coatUV } from '../world/CharacterCoats';
 
-function sculptSphere(width: number, height: number,
-  shape: (x: number, y: number, z: number) => [number, number, number]) {
-  const geometry = new SphereGeometry(1, width, height);
-  const positions = geometry.getAttribute('position');
-  for (let i = 0; i < positions.count; i++) {
-    positions.setXYZ(i, ...shape(positions.getX(i), positions.getY(i), positions.getZ(i)));
-  }
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-const headGeometry = sculptSphere(20, 14, (x, y, z) => {
+const headGeometry = coatUV(sculptSphere(20, 14, (x, y, z) => {
   const cheeks = Math.exp(-11 * (y + 0.29) ** 2);
   const muzzle = Math.max(0, z) * (0.19 * Math.exp(-9 * x * x - 20 * (y + 0.49) ** 2)
     + 0.035 * cheeks);
   return [x * (1 + cheeks * 0.10 - y * 0.065), Math.sign(y) * Math.abs(y) ** 0.78, z + muzzle];
-});
-const bodyGeometry = sculptSphere(14, 10, (x, y, z) => [x * (1 - 0.15 * y), y, z]);
-const footGeometry = sculptSphere(12, 8, (x, y, z) => [
+}), 'head');
+const bodyGeometry = coatUV(sculptSphere(14, 10, (x, y, z) => [x * (1 - 0.15 * y), y, z]), 'body');
+const pawGeometry = coatUV(sculptSphere(12, 8, (x, y, z) => [x, y, z]), 'paw');
+const earGeometry = coatUV(sculptSphere(10, 8, (x, y, z) => [x * (1 - y * 0.49), y, z]), 'ear');
+const footGeometry = coatUV(sculptSphere(12, 8, (x, y, z) => [
   x * (1 - y * 0.19),
   y < -0.57 ? -0.57 + (y + 0.57) * 0.16 : y,
   z * (1 - 0.13 * y) - MathUtils.smoothstep(y, -0.08, 0.89) * 0.36,
-]);
+]), 'paw');
 const cupGeometry = sculptSphere(14, 10, (x, y, z) => [
   Math.sign(x) * Math.abs(x) ** 0.81, y, Math.sign(z) * Math.abs(z) ** 0.85,
 ]);
@@ -60,28 +51,35 @@ export class PlayerVisual {
 
   constructor() {
     const ivory = 0xffe9df;
-    const body = new Mesh(bodyGeometry, paint(0xffffff, catCoat.body));
+    const coat = characterCoat('cat');
+    const fur = paint(coat ? 0xffffff : 0xa08075, coat);
+    const body = new Mesh(bodyGeometry, fur);
     body.position.y = 0.411;
     body.scale.set(0.31, 0.389, 0.274);
     this.body.add(body);
-    const face = new Mesh(headGeometry, paint(0xffffff, catCoat.head));
-    face.scale.set(0.478, 0.381, 0.391);
-    this.head.add(face);
+    const head = new Mesh(headGeometry, fur);
+    head.scale.set(0.489, 0.393, 0.396);
+    this.head.add(head);
+    if (!coat) face(this.head, 0.175, -0.045, 0.36, 0xe5c3ad, 0x845850);
     for (const side of [-1, 1]) {
       const ear = joint(this.head, 'ear', side * 0.322, 0.258, -0.075);
       ear.rotation.z = -side * 0.41;
-      part(ear, 'cone', 0x9b827e, 0, 0.033, 0, 0.193, 0.267, 0.17).rotation.y = Math.PI / 4;
-      part(ear, 'cone', 0xc8a4a0, 0, 0.016, 0.086, 0.126, 0.165, 0.069).rotation.y = Math.PI / 4;
+      const outer = new Mesh(earGeometry, fur);
+      outer.position.y = 0.024;
+      outer.scale.set(0.132, 0.156, 0.092);
+      ear.add(outer);
       for (const front of [false, true]) {
         const paw = joint(this.model, 'paw', side * (front ? 0.238 : 0.154), front ? 0.592 : 0.177,
           front ? 0.025 : 0.085);
         if (front) {
           paw.rotation.z = side * 0.57;
-          part(paw, 'ball', 0xffffff, 0, -0.105, 0.035, 0.109, 0.192, 0.111, catCoat.paws);
+          const arm = new Mesh(pawGeometry, fur);
+          arm.position.set(0, -0.105, 0.035); arm.scale.set(0.113, 0.193, 0.112);
+          paw.add(arm);
         } else {
-          const foot = new Mesh(footGeometry, paint(0xffffff, catCoat.paws));
-          foot.position.set(0, -0.022, 0.043);
-          foot.scale.set(0.144, 0.216, 0.145);
+          const foot = new Mesh(footGeometry, fur);
+          foot.position.set(0, -0.033, 0.022);
+          foot.scale.set(0.137, 0.220, 0.133);
           paw.add(foot);
         }
 
@@ -128,8 +126,10 @@ export class PlayerVisual {
       new Vector3(0, 0, 0), new Vector3(0.027, -0.055, -0.245),
       new Vector3(0.164, -0.022, -0.458), new Vector3(0.255, 0.115, -0.526),
     ]);
-    this.tail.add(new Mesh(new TubeGeometry(brush, 14, 0.105, 7, false), paint(0xffffff, catCoat.tail)));
-    part(this.tail, 'ball', 0x82706a, 0.255, 0.115, -0.526, 0.106, 0.109, 0.107);
+    this.tail.add(new Mesh(coatUV(new TubeGeometry(brush, 12, 0.102, 7, false), 'tail'), fur));
+    const tip = new Mesh(pawGeometry, fur);
+    tip.position.set(0.255, 0.115, -0.526); tip.scale.set(0.105, 0.109, 0.107);
+    this.tail.add(tip);
     bake(this.headphones, true);
     for (const ear of this.head.children) if (ear instanceof Group && ear.name === 'ear') bake(ear);
     for (const group of [this.body, this.head, this.tail, ...this.paws]) bake(group);
@@ -172,6 +172,13 @@ export class PlayerVisual {
     const frogRise = Math.abs(frogStep) * 0.045;
     const rodAngle = rodCastAngle(cast) + rodReelAngle(reel);
     this.held.update(item, swingAmount, hop, landing, frogStep, frogRise, rodAngle);
+    const tripping = player.state === 'tripping';
+    const fallTime = tripping ? player.transition : 0;
+    const brace = tripping ? MathUtils.smoothstep(fallTime, 0, 0.09)
+      * (1 - MathUtils.smoothstep(fallTime, 0.10, 0.29)) : 0;
+    const recovery = MathUtils.smoothstep(fallTime, tripTiming.fall + tripTiming.rest, tripDuration);
+    const down = MathUtils.smoothstep(fallTime, 0.027, tripTiming.fall) * (1 - recovery);
+    const pushUp = Math.sin(Math.PI * recovery);
     const blend = 1 - Math.exp(-13 * dt);
     this.paws.forEach((paw, index) => {
       const phase = this.stride + (index === 0 || index === 3 ? Math.PI : 0);
@@ -182,24 +189,27 @@ export class PlayerVisual {
           : index === 3 && item === 'shield' ? -0.38
           : mounted ? (index % 2 ? -0.43 : 0.68)
             : item === 'pogo' ? (index % 2 ? -0.65 : 0.25) : swing;
-      paw.rotation.x = MathUtils.lerp(paw.rotation.x, grip, blend);
+      const forepaw = index % 2 === 1, side = index < 2 ? -1 : 1;
+      const tripGrip = forepaw ? -1.17 * brace - 0.69 * down - 0.42 * pushUp - side * 0.13 * down
+        : 0.59 * brace + 0.32 * down + side * 0.12 * down - 0.46 * pushUp;
+      paw.rotation.x = MathUtils.lerp(paw.rotation.x, tripping ? tripGrip : grip, tripping ? 1 : blend);
+      paw.rotation.z = side * ((forepaw ? 0.57 : 0) + (forepaw ? 0.33 : 0.10) * down);
     });
     this.body.scale.y = 1 + Math.sin(time * 2.9) * 0.025 - player.landing * 0.67;
-    this.head.rotation.z = Math.sin(time * 1.7) * 0.044;
-    this.head.rotation.x = player.state === 'interacting' ? 0.25 : running ? Math.cos(this.stride) * 0.054 : 0;
-    this.tail.rotation.y = Math.sin(time * (running ? 5.1 : 2.55)) * 0.26;
+    this.head.rotation.z = Math.sin(time * 1.7) * 0.044 * (1 - down) - 0.14 * down;
+    this.head.rotation.x = tripping ? 0.28 * brace - 0.26 * down - 0.19 * pushUp
+      : player.state === 'interacting' ? 0.25 : running ? Math.cos(this.stride) * 0.054 : 0;
+    this.tail.rotation.y = Math.sin(time * (running ? 5.1 : 2.55)) * 0.26 * (1 - down) + 0.34 * down;
+    this.tail.rotation.x = 0.64 * brace - 0.27 * down;
     this.visibility = MathUtils.lerp(this.visibility, music ? 1 : 0.001, 1 - Math.exp(-9 * dt));
     this.headphones.visible = this.visibility > 0.012;
     this.headphones.scale.setScalar(this.visibility);
     if (this.customHeadphones) {
       this.customHeadphones.visible = this.visibility > 0.012;
     }
-    const trip = player.state === 'tripping'
-      ? MathUtils.smoothstep(player.transition, 0, tripTiming.fall)
-        * (1 - MathUtils.smoothstep(player.transition, tripTiming.fall + tripTiming.rest, tripDuration))
-      : 0;
-    this.model.rotation.x = trip * 1.36;
-    this.model.position.y = running ? Math.abs(Math.sin(this.stride)) * 0.07 : trip * 0.14;
+    this.model.rotation.set(1.43 * down + 0.17 * brace, 0.055 * down, -0.12 * down);
+    this.model.position.y = running ? Math.abs(Math.sin(this.stride)) * 0.07 : 0.36 * down + 0.045 * brace;
+    this.model.position.z = 0.16 * down + 0.055 * brace - 0.052 * pushUp;
     if (player.state === 'drowning') this.model.position.y = -player.transition * 1.57;
     this.mounts.position.y = player.state === 'drowning' ? this.model.position.y : 0;
     this.mounts.rotation.x = this.model.rotation.x;

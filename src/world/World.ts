@@ -3,9 +3,11 @@ import {
   LineBasicMaterial, LineSegments, MathUtils, Mesh, Scene,
 } from 'three';
 import { Cave } from './Cave';
+import { AnimalVisual } from './AnimalVisual';
 import { caveMouth } from '../content/cave';
 import type { CaveChallenge } from '../systems/CaveChallenge';
 import { cedarPeak } from './Mountain';
+import { clearsCedarPeak } from '../content/mountain';
 import type { Collider } from '@dimforge/rapier3d-compat';
 import type { Object3D, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { contains, glade, hungryPlants, mountain, river, water, worldBounds, zones } from '../content/world';
@@ -14,8 +16,8 @@ import type { Resources } from '../core/Resources';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
-import { animalModel, flowerModel, joint, part } from './Models';
-import { ground, riverSurface, scenery, setGroundCoverDensity, shadow, trail, vegetation } from './Environment';
+import { flowerModel, joint, part } from './Models';
+import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, vegetation } from './Environment';
 import type { GroundCoverBatch } from './Environment';
 import { bake } from './Batch';
 import { surfaces } from './Textures';
@@ -25,8 +27,6 @@ import { Snapflower } from '../systems/Snapflower';
 import { SnapflowerVisual } from './SnapflowerVisual';
 import { steppingStone } from './SteppingStone';
 
-type Animal = ReturnType<typeof animalModel> & { at: Point; flinch: number };
-const flinchDuration = 0.36;
 type PlacedFlower = { id: string; root: Group; picked: number | null; elevation: number };
 export class World {
   readonly scene = new Scene();
@@ -34,12 +34,12 @@ export class World {
   private readonly root = new Group();
   private readonly foliage: GroundCoverBatch[] = [];
   private readonly flowers: PlacedFlower[] = [];
-  private readonly animals: Animal[] = [];
+  private readonly animals: AnimalVisual[] = [];
   private readonly stream: Group;
   private readonly cavern: Cave;
   private readonly peak: ReturnType<typeof cedarPeak>;
-  private readonly ambient = new HemisphereLight(0xfff2df, 0xb9b4a5, 2.12);
-  private readonly sun = new DirectionalLight(0xffe4c0, 2.03);
+  private readonly ambient = new HemisphereLight(0xfff5e5, 0xbfac96, 1.73);
+  private readonly sun = new DirectionalLight(0xffe7bc, 2.35);
   private inside = false;
   private open = false;
   private readonly wilderness: Wilderness;
@@ -49,10 +49,10 @@ export class World {
   private effects = true;
 
   constructor(private readonly physics: PhysicsWorld, private readonly resources?: Resources) {
-    this.scene.background = new Color(0xc9e1df);
-    this.scene.fog = new Fog(0xc9e1df, 22, 53);
+    this.scene.background = new Color(horizonColor);
+    this.scene.fog = new Fog(horizonColor, 24, 62);
     this.wilderness = new Wilderness(this.root, physics, this.cameraObstacles);
-    this.sun.position.set(-9, 16, 9);
+    this.sun.position.set(-17, 24, 12);
     this.scene.add(this.ambient, this.sun, this.root);
     this.physicsLines.visible = false; this.physicsLines.frustumCulled = false;
     this.scene.add(this.physicsLines);
@@ -64,8 +64,9 @@ export class World {
         this.physics.box((left + right) / 2, -0.6, (north + south) / 2, right - left, 1.2, south - north, 'ground');
       }
       const path = zone.paths.flatMap(points => trail(this.root, points));
-      this.foliage.push(...vegetation(this.root, zone, path, this.cameraObstacles));
-      for (const [x, z] of zone.trees) {
+      const trees = zone.trees.filter(([x, z]) => clearsCedarPeak(x, z));
+      this.foliage.push(...vegetation(this.root, { ...zone, trees }, path, this.cameraObstacles));
+      for (const [x, z] of trees) {
         this.physics.box(x, 1.03, z, 0.61, 2.06, 0.61);
         this.root.add(shadow(x, z, 1.02, 0.74));
       }
@@ -73,12 +74,10 @@ export class World {
       for (const point of zone.checkpoints) if (point.radius > 0) this.restPoint(point.at, point.elevation);
       for (const npc of zone.npcs) {
         this.physics.characterBody(...npc.at, 0.34, 1.22);
-        const model = animalModel(npc.animal);
-        model.root.position.set(npc.at[0], 0.027, npc.at[1]);
-        model.root.rotation.y = npc.angle;
-        this.root.add(model.root, shadow(npc.at[0], npc.at[1], 0.61, 0.45));
-        this.animals.push({ ...model, at: npc.at, flinch: 0 });
-        this.mountModel(model.root, npc.model);
+        const animal = new AnimalVisual(npc);
+        this.root.add(animal.root, shadow(npc.at[0], npc.at[1], 0.61, 0.45));
+        this.animals.push(animal);
+        this.mountModel(animal.pose, npc.model);
       }
       for (const flower of zone.flowers) {
         const root = flowerModel(flower.kind);
@@ -112,14 +111,14 @@ export class World {
   }
   private showRegion(inside: boolean) {
     this.root.visible = !inside; this.cavern.root.visible = inside;
-    (this.scene.background as Color).setHex(inside ? 0x303b45 : 0xc9e1df);
+    (this.scene.background as Color).setHex(inside ? 0x303b45 : horizonColor);
     const fog = this.scene.fog as Fog;
-    fog.color.setHex(inside ? 0x424c59 : 0xc9e1df);
-    fog.near = inside ? 18 : 22; fog.far = inside ? 52 : 53;
-    this.ambient.intensity = inside ? 1.55 : 2.12;
-    this.ambient.color.setHex(inside ? 0xe0e7f3 : 0xfff2df);
-    this.ambient.groundColor.setHex(inside ? 0x788899 : 0xb9b4a5);
-    this.sun.intensity = inside ? 0.79 : 2.03;
+    fog.color.setHex(inside ? 0x424c59 : horizonColor);
+    fog.near = inside ? 18 : 24; fog.far = inside ? 52 : 62;
+    this.ambient.intensity = inside ? 1.55 : 1.73;
+    this.ambient.color.setHex(inside ? 0xe0e7f3 : 0xfff5e5);
+    this.ambient.groundColor.setHex(inside ? 0x788899 : 0xbfac96);
+    this.sun.intensity = inside ? 0.79 : 2.35;
   }
 
   render(renderer: WebGLRenderer, camera: PerspectiveCamera) {
@@ -144,7 +143,7 @@ export class World {
       if (range >= nearest || !swordReaches(x, z, facing, point)) return;
       nearest = range; strike = hit;
     };
-    for (const animal of this.animals) consider(animal.at, () => { animal.flinch = flinchDuration; });
+    for (const animal of this.animals) consider(animal.npc.at, () => animal.hit(x, z));
     for (const plant of this.plants) {
       if (plant.phase === 'stunned') continue;
       consider(plant.at, () => plant.stun());
@@ -263,12 +262,7 @@ export class World {
     if (collapse !== null) this.peak.update(this.open, collapse);
     this.plantVisuals.forEach(plant => plant.update(time));
     this.stream.position.x = this.effects ? Math.sin(time * 0.7) * 0.87 : 0;
-    this.animals.forEach((animal, i) => {
-      animal.flinch = Math.max(0, animal.flinch - dt);
-      const recoil = Math.sin(Math.PI * animal.flinch / flinchDuration) * 0.25;
-      animal.root.rotation.x = -recoil * 0.31;
-      animal.head.rotation.z = Math.sin(time * 1.65 + i) * 0.056 + recoil;
-    });
+    for (const animal of this.animals) animal.update(dt, time);
     this.flowers.forEach(({ root, picked, elevation }, i) => {
       if (!root.visible) return;
       root.rotation.y = Math.sin(time * 1.3 + i) * 0.17;

@@ -60,7 +60,7 @@ const stones = [
 ] as const satisfies readonly Pick<StoneObstacle, 'at' | 'size' | 'shape' | 'angle'>[];
 
 export const river: Zone = {
-  id: 'river', name: 'Willow Run', bounds: worldBounds, color: 0x87ad7e,
+  id: 'river', name: 'Willow Run', bounds: worldBounds, color: 0x88a753,
   ground: [[worldBounds[2], water.north], [water.south, worldBounds[3]]],
   paths: [
     [[0.7, 1], [-0.1, -8], [0.1, -15.6], [0.45, -20.9], [0.3, -24], [0, water.south]],
@@ -92,7 +92,7 @@ export const river: Zone = {
 
 export const glade: Zone = {
   id: 'glade', name: 'Snapflower Glade', bounds: [17, 70, -26.6, -6],
-  color: 0x99b176, ground: [],
+  color: 0x91a957, ground: [],
   paths: [],
   npcs: [{ id: 'pip', name: 'Pip', role: 'The gardener', animal: 'rabbit', at: [13.6, -20.8], angle: -0.35 }],
   flowers: [
@@ -141,7 +141,7 @@ export const mountain: Zone = {
   ],
   obstacles: [], checkpoints: [mountainEntry, summitRest],
   trees: [[28.95, 8.4], [33.7, -5.7], [35.4, 10.9], [34.3, 16], [39, 21.3],
-    [48.1, 23.7], [58.6, 20], [60.3, 13.7], [60.1, 1.7], [49.2, -3.4]],
+    [44.2, 27.8], [57.9, 27.4], [65.1, 16.2], [67.7, 4.2], [47.2, -9.1]],
 };
 
 export const zones = [river, glade, mountain];

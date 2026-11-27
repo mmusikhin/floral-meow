@@ -2,9 +2,10 @@ import { Group, InstancedMesh, Mesh } from 'three';
 import type { Object3D } from 'three';
 import type { Collider } from '@dimforge/rapier3d-compat';
 import { river, water, worldBounds } from '../content/world';
+import { clearsCedarPeak } from '../content/mountain';
 import type { Point } from '../content/types';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
-import { ground, groundCover, random, roamingTrees, setGroundCoverDensity, waterPlane } from './Environment';
+import { forestTrees, ground, groundCover, random, setGroundCoverDensity, waterPlane } from './Environment';
 import type { GroundCoverBatch } from './Environment';
 
 const span = 32, radius = 2;
@@ -49,7 +50,7 @@ export class Wilderness {
       for (const collider of chunk.colliders) this.physics.remove(collider);
       chunk.root.traverse(object => {
         if (object instanceof InstancedMesh) object.dispose();
-        else if (object instanceof Mesh) { object.geometry.dispose(); object.material.dispose(); }
+        else if (object instanceof Mesh) object.geometry.dispose();
       });
       this.chunks.delete(key);
     }
@@ -72,13 +73,14 @@ export class Wilderness {
       const amount = Math.floor((to - from) / span * (4 + rand() * 7));
       for (let i = 0; i < amount; i++) {
         const x = left + 1.5 + rand() * (span - 3), z = from + 0.8 + rand() * Math.max(0, to - from - 1.6);
+        if (!clearsCedarPeak(x, z, 4.15)) continue;
         trees.push([x, z]);
         colliders.push(this.physics.box(x, 0.94, z, 0.52, 1.88, 0.52));
       }
     }
     const wetFrom = Math.max(north, water.north), wetTo = Math.min(south, water.south);
     if (wetFrom < wetTo) waterPlane(root, left, right, wetFrom, wetTo);
-    const treeMeshes = roamingTrees(root, trees, rand);
+    const treeMeshes = forestTrees(root, trees, rand, true);
     const cover = groundCover(root, bounds, dry, random(seed ^ 0x29a246), 0.91);
     setGroundCoverDensity(cover, this.density);
     this.root.add(root);

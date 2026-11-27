@@ -3,7 +3,7 @@ import {
   Mesh, MeshLambertMaterial, SphereGeometry, TorusGeometry, Vector3,
 } from 'three';
 import type { Texture } from 'three';
-import type { Animal, FlowerKind } from '../content/types';
+import type { FlowerKind } from '../content/types';
 import { bake } from './Batch';
 import { surfaces } from './Textures';
 
@@ -40,6 +40,16 @@ export function branch(root: Group, color: number, start: Vector3, end: Vector3,
   const mesh = part(root, 'cylinder', color, mid.x, mid.y, mid.z, width, direction.length(), width);
   mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), direction.normalize());
   return mesh;
+}
+export function sculptSphere(width: number, height: number,
+  shape: (x: number, y: number, z: number) => [number, number, number]) {
+  const geometry = new SphereGeometry(1, width, height);
+  const positions = geometry.getAttribute('position');
+  for (let i = 0; i < positions.count; i++) {
+    positions.setXYZ(i, ...shape(positions.getX(i), positions.getY(i), positions.getZ(i)));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
 }
 export function face(head: Group, eyeX: number, eyeY: number, eyeZ: number, cream: number, nose: number) {
   for (const side of [-1, 1]) {
@@ -78,51 +88,4 @@ export function flowerModel(kind: FlowerKind) {
   bake(root, true);
   flowerModels.set(kind, root);
   return root.clone();
-}
-export function animalModel(animal: Animal) {
-  const root = new Group();
-  const rabbit = animal === 'rabbit';
-  const squirrel = animal === 'squirrel';
-  const fur = squirrel ? 0xb9794f : rabbit ? 0xe3c8b0 : 0xd89467;
-  const pale = rabbit ? 0xffe9d5 : 0xffe2c7;
-  const coat = surfaces.fur;
-  part(root, 'ball', fur, 0, 0.48, 0, 0.36, 0.44, 0.28, coat);
-  part(root, 'ball', pale, 0, 0.45, 0.205, 0.24, 0.29, 0.105, coat);
-  const head = joint(root, 'head', 0, 0.96, 0.01);
-  part(head, 'ball', fur, 0, 0, 0, 0.415, 0.337, 0.345, coat);
-  face(head, 0.158, 0.027, 0.303, pale, 0x8d5451);
-  for (const side of [-1, 1]) {
-    const ear = joint(head, 'ear', side * 0.245, 0.245, -0.028);
-    ear.rotation.z = -side * 0.22;
-    if (rabbit) {
-      part(ear, 'ball', fur, 0, 0.24, 0, 0.134, 0.385, 0.103, coat);
-      part(ear, 'ball', 0xe6a39a, 0, 0.264, 0.08, 0.077, 0.28, 0.037);
-    } else if (squirrel) {
-      part(ear, 'ball', fur, 0, 0.075, 0, 0.112, 0.17, 0.084, coat);
-      part(ear, 'ball', 0xe1a187, 0, 0.090, 0.061, 0.065, 0.105, 0.043);
-      part(ear, 'cone', 0x98644a, 0.013, 0.198, -0.014, 0.065, 0.13, 0.065);
-    } else {
-      part(ear, 'cone', 0x8d4c32, 0, 0.14, 0, 0.19, 0.5, 0.148).rotation.y = Math.PI / 4;
-      part(ear, 'cone', 0xf1a48a, 0, 0.13, 0.103, 0.125, 0.33, 0.053).rotation.y = Math.PI / 4;
-    }
-    part(root, 'ball', fur, side * 0.23, 0.13, 0.15, 0.145, 0.13, 0.19, coat);
-    part(root, 'ball', fur, side * 0.3, 0.45, 0.16, 0.105, 0.19, 0.105, coat).rotation.z = side * 0.25;
-  }
-  const scarfColor = squirrel ? 0xa18caa : rabbit ? 0x6b9468 : 0x688b96;
-  const scarf = part(root, 'ring', scarfColor, 0, 0.705, 0, 0.28, 0.28, 0.32);
-  scarf.rotation.x = Math.PI / 2;
-  part(root, 'ball', scarfColor, -0.11, 0.64, 0.27, 0.094, 0.055, 0.049);
-  if (rabbit) part(root, 'ball', pale, 0, 0.24, -0.274, 0.15, 0.14, 0.14);
-  else if (squirrel) {
-    part(root, 'ball', 0x9e6548, 0.17, 0.34, -0.35, 0.20, 0.30, 0.24, coat).rotation.z = 0.51;
-    part(root, 'ball', 0xad704c, 0.37, 0.78, -0.49, 0.29, 0.52, 0.24, coat).rotation.z = -0.36;
-    part(root, 'ball', 0xc78a60, 0.45, 1.09, -0.53, 0.26, 0.36, 0.22, coat).rotation.z = 0.19;
-    part(root, 'ball', 0xdeab7c, 0.42, 1.28, -0.54, 0.19, 0.18, 0.17, coat);
-  } else {
-    part(root, 'ball', fur, 0.36, 0.29, -0.25, 0.38, 0.19, 0.17, coat).rotation.z = 0.42;
-    part(root, 'ball', pale, 0.64, 0.42, -0.25, 0.13, 0.122, 0.115).rotation.z = 0.38;
-  }
-  bake(head, true);
-  bake(root);
-  return { root, head };
 }

@@ -54,9 +54,9 @@ export const surfaces = {
     return mix([200, 190, 181], [255, 249, 240], 0.18 + mottling * 0.46 + strokes * 0.32);
   }),
   meadow: texture('Meadow · moss and blades', 64, (u, v) => {
-    const moss = tileNoise(u, v, 6), blades = tileNoise(u + v, v, 42, 21);
-    const fresh = smooth(moss + blades * 0.48, 0.45, 1.1);
-    return mix([184, 190, 161], [255, 250, 218], fresh);
+    const moss = tileNoise(u, v, 7), blades = tileNoise(u + v, v, 39, 29);
+    const fresh = Math.round(smooth(moss + blades * 0.48, 0.43, 1.1) * 5) / 5;
+    return mix([189, 194, 171], [244, 244, 212], fresh);
   }, true),
   path: texture('Trail · sand and gravel', 64, (u, v) => {
     const gravel = tileNoise(u, v, 30);
@@ -72,8 +72,8 @@ export const surfaces = {
   }, true),
   leaves: texture('Canopy · leaf clusters', 64, (u, v) => {
     const clusters = tileNoise(u, v, 10, 10), glints = tileNoise(u + v, v, 29, 35);
-    const t = 0.25 + clusters * 0.56 + glints * 0.19;
-    return mix([126, 152, 112], [255, 252, 215], t);
+    const t = Math.round((0.21 + clusters * 0.66 + glints * 0.17) * 6) / 6;
+    return mix([123, 134, 107], [255, 253, 224], t);
   }, true),
   stone: texture('Stone · flecks and veins', 64, (u, v) => {
     const strata = tileNoise(u, v, 6, 14), grain = tileNoise(u, v, 42);
@@ -84,6 +84,6 @@ export const surfaces = {
     const broad = tileNoise(u, v, 5, 8), little = tileNoise(u, v, 11, 24);
     const ripple = Math.sin(tau * (v * 8 + broad * 0.7 + u));
     const sheen = smooth(ripple, 0.79, 1) * (0.15 + little * 0.28);
-    return mix([148, 200, 224], [255, 253, 213], 0.24 + broad * 0.22 + sheen);
+    return mix([153, 190, 220], [242, 250, 253], 0.28 + broad * 0.38 + sheen);
   }, true),
 };

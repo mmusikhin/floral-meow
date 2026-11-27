@@ -11,7 +11,7 @@ import { caveCreatures, caveEntry, caveExit, caveGates, caveMouth, caveX, forest
 import { Fishing, castDuration, reelDuration } from '../../src/systems/Fishing';
 import { FishingVisual } from '../../src/world/FishingVisual';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
-import { insideSummitOpening, ledges, summit } from '../../src/content/mountain';
+import { clearsCedarPeak, insideSummitOpening, ledges, summit } from '../../src/content/mountain';
 import { nearestTarget } from '../../src/systems/Interaction';
 import { glade, gladeEntry, mountain, npcs, quests, river, water, worldBounds } from '../../src/content/world';
 import { cameraConfig, movement, STEP, tripDuration, tripTiming } from '../../src/game/GameConfig';
@@ -86,6 +86,22 @@ describe('world collision and platforming', () => {
     world.setQuality('low');
     expect(regenerated[0].count).toBeLessThan(originalCounts[0]);
     expect(regenerated[1].count % 5).toBe(0);
+  });
+
+  it('keeps trunks and the full crown radius out of Cedar Peak', () => {
+    const matrix = new Matrix4(), center = new Vector3(), scale = new Vector3();
+    let crowns = 0;
+    world.scene.traverse(mesh => {
+      if (!(mesh instanceof InstancedMesh) || (mesh.name !== 'tree-trunks' && mesh.name !== 'tree-crowns')) return;
+      if (mesh.name === 'tree-crowns') crowns += mesh.count;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        center.setFromMatrixPosition(matrix);
+        scale.setFromMatrixScale(matrix);
+        expect(clearsCedarPeak(center.x, center.z, Math.max(scale.x, scale.z))).toBe(true);
+      }
+    });
+    expect(crowns).toBeGreaterThan(50);
   });
 
   it('walks across the southern edge of the authored meadow without falling into a seam', () => {
@@ -186,6 +202,20 @@ describe('world collision and platforming', () => {
       for (let i = 0; i < 24; i++) step(1);
       expect(player.position.x - x).toBeGreaterThan(0.9);
     }
+  });
+
+  it('makes an NPC recoil away from a hit and recover on its original spot', () => {
+    const [x, z] = river.npcs[0].at;
+    const npc = world.scene.getObjectByName('finch')!;
+    const pose = npc.getObjectByName('pose')!, head = pose.getObjectByName('head')!;
+    const at = pose.getWorldPosition(new Vector3());
+    world.swing(new Vector3(x, 0.55, z + 1.3), 0, Math.PI);
+    world.update(0.12, 0.12);
+    expect(pose.getWorldPosition(new Vector3()).z).toBeLessThan(at.z - 0.08);
+    expect(Math.abs(head.rotation.x)).toBeGreaterThan(0.12);
+    expect(npc.position.z).toBe(z);
+    world.update(0.55, 0.67);
+    expect(pose.getWorldPosition(new Vector3()).distanceTo(at)).toBeLessThan(0.001);
   });
 
   it('stops the kitten at Pip’s raised beds and watering can while keeping the trail open', () => {

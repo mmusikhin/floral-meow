@@ -10,12 +10,12 @@ const meter = loading.querySelector('progress')!;
 async function boot() {
   try {
     document.title = TITLE;
-    const [{ PhysicsWorld }, { Game }] = await Promise.all([
-      import('./core/PhysicsWorld'), import('./game/Game'),
+    const [{ PhysicsWorld }, { Game }, { loadCharacterCoats }] = await Promise.all([
+      import('./core/PhysicsWorld'), import('./game/Game'), import('./world/CharacterCoats'),
     ]);
     stage.textContent = 'Preparing physics…';
     meter.value = 0.40;
-    const physics = await PhysicsWorld.create();
+    const [physics] = await Promise.all([PhysicsWorld.create(), loadCharacterCoats()]);
     stage.textContent = 'Growing the meadow…';
     meter.value = 0.72;
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
