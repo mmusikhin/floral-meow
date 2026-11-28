@@ -2,7 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { caveEntry, caveExit, caveOpeningZ, caveX, forestOpening, forestPosition, twigs } from '../../src/content/cave';
 import { fish } from '../../src/content/fish';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
-import { Fishing, castDuration, reelDuration } from '../../src/systems/Fishing';
+import { Fishing, castDuration, findCastTarget, reelDuration } from '../../src/systems/Fishing';
+
+it('aims a cast along the kitten’s heading on stones and from the bank', () => {
+  expect(findCastTarget([0.75, -37.82], 0)).toEqual([0.75, -35.42]);
+  const opposite = findCastTarget([0.75, -37.82], Math.PI)!;
+  expect(opposite[0]).toBeCloseTo(0.75);
+  expect(opposite[1]).toBeCloseTo(-40.22);
+
+  const bank = [22, -26] as const;
+  const facing = Math.PI - Math.atan(0.4);
+  const target = findCastTarget(bank, facing)!;
+  expect(Math.atan2(target[0] - bank[0], target[1] - bank[1])).toBeCloseTo(facing);
+  expect(findCastTarget(bank, Math.PI / 2)![1]).toBeLessThan(bank[1]);
+});
 
 describe('Hush Cave', () => {
   it('recognizes the full doorway even during a jump and maps it to the forest', () => {

@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight,
-  LineBasicMaterial, LineSegments, MathUtils, Mesh, Scene,
+  LineBasicMaterial, LineSegments, MathUtils, Mesh, Scene, Vector3,
 } from 'three';
 import { Cave } from './Cave';
 import { AnimalVisual } from './AnimalVisual';
@@ -9,7 +9,7 @@ import type { CaveChallenge } from '../systems/CaveChallenge';
 import { cedarPeak } from './Mountain';
 import { clearsCedarPeak } from '../content/mountain';
 import type { Collider } from '@dimforge/rapier3d-compat';
-import type { Object3D, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import type { Object3D, PerspectiveCamera, WebGLRenderer } from 'three';
 import { contains, glade, hungryPlants, mountain, river, water, worldBounds, zones } from '../content/world';
 import type { Obstacle, Point } from '../content/types';
 import type { Resources } from '../core/Resources';
@@ -68,7 +68,7 @@ export class World {
       const trees = zone.trees.filter(([x, z]) => clearsCedarPeak(x, z));
       this.foliage.push(...vegetation(this.root, { ...zone, trees }, path, this.cameraObstacles));
       for (const [x, z] of trees) {
-        this.physics.box(x, 1.03, z, 0.61, 2.06, 0.61);
+        this.physics.box(x, 1.03, z, 0.61, 2.06, 0.61, 'barrier');
         this.root.add(shadow(x, z, 1.02, 0.74));
       }
       for (const obstacle of zone.obstacles) this.obstacle(obstacle);
@@ -91,7 +91,7 @@ export class World {
 
     this.garden();
     this.peak = cedarPeak(this.root, this.physics);
-    this.cameraObstacles.add(this.peak.group);
+    for (const obstacle of this.peak.cameraObstacles) this.cameraObstacles.add(obstacle);
     this.cavern = new Cave(this.physics, this.cameraObstacles);
     this.scene.add(this.cavern.root);
     bake(this.root);
@@ -197,7 +197,7 @@ export class World {
     part(can, 'ring', 0x70a2a8, -0.138, 0.155, 0, 0.102, 0.091, 0.095);
     const canX = garden.position.x + can.position.x, canZ = z + can.position.z;
     this.physics.characterBody(canX, canZ, 0.22, 0.54);
-    this.physics.box(canX + 0.29, 0.28, canZ, 0.35, 0.23, 0.15);
+    this.physics.box(canX + 0.29, 0.28, canZ, 0.35, 0.23, 0.15, 'barrier');
     bake(can);
   }
   private mountModel(root: Group, path?: string) {
@@ -224,19 +224,34 @@ export class World {
     this.mountModel(model, obstacle.model);
     if (obstacle.look === 'stone') {
       const stone = steppingStone(obstacle);
-      this.physics.stoneBody(x, z, stone.vertices);
+      this.physics.propBody(x, z, stone.vertices);
       model.add(stone.model);
       return;
     }
-    this.physics.box(x, h / 2, z, w, h, d, obstacle.kind === 'trip' ? 'trip' : 'solid');
     if (obstacle.look === 'log' || obstacle.look === 'root') {
       const root = obstacle.look === 'root';
-      part(model, 'cylinder', root ? 0x9a785e : 0xad825d,
-        0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood).rotation.z = Math.PI / 2;
+      const trunk = part(model, 'cylinder', root ? 0x9a785e : 0xad825d,
+        0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood);
+      trunk.rotation.z = Math.PI / 2;
+      this.addPropCollider(x, z, trunk, obstacle.kind === 'trip');
       const end = part(model, 'cylinder', 0xcfab83, 0, h / 2, 0, h * 0.40, w + 0.012, d * 0.39, surfaces.endGrain);
       end.rotation.z = Math.PI / 2;
-    } else part(model, 'leaf', 0xb3afa0, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone).rotation.y = 0.38;
+    } else {
+      const rock = part(model, 'leaf', 0xb3afa0, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone);
+      rock.rotation.y = 0.38;
+      this.addPropCollider(x, z, rock);
+    }
     this.root.add(shadow(x, z, w * 0.62, d * 0.6));
+  }
+
+  private addPropCollider(x: number, z: number, mesh: Mesh, trip = false) {
+    mesh.updateMatrix();
+    const positions = mesh.geometry.getAttribute('position');
+    const vertices = new Float32Array(positions.count * 3), vertex = new Vector3();
+    for (let i = 0; i < positions.count; i++) {
+      vertex.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrix).toArray(vertices, i * 3);
+    }
+    this.physics.propBody(x, z, vertices, trip);
   }
 
   inWater(position: Vector3, halfHeight: number) {

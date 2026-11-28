@@ -7,6 +7,7 @@ import { PlayerController } from '../../src/player/PlayerController';
 import { World } from '../../src/world/World';
 import { QuestLog, fresh } from '../../src/systems/Progress';
 import type { Point } from '../../src/content/types';
+import { stoneOutline, stoneTopScale } from '../../src/content/stoneShapes';
 import { caveCreatures, caveEntry, caveExit, caveGates, caveMouth, caveX, forestPosition } from '../../src/content/cave';
 import { Fishing, castDuration, reelDuration } from '../../src/systems/Fishing';
 import { FishingVisual } from '../../src/world/FishingVisual';
@@ -454,6 +455,45 @@ describe('world collision and platforming', () => {
     expect(player.state).not.toBe('tripping');
   });
 
+  it('falls past the lip of a stone and a raised bed without the capsule riding the edge', () => {
+    const stone = river.obstacles.find(obstacle => obstacle.look === 'stone');
+    if (stone?.look !== 'stone') throw new Error('Crossing stone missing');
+    const outline = stoneOutline(stone);
+    const edge = Math.max(...outline.flatMap(([ax, az], i) => {
+      const [bx, bz] = outline[(i + 1) % outline.length];
+      return az * bz < 0 ? [(ax + (bx - ax) * az / (az - bz)) * stoneTopScale] : [];
+    }));
+    const bed: Point = [glade.npcs[0].at[0] - 2.4 + 2.2, glade.npcs[0].at[1] + 3];
+    for (const [x, y, z] of [
+      [stone.at[0] + edge + 0.055, stone.size[1], stone.at[1]],
+      [bed[0] + 0.055, 0.34, bed[1]],
+    ]) {
+      player.teleport(x, z, 0, y + player.height + 0.06);
+      idle(12);
+      expect(player.position.y - player.height).toBeLessThan(y - 0.18);
+      expect(player.position.x).toBeCloseTo(x, 2);
+    }
+    spawn(3.267, -38.224, 0.47);
+    expect(player.grounded).toBe(true);
+    expect(player.position.y - player.height).toBeCloseTo(0.47, 1);
+
+    spawn(bed[0] - 0.23, bed[1], 0.34);
+    expect(player.grounded).toBe(true);
+    expect(player.position.y - player.height).toBeCloseTo(0.34, 1);
+  });
+
+  it('cannot stand above Finch or on the invisible corner of a boulder', () => {
+    const [npcX, npcZ] = river.npcs[0].at;
+    player.teleport(npcX, npcZ, 0, player.height + 1.30);
+    idle(24);
+    expect(player.position.y - player.height).toBeLessThan(0.30);
+    const rock = river.obstacles.find(obstacle => obstacle.id === 'far-rock')!;
+    spawn(rock.at[0] + 1.19, rock.at[1] + 0.96, rock.size[1]);
+    idle(36);
+    expect(player.grounded).toBe(true);
+    expect(player.position.y - player.height).toBeLessThan(0.09);
+  });
+
   it('lands on each stone in both directions without touching water', () => {
     const stones = river.obstacles.filter(entry => entry.look === 'stone');
     expect(water.south - water.north).toBeCloseTo(33.4);
@@ -474,7 +514,7 @@ describe('world collision and platforming', () => {
         step(0, remaining > 0.37 ? 1 : 0, Math.atan2(dx, -dz), tick === 0);
         expect(isWet(), 'water while jumping to ' + [x, z] + ' at tick ' + tick).toBe(false);
       }
-      expect(player.grounded).toBe(true);
+      expect(player.grounded, `landing at ${x},${z} from ${player.position.toArray()}`).toBe(true);
       expect(Math.hypot(x - player.position.x, z - player.position.z)).toBeLessThan(0.53);
     }
     spawn(0, water.south + 0.72);

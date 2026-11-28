@@ -75,7 +75,7 @@ export class Wilderness {
         const x = left + 1.5 + rand() * (span - 3), z = from + 0.8 + rand() * Math.max(0, to - from - 1.6);
         if (!clearsCedarPeak(x, z, 4.15)) continue;
         trees.push([x, z]);
-        colliders.push(this.physics.box(x, 0.94, z, 0.52, 1.88, 0.52));
+        colliders.push(this.physics.box(x, 0.94, z, 0.52, 1.88, 0.52, 'barrier'));
       }
     }
     const wetFrom = Math.max(north, water.north), wetTo = Math.min(south, water.south);

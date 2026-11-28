@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial } from 'three';
 import type { StoneObstacle } from '../content/types';
-import { stoneOutline } from '../content/stoneShapes';
+import { stoneOutline, stoneTopScale } from '../content/stoneShapes';
 import { surfaces } from './Textures';
 
 const tones: Record<StoneObstacle['shape'], number> = {
@@ -13,7 +13,7 @@ const wetFoot = new Color(0x719297), dryTop = new Color(0xd2c5b1);
 export function steppingStone(stone: StoneObstacle) {
   const outline = stoneOutline(stone);
   const [width, height, depth] = stone.size;
-  const layers = [[-0.47, 0.76], [height - 0.12, 1], [height, 0.86]];
+  const layers = [[-0.47, 0.76], [height - 0.12, 1], [height, stoneTopScale]];
   const points: number[] = [], uv: number[] = [], colors: number[] = [], indices: number[] = [];
   const tone = new Color();
   for (const [layer, [y, scale]] of layers.entries()) {

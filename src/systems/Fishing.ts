@@ -18,7 +18,7 @@ const stoneFootprints = river.obstacles.filter(obstacle => obstacle.look === 'st
   at: stone.at,
   radius: Math.max(...stoneOutline(stone).map(([offsetX, offsetZ]) => Math.hypot(offsetX, offsetZ))),
 }));
-const castAngles = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI];
+const castAngles = [0, Math.PI / 8, -Math.PI / 8, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI];
 
 function isOpenWater([targetX, targetZ]: Point) {
   return targetZ > water.north + 0.18 && targetZ < water.south - 0.18
@@ -26,12 +26,16 @@ function isOpenWater([targetX, targetZ]: Point) {
       Math.hypot(targetX - stoneX, targetZ - stoneZ) > radius + 0.14);
 }
 
-export function findCastTarget([playerX, playerZ]: Point, yaw: number): Point | undefined {
+export function findCastTarget([playerX, playerZ]: Point, facing: number): Point | undefined {
   const shore = playerZ >= water.south ? water.south : playerZ <= water.north ? water.north : null;
   if (shore !== null) {
     if (Math.abs(shore - playerZ) >= 3.4) return;
     const targetZ = shore + (shore === water.south ? -2 : 2);
-    const aimX = playerX + Math.sin(yaw) * 1.6;
+    const forwardX = Math.sin(facing), forwardZ = Math.cos(facing);
+    const toWater = targetZ - playerZ;
+    const forwardDistance = toWater / forwardZ;
+    const sideways = forwardDistance > 0 ? forwardX * forwardDistance : forwardX * 1.6;
+    const aimX = playerX + Math.max(-2.4, Math.min(2.4, sideways));
     for (const offset of [0, 1.6, -1.6]) {
       const target: Point = [aimX + offset, targetZ];
       if (isOpenWater(target)) return target;
@@ -41,8 +45,8 @@ export function findCastTarget([playerX, playerZ]: Point, yaw: number): Point | 
 
   const reach = 2.4;
   for (const offset of castAngles) {
-    const heading = yaw + offset;
-    const target: Point = [playerX + Math.sin(heading) * reach, playerZ - Math.cos(heading) * reach];
+    const heading = facing + offset;
+    const target: Point = [playerX + Math.sin(heading) * reach, playerZ + Math.cos(heading) * reach];
     if (isOpenWater(target)) return target;
   }
 }

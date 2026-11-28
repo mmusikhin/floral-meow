@@ -385,7 +385,7 @@ export class Game {
         return 'Reeling in…';
       }
     } else if (this.player.grounded) {
-      const target = findCastTarget([x, z], this.camera.yaw);
+      const target = findCastTarget([x, z], this.player.facing);
       if (!target) return;
       if (!click) return 'Cast the line';
       this.player.facing = Math.atan2(target[0] - x, target[1] - z);

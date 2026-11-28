@@ -10,6 +10,8 @@ const shapes = {
     [-0.08, 0.5], [-0.41, 0.28]],
 } as const satisfies Record<StoneObstacle['shape'], readonly Point[]>;
 
+export const stoneTopScale = 0.98;
+
 export function stoneOutline(stone: StoneObstacle): Point[] {
   const [width, , depth] = stone.size;
   const sin = Math.sin(stone.angle), cos = Math.cos(stone.angle);
