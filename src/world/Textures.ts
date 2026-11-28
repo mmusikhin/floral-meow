@@ -1,5 +1,5 @@
 import {
-  DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, SRGBColorSpace,
+  DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace,
 } from 'three';
 
 export type RGB = readonly [number, number, number];
@@ -11,7 +11,7 @@ export function smooth(value: number, start: number, end: number) {
   return t * t * (3 - 2 * t);
 }
 
-export function texture(name: string, size: number, sample: (u: number, v: number) => RGB, pixelated = false) {
+export function texture(name: string, size: number, sample: (u: number, v: number) => RGB) {
   const data = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -24,7 +24,7 @@ export function texture(name: string, size: number, sample: (u: number, v: numbe
   map.name = name;
   map.colorSpace = SRGBColorSpace;
   map.wrapS = map.wrapT = RepeatWrapping;
-  map.magFilter = pixelated ? NearestFilter : LinearFilter;
+  map.magFilter = LinearFilter;
   map.minFilter = LinearMipmapLinearFilter;
   map.generateMipmaps = true;
   map.needsUpdate = true;
@@ -47,43 +47,76 @@ export function tileNoise(u: number, v: number, columns: number, rows = columns)
   return low * (1 - vy) + high * vy;
 }
 
+// Warp the broad patches in two directions so the small repeating maps have no straight grid.
+function washes(u: number, v: number) {
+  const x = u + 0.17 * tileNoise(u, v, 3, 4);
+  const y = v + 0.19 * tileNoise(u + 0.41, v, 4, 3);
+  return smooth(tileNoise(x, y, 4) * 0.8 + tileNoise(u, v, 8, 7) * 0.2, 0.17, 0.76);
+}
+
 const tau = Math.PI * 2;
+const ripples = [
+  [0.17, 0.21, 0.113], [0.60, 0.09, 0.086], [0.38, 0.47, 0.094],
+  [0.80, 0.35, 0.12], [0.13, 0.76, 0.073], [0.64, 0.72, 0.148], [0.97, 0.91, 0.10],
+];
+
 export const surfaces = {
   fur: texture('Animals · soft fur', 64, (u, v) => {
-    const mottling = tileNoise(u, v, 8, 8), strokes = tileNoise(u, v, 37, 18);
-    return mix([200, 190, 181], [255, 249, 240], 0.18 + mottling * 0.46 + strokes * 0.32);
+    const shade = tileNoise(u, v, 7) * 0.69 + tileNoise(u, v, 13, 9) * 0.31;
+    return mix([220, 212, 206], [255, 250, 243], shade);
   }),
-  meadow: texture('Meadow · moss and blades', 64, (u, v) => {
-    const moss = tileNoise(u, v, 7), blades = tileNoise(u + v, v, 39, 29);
-    const fresh = Math.round(smooth(moss + blades * 0.48, 0.43, 1.1) * 5) / 5;
-    return mix([189, 194, 171], [244, 244, 212], fresh);
-  }, true),
-  path: texture('Trail · sand and gravel', 64, (u, v) => {
-    const gravel = tileNoise(u, v, 30);
-    const tint = 0.35 + tileNoise(u, v, 5) * 0.45 + gravel * 0.2;
-    return mix(mix([174, 145, 112], [255, 245, 220], tint), [120, 105, 93], smooth(gravel, 0.84, 1) * 0.3);
-  }, true),
-  wood: texture('Wood · grain and knots', 64, (u, v) => {
-    const warp = tileNoise(u, v, 5, 3);
-    const grain = Math.sin(tau * (u * 9 + warp * 0.51));
-    const bark = tileNoise(u, v, 32, 5);
-    const shade = 0.48 + grain * 0.18 + bark * 0.25 - smooth(bark, 0.71, 0.99) * 0.18;
-    return mix([121, 104, 92], [255, 242, 213], shade);
-  }, true),
-  leaves: texture('Canopy · leaf clusters', 64, (u, v) => {
-    const clusters = tileNoise(u, v, 10, 10), glints = tileNoise(u + v, v, 29, 35);
-    const t = Math.round((0.21 + clusters * 0.66 + glints * 0.17) * 6) / 6;
-    return mix([123, 134, 107], [255, 253, 224], t);
-  }, true),
-  stone: texture('Stone · flecks and veins', 64, (u, v) => {
-    const strata = tileNoise(u, v, 6, 14), grain = tileNoise(u, v, 42);
-    const vein = smooth(Math.sin(tau * (v * 3 + strata * 0.39)), 0.96, 1) * 0.13;
-    return mix([152, 153, 148], [251, 245, 224], strata * 0.35 + grain * 0.4 + vein + 0.16);
-  }, true),
-  water: texture('River · reflected ripples', 64, (u, v) => {
-    const broad = tileNoise(u, v, 5, 8), little = tileNoise(u, v, 11, 24);
-    const ripple = Math.sin(tau * (v * 8 + broad * 0.7 + u));
-    const sheen = smooth(ripple, 0.79, 1) * (0.15 + little * 0.28);
-    return mix([153, 190, 220], [242, 250, 253], 0.28 + broad * 0.38 + sheen);
-  }, true),
+  meadow: texture('Meadow · painted washes', 64, (u, v) =>
+    mix([231, 238, 213], [255, 255, 246], washes(u, v))),
+  path: texture('Trail · warm sand', 64, (u, v) =>
+    mix([232, 222, 201], [255, 251, 236], washes(u, v))),
+  wood: texture('Wood · satin grain', 64, (u, v) => {
+    const drift = tileNoise(u, v, 3, 2);
+    const grain = Math.cos(tau * (u * 5 + drift * 0.46));
+    return mix([211, 182, 157], [255, 247, 225], 0.43 + drift * 0.36 + grain * 0.15);
+  }),
+  endGrain: texture('Wood · growth rings', 32, (u, v) => {
+    const x = u - 0.47, z = v - 0.51;
+    const radius = Math.hypot(x, z) + 0.019 * Math.sin(x * 9 + z * 5);
+    const rings = smooth(Math.cos(tau * radius * 10), 0.32, 1);
+    return mix([253, 225, 180], [198, 156, 119], 0.31 * rings);
+  }),
+  birch: texture('Birch · bark marks', 64, (u, v) => {
+    const band = v * 7, row = Math.floor(band);
+    const offset = (row * 0.381966 + 0.12) % 1;
+    const wrapped = u - offset - Math.round(u - offset);
+    const distance = Math.abs(wrapped);
+    const length = 0.062 + row % 3 * 0.03;
+    const mark = (1 - smooth(distance, length * 0.67, length))
+      * (1 - smooth(Math.abs(band % 1 - 0.5 + wrapped * 0.23), 0.04, 0.15));
+    const bark = mix([226, 219, 207], [255, 251, 232], washes(u, v));
+    return mix(bark, [159, 137, 127], mark);
+  }),
+  leaves: texture('Canopy · soft clusters', 64, (u, v) =>
+    mix([221, 232, 211], [255, 255, 244], washes(u, v))),
+  stone: texture('Stone · mineral washes', 64, (u, v) => {
+    const tint = washes(u, v);
+    const seam = smooth(Math.cos(tau * (v + 0.31 * tileNoise(u, v, 4, 3))), 0.83, 0.99);
+    return mix([207, 207, 212], [255, 247, 231], 0.18 + tint * 0.68 + seam * 0.12);
+  }),
+  water: texture('River · tapered glints', 64, (u, v) => {
+    let crest = 0;
+    for (const [x, y, length] of ripples) {
+      const dx = u - x - Math.round(u - x);
+      const dz = v - y - Math.round(v - y);
+      const taper = 1 - (dx / length) ** 2;
+      const arc = 0.029 * (1 - taper);
+      crest = Math.max(crest, smooth(taper, 0, 0.37)
+        * (1 - smooth(Math.abs(dz - arc), 0.006, 0.021)));
+    }
+    const shade = 155 + 84 * washes(u, v);
+    return [shade, 255 * crest, shade];
+  }),
 };
+
+// Alpha maps sample the green channel as linear coverage.
+export const softMask = texture('Soft radial falloff', 32, (u, v) => {
+  const radius = Math.hypot(u * 2 - 1, v * 2 - 1);
+  const opacity = 255 * (1 - smooth(radius, 0.17, 0.98));
+  return [opacity, opacity, opacity];
+});
+softMask.colorSpace = NoColorSpace;

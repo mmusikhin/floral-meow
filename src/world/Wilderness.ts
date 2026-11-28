@@ -1,7 +1,7 @@
 import { Group, InstancedMesh, Mesh } from 'three';
 import type { Object3D } from 'three';
 import type { Collider } from '@dimforge/rapier3d-compat';
-import { river, water, worldBounds } from '../content/world';
+import { water, worldBounds } from '../content/world';
 import { clearsCedarPeak } from '../content/mountain';
 import type { Point } from '../content/types';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
@@ -12,7 +12,7 @@ const span = 32, radius = 2;
 const [originX, authoredRight, originZ, authoredSouth] = worldBounds;
 const authoredColumns = (authoredRight - originX) / span;
 const authoredRows = (authoredSouth - originZ) / span;
-type Chunk = { root: Group; colliders: Collider[]; cover: GroundCoverBatch[]; trees: Mesh[] };
+type Chunk = { root: Group; colliders: Collider[]; cover: GroundCoverBatch[]; trees: Group[] };
 
 export class Wilderness {
   private readonly chunks = new Map<string, Chunk>();
@@ -68,7 +68,7 @@ export class Wilderness {
       .filter(([from, to]) => from < to);
     const trees: Point[] = [];
     for (const [from, to] of dry) {
-      ground(root, { bounds, color: river.color }, from, to);
+      ground(root, { bounds }, from, to);
       colliders.push(this.physics.box(left + span / 2, -0.6, (from + to) / 2, span, 1.2, to - from, 'ground'));
       const amount = Math.floor((to - from) / span * (4 + rand() * 7));
       for (let i = 0; i < amount; i++) {

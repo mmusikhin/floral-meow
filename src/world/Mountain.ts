@@ -17,45 +17,57 @@ function rock(root: Group, physics: PhysicsWorld, name: string, rings: Ring[], p
   }
   const vertices = new Float32Array(points);
   const indices: number[] = [], colors: number[] = [];
-  const tone = new Color();
-  const face = (a: number, b: number, c: number, color: number, brightness: number) => {
+  const ringTints = [...palette, cap].map(hex => new Color(hex));
+  const face = (a: number, b: number, c: number, topColor?: Color) => {
     indices.push(a, b, c);
-    tone.setHex(color).multiplyScalar(brightness);
-    for (let i = 0; i < 3; i++) colors.push(tone.r, tone.g, tone.b);
+    for (const index of [a, b, c]) {
+      const level = Math.floor(index / count);
+      const tint = topColor ?? ringTints[level];
+      const shade = 0.96 + 0.07 * Math.sin((index % count) * 1.63 + level * 0.57);
+      colors.push(tint.r * shade, tint.g * shade, tint.b * shade);
+    }
   };
   for (let layer = 0; layer < rings.length - 1; layer++) {
-    const color = palette[layer];
     const lower = layer * count, upper = lower + count;
     for (let i = 0; i < count; i++) {
       const next = (i + 1) % count;
-      const shade = 0.83 + ((i * 5 + layer * 3) % 7) * 0.052;
-      face(lower + i, upper + i, lower + next, color, shade);
-      face(lower + next, upper + i, upper + next, color, shade * 1.04);
+      face(lower + i, upper + i, lower + next);
+      face(lower + next, upper + i, upper + next);
     }
   }
   const wallCount = indices.length;
   const top = (rings.length - 1) * count;
+  const capTint = ringTints[ringTints.length - 1];
   if (hole) {
     for (let i = 0; i < count; i++) {
       const next = (i + 1) % count;
-      face(top + i, top + count + i, top + next, cap, 1 - i % 3 * 0.04);
-      face(top + next, top + count + i, top + count + next, cap, 1 - i % 3 * 0.04);
+      face(top + i, top + count + i, top + next, capTint);
+      face(top + next, top + count + i, top + count + next, capTint);
     }
   } else {
-    for (let i = 1; i < count - 1; i++) face(top, top + i + 1, top + i, cap, 1 - (i % 3) * 0.04);
+    for (let i = 1; i < count - 1; i++) face(top, top + i + 1, top + i, capTint);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(vertices, 3));
   geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const smoothed = geometry.getAttribute('normal');
   const mesh = geometry.toNonIndexed();
-  geometry.dispose();
   mesh.computeVertexNormals();
+  const normal = mesh.getAttribute('normal'), faceNormal = new Vector3(), blended = new Vector3();
+  for (let i = 0; i < wallCount; i++) {
+    // Soften the cliff faces while keeping the rims of jumpable ledges clearly defined.
+    faceNormal.fromBufferAttribute(normal, i);
+    blended.fromBufferAttribute(smoothed, indices[i]).lerp(faceNormal, name.startsWith('shelf') ? 0.7 : 0.46).normalize();
+    normal.setXYZ(i, blended.x, blended.y, blended.z);
+  }
+  geometry.dispose();
   mesh.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
   const uv = new Float32Array(indices.length * 2);
   indices.forEach((index, i) => {
     const at = index * 3;
-    uv[i * 2] = (vertices[at] + vertices[at + 1] * 0.48) * 0.37;
-    uv[i * 2 + 1] = (vertices[at + 2] + vertices[at + 1] * 0.87) * 0.37;
+    uv[i * 2] = (vertices[at] + vertices[at + 1] * 0.48) * 0.22;
+    uv[i * 2 + 1] = (vertices[at + 2] + vertices[at + 1] * 0.87) * 0.22;
   });
   mesh.setAttribute('uv', new BufferAttribute(uv, 2));
   const model = new Mesh(mesh, material);
@@ -73,13 +85,13 @@ function summitFloor(root: Group) {
   const points = outline.flatMap(([x, z]) => [x, summit.elevation + 0.009, z]);
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(outline.flatMap(([x, z]) => [
-    (x + summit.elevation * 0.48) * 0.37, (z + summit.elevation * 0.87) * 0.37,
+    (x + summit.elevation * 0.48) * 0.22, (z + summit.elevation * 0.87) * 0.22,
   ])), 2));
   const faces: number[] = [];
   for (let i = 1; i < outline.length - 1; i++) faces.push(0, i + 1, i);
   geometry.setIndex(faces);
   geometry.computeVertexNormals();
-  const surface = new Mesh(geometry, new MeshLambertMaterial({ color: 0xe6d9b6, map: surfaces.stone }));
+  const surface = new Mesh(geometry, new MeshLambertMaterial({ color: 0xddcaae, map: surfaces.stone }));
   surface.name = 'intact-summit';
   root.add(surface);
   return surface;
@@ -130,9 +142,9 @@ function portalRockCollider(physics: PhysicsWorld, mesh: Mesh) {
 export function cedarPeak(root: Group, physics: PhysicsWorld) {
   const group = joint(root, 'cedar-peak');
   const tiers = peakRings.map(ring => ({ outline: terraceOutline(ring), y: ring.elevation }));
-  rock(group, physics, 'peak-base', tiers.slice(0, 2), [0x6c7e76], 0x798481, true);
+  rock(group, physics, 'peak-base', tiers.slice(0, 2), [0x879292], 0x929c97, true);
   rock(group, physics, 'summit-mass', tiers.slice(1),
-    [0x798481, 0x87918c, 0x90948d, 0x9c9d92, 0xaaa9a3, 0xc1bbb1], 0xe6d9b6, false, true);
+    [0x929c97, 0x989d99, 0xa3a39d, 0xaba8a0, 0xb9b0a5, 0xc8b8a7], 0xddcaae, false, true);
   for (const [i, ledge] of ledges.entries()) {
     const inward = ledge.angle ?? 0;
     const foot = { ...ledge, at: [
@@ -142,7 +154,7 @@ export function cedarPeak(root: Group, physics: PhysicsWorld) {
       { outline: terraceOutline(foot, true, 0.65), y: ledge.elevation - 0.69 },
       { outline: terraceOutline(ledge, true, 1.015), y: ledge.elevation - 0.065 },
       { outline: terraceOutline(ledge, true), y: ledge.elevation },
-    ], [0x829083, 0xabaa8b], i < 3 ? 0xc2be94 : 0xd9ccad, true);
+    ], [0x92988d, 0xa8a28e], i < 3 ? 0xd0c195 : 0xe0caa6, true);
   }
 
   const trim = joint(group, 'summit-grass');
@@ -170,25 +182,25 @@ export function cedarPeak(root: Group, physics: PhysicsWorld) {
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([...points, ...points.map((v, n) => n % 3 === 1 ? -0.22 : v)]), 3));
     geometry.setIndex([0, 2, 1, 3, 4, 5, 0, 1, 3, 1, 4, 3, 1, 2, 4, 2, 5, 4, 2, 0, 5, 0, 3, 5]);
     geometry.computeVertexNormals();
-    const uv = corners.flatMap(([px, pz]) => [(px + summit.elevation * 0.48) * 0.37, (pz + summit.elevation * 0.87) * 0.37]);
+    const uv = corners.flatMap(([px, pz]) => [(px + summit.elevation * 0.48) * 0.22, (pz + summit.elevation * 0.87) * 0.22]);
     geometry.setAttribute('uv', new BufferAttribute(new Float32Array([...uv, ...uv]), 2));
-    chip.add(new Mesh(geometry, new MeshLambertMaterial({ color: 0xe6d9b6, map: surfaces.stone })));
+    chip.add(new Mesh(geometry, new MeshLambertMaterial({ color: 0xddcaae, map: surfaces.stone })));
     return { chip, x: chip.position.x, z: chip.position.z };
   });
   const hatch = physics.box(summit.at[0], summit.elevation - 0.12, summit.at[1], 4.55, 0.24, 4.5);
   const portal = joint(group, 'cave-mouth', 50, 0, 23.55);
   for (const side of [-1, 1]) {
-    const stone = part(portal, 'rock', 0x7f8d82, side * 1.49, 1.04, 0.12, 0.98, 1.42, 0.98, surfaces.stone);
+    const stone = part(portal, 'rock', 0x929c94, side * 1.49, 1.04, 0.12, 0.98, 1.42, 0.98, surfaces.stone);
     stone.rotation.z = -0.34 * side;
     portalRockCollider(physics, stone);
   }
-  const lintel = part(portal, 'rock', 0x9aa08c, 0, 2.14, -0.08, 1.66, 0.72, 0.91, surfaces.stone);
+  const lintel = part(portal, 'rock', 0xaab0a1, 0, 2.14, -0.08, 1.66, 0.72, 0.91, surfaces.stone);
   lintel.rotation.y = 0.34;
   portalRockCollider(physics, lintel);
   const entrance = part(portal, 'box', 0x303741, 0, 0.91, 0.18, 2.34, 1.82, 0.14);
   const boulders = [-1, 1].map(side => {
     const closedX = side * 0.58;
-    const mesh = part(portal, 'rock', 0x7f8d82, closedX, 0.76, 0.72, 0.94, 1.07, 0.59, surfaces.stone);
+    const mesh = part(portal, 'rock', 0x929c94, closedX, 0.76, 0.72, 0.94, 1.07, 0.59, surfaces.stone);
     return { mesh, collider: portalRockCollider(physics, mesh), closedX, openX: side * 1.76 };
   });
   return {

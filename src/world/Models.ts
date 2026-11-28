@@ -72,8 +72,8 @@ export function bloom(root: Group, x: number, y: number, z: number, color: numbe
   return petal;
 }
 const flowerModels = new Map<FlowerKind, Group>();
-const petals = { blue: 0x929bea, yellow: 0xf9cb56, pink: 0xe991ad };
-const pollen = { blue: 0xffe7a0, yellow: 0xe9933e, pink: 0xfbe1a3 };
+const petals = { blue: 0x8d9be6, yellow: 0xf5c44e, pink: 0xe992ae };
+const pollen = { blue: 0xffe3a0, yellow: 0xe89d4c, pink: 0xfbe0ab };
 export function flowerModel(kind: FlowerKind) {
   const root = new Group();
   const cached = flowerModels.get(kind);
@@ -81,8 +81,8 @@ export function flowerModel(kind: FlowerKind) {
   for (let i = 0; i < 3; i++) {
     const x = (i - 1) * 0.24, z = i === 1 ? 0.09 : -0.04;
     const y = i === 1 ? 0.68 : 0.48;
-    branch(root, 0x426f40, new Vector3(x * 0.6, 0, z), new Vector3(x, y, z), 0.02);
-    part(root, 'leaf', 0x739e55, x + 0.09, y * 0.44, z, 0.15, 0.036, 0.067).rotation.z = 0.48;
+    branch(root, 0x527b49, new Vector3(x * 0.6, 0, z), new Vector3(x, y, z), 0.02);
+    part(root, 'leaf', 0x719d63, x + 0.09, y * 0.44, z, 0.15, 0.036, 0.067).rotation.z = 0.48;
     bloom(root, x, y, z, petals[kind], i === 1 ? 0.155 : 0.112, pollen[kind]);
   }
   bake(root, true);

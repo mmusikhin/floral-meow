@@ -9,7 +9,7 @@ const halfShell = [
   new SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2),
   new SphereGeometry(1, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
 ];
-const inner = new MeshLambertMaterial({ color: 0x703643, side: DoubleSide });
+const inner = new MeshLambertMaterial({ color: 0x704052, side: DoubleSide });
 const disc = new CircleGeometry(1, 14);
 const up = new Vector3(0, 1, 0);
 
@@ -17,9 +17,9 @@ export class SnapflowerVisual {
   readonly root = new Group();
   private readonly turn = joint(this.root, 'stem');
   private readonly head = joint(this.turn, 'head');
-  private readonly upper = this.jaw(true);
-  private readonly lower = this.jaw(false);
-  private readonly stalk = part(this.turn, 'cylinder', 0xa5a15f, 0, 0, 0, 0.157, 1, 0.142, surfaces.leaves);
+  private readonly upper: Group;
+  private readonly lower: Group;
+  private readonly stalk = part(this.turn, 'cylinder', 0x94a16a, 0, 0, 0, 0.157, 1, 0.142, surfaces.leaves);
   private readonly direction = new Vector3();
   private readonly warning = new Mesh(disc, new MeshBasicMaterial({
     color: 0xf7a04b, transparent: true, opacity: 0, depthWrite: false,
@@ -27,9 +27,12 @@ export class SnapflowerVisual {
 
   constructor(private readonly plant: Snapflower, index: number) {
     this.root.position.set(plant.at[0], 0, plant.at[1]);
+    const hue = index % 3;
+    this.upper = this.jaw(true, [0xbac881, 0xa9bc78, 0xc3c080][hue]);
+    this.lower = this.jaw(false, [0x96aa68, 0x91a972, 0xa7ac70][hue]);
     for (let i = 0; i < 5; i++) {
       const angle = i * Math.PI * 2 / 5 + index * 0.48;
-      const leaf = part(this.root, 'leaf', i % 2 ? 0xa1ab61 : 0x8fa759,
+      const leaf = part(this.root, 'leaf', i % 2 ? 0xa3ba7e : 0x799e67,
         Math.sin(angle) * 0.39, 0.16, Math.cos(angle) * 0.39, 0.24, 0.105, 0.59, surfaces.leaves);
       leaf.rotation.set(-0.18, angle, 0, 'YXZ');
     }
@@ -41,17 +44,17 @@ export class SnapflowerVisual {
     this.update(0);
   }
 
-  private jaw(top: boolean) {
+  private jaw(top: boolean, tint: number) {
     const jaw = joint(this.head, top ? 'upper-jaw' : 'lower-jaw', 0, top ? 0.029 : -0.029, -0.33);
-    const shell = new Mesh(halfShell[top ? 0 : 1], paint(top ? 0xb9ba68 : 0xa4ae60, surfaces.leaves));
+    const shell = new Mesh(halfShell[top ? 0 : 1], paint(tint, surfaces.leaves));
     shell.position.z = 0.33; shell.scale.set(0.53, top ? 0.415 : 0.338, 0.47); jaw.add(shell);
     const palate = new Mesh(disc, inner);
     palate.position.z = 0.33; palate.scale.set(0.51, 0.456, 1);
     palate.rotation.x = -Math.PI / 2; jaw.add(palate);
-    part(jaw, 'ring', 0xcf9e82, 0, 0, 0.33, 0.515, 0.455, 0.29).rotation.x = Math.PI / 2;
+    part(jaw, 'ring', 0xd39487, 0, 0, 0.33, 0.515, 0.455, 0.29).rotation.x = Math.PI / 2;
     for (const x of [-0.361, -0.19, 0, 0.19, 0.361]) {
       if (top && x === 0) continue;
-      const tip = part(jaw, 'cone', 0xffe2b9, x, top ? -0.055 : 0.055,
+      const tip = part(jaw, 'cone', 0xf8e5c5, x, top ? -0.055 : 0.055,
         0.33 + Math.sqrt(1 - (x / 0.539) ** 2) * 0.413, 0.065, 0.16 - Math.abs(x) * 0.10, 0.066);
       if (top) tip.rotation.z = Math.PI;
     }

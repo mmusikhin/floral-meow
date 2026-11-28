@@ -18,9 +18,9 @@ export class FishingVisual {
   private showingCast = false;
   private readonly thread = new BufferAttribute(new Float32Array(12), 3);
   constructor() {
-    part(this.float, 'ball', 0xd47078, 0, 0, 0, 0.103, 0.126, 0.103);
-    part(this.float, 'ball', 0xf9e9bf, 0, 0.06, 0, 0.088, 0.07, 0.088);
-    part(this.float, 'cylinder', 0xd47078, 0, 0.13, 0, 0.025, 0.165, 0.025);
+    part(this.float, 'ball', 0xd66776, 0, 0, 0, 0.103, 0.126, 0.103);
+    part(this.float, 'ball', 0xffeccb, 0, 0.06, 0, 0.088, 0.07, 0.088);
+    part(this.float, 'cylinder', 0xd66776, 0, 0.13, 0, 0.025, 0.165, 0.025);
     part(this.hooked, 'ball', 0xffffff, 0, 0, 0, 0.25, 0.125, 0.085).material = this.scales;
     const dorsal = part(this.hooked, 'leaf', 0xffffff, 0.042, 0.105, 0, 0.11, 0.075, 0.021);
     dorsal.material = this.fins;
@@ -33,7 +33,7 @@ export class FishingVisual {
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', this.thread);
-    const line = new Line(geometry, new LineBasicMaterial({ color: 0xb9beb6, transparent: true, opacity: 0.78 }));
+    const line = new Line(geometry, new LineBasicMaterial({ color: 0xe3dbcc, transparent: true, opacity: 0.86 }));
     line.frustumCulled = false;
     this.root.add(line);
     this.root.visible = false;

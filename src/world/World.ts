@@ -17,7 +17,7 @@ import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
 import { flowerModel, joint, part } from './Models';
-import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, vegetation } from './Environment';
+import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, updateWater, vegetation } from './Environment';
 import type { GroundCoverBatch } from './Environment';
 import { bake } from './Batch';
 import { surfaces } from './Textures';
@@ -27,6 +27,8 @@ import { Snapflower } from '../systems/Snapflower';
 import { SnapflowerVisual } from './SnapflowerVisual';
 import { steppingStone } from './SteppingStone';
 
+const daylight = { sky: 0xfff3df, bounce: 0xc4cdd1, ambient: 1.66, sun: 1.76, near: 25, far: 72 };
+
 type PlacedFlower = { id: string; root: Group; picked: number | null; elevation: number };
 export class World {
   readonly scene = new Scene();
@@ -35,11 +37,10 @@ export class World {
   private readonly foliage: GroundCoverBatch[] = [];
   private readonly flowers: PlacedFlower[] = [];
   private readonly animals: AnimalVisual[] = [];
-  private readonly stream: Group;
   private readonly cavern: Cave;
   private readonly peak: ReturnType<typeof cedarPeak>;
-  private readonly ambient = new HemisphereLight(0xfff5e5, 0xbfac96, 1.73);
-  private readonly sun = new DirectionalLight(0xffe7bc, 2.35);
+  private readonly ambient = new HemisphereLight(daylight.sky, daylight.bounce, daylight.ambient);
+  private readonly sun = new DirectionalLight(0xffe9c9, daylight.sun);
   private inside = false;
   private open = false;
   private readonly wilderness: Wilderness;
@@ -50,9 +51,9 @@ export class World {
 
   constructor(private readonly physics: PhysicsWorld, private readonly resources?: Resources) {
     this.scene.background = new Color(horizonColor);
-    this.scene.fog = new Fog(horizonColor, 24, 62);
+    this.scene.fog = new Fog(horizonColor, daylight.near, daylight.far);
     this.wilderness = new Wilderness(this.root, physics, this.cameraObstacles);
-    this.sun.position.set(-17, 24, 12);
+    this.sun.position.set(-16, 29, 16);
     this.scene.add(this.ambient, this.sun, this.root);
     this.physicsLines.visible = false; this.physicsLines.frustumCulled = false;
     this.scene.add(this.physicsLines);
@@ -94,7 +95,7 @@ export class World {
     this.cavern = new Cave(this.physics, this.cameraObstacles);
     this.scene.add(this.cavern.root);
     bake(this.root);
-    this.stream = riverSurface(this.root, worldBounds[0], worldBounds[1]);
+    riverSurface(this.root, worldBounds[0], worldBounds[1]);
     for (const plant of this.plants) this.physics.characterBody(...plant.at, 0.21, 1.14);
     this.root.add(...this.plantVisuals.map(model => model.root));
     this.scene.updateMatrixWorld(true);
@@ -111,14 +112,14 @@ export class World {
   }
   private showRegion(inside: boolean) {
     this.root.visible = !inside; this.cavern.root.visible = inside;
-    (this.scene.background as Color).setHex(inside ? 0x303b45 : horizonColor);
+    (this.scene.background as Color).setHex(inside ? 0x35404f : horizonColor);
     const fog = this.scene.fog as Fog;
-    fog.color.setHex(inside ? 0x424c59 : horizonColor);
-    fog.near = inside ? 18 : 24; fog.far = inside ? 52 : 62;
-    this.ambient.intensity = inside ? 1.55 : 1.73;
-    this.ambient.color.setHex(inside ? 0xe0e7f3 : 0xfff5e5);
-    this.ambient.groundColor.setHex(inside ? 0x788899 : 0xbfac96);
-    this.sun.intensity = inside ? 0.79 : 2.35;
+    fog.color.setHex(inside ? 0x48546a : horizonColor);
+    fog.near = inside ? 16 : daylight.near; fog.far = inside ? 52 : daylight.far;
+    this.ambient.intensity = inside ? 1.43 : daylight.ambient;
+    this.ambient.color.setHex(inside ? 0xe4e8fa : daylight.sky);
+    this.ambient.groundColor.setHex(inside ? 0x8a93ac : daylight.bounce);
+    this.sun.intensity = inside ? 0.68 : daylight.sun;
   }
 
   render(renderer: WebGLRenderer, camera: PerspectiveCamera) {
@@ -171,10 +172,10 @@ export class World {
     const width = 4.4, depth = 1.6, height = 0.34, plank = 0.12;
     for (const [row, offset] of [3.0, 5.6].entries()) {
       const bed = joint(garden, 'raised-bed', 0, 0, offset);
-      part(bed, 'box', 0x896345, 0, 0.14, 0, width, 0.28, depth, surfaces.path);
+      part(bed, 'box', 0x9f7b5e, 0, 0.14, 0, width, 0.28, depth, surfaces.path);
       for (const side of [-1, 1]) {
-        part(bed, 'box', 0xbb966f, 0, height / 2, side * (depth - plank) / 2, width, height, plank, surfaces.wood);
-        part(bed, 'box', 0xa7815a, side * (width - plank) / 2, height / 2, 0, plank, height, depth - 2 * plank, surfaces.wood);
+        part(bed, 'box', 0xc8a581, 0, height / 2, side * (depth - plank) / 2, width, height, plank, surfaces.wood);
+        part(bed, 'box', 0xb8926e, side * (width - plank) / 2, height / 2, 0, plank, height, depth - 2 * plank, surfaces.wood);
       }
       this.physics.box(garden.position.x, height / 2, z + offset, width, height, depth);
       bake(bed);
@@ -188,12 +189,12 @@ export class World {
     }
     const can = joint(garden, 'watering-can', -2.63, 0, 3.3);
     can.scale.setScalar(1.55);
-    part(can, 'cylinder', 0x9fafa2, 0, 0.126, 0, 0.137, 0.252, 0.137);
-    part(can, 'cylinder', 0x548674, 0, 0.249, 0, 0.104, 0.012, 0.104);
-    part(can, 'ring', 0x7b9f8b, 0, 0.277, 0, 0.101, 0.109, 0.101);
-    part(can, 'cylinder', 0x759e8e, 0.166, 0.156, 0, 0.036, 0.194, 0.036).rotation.z = -1.03;
-    part(can, 'cylinder', 0x9db6a6, 0.243, 0.21, 0, 0.058, 0.042, 0.058).rotation.z = -1.03;
-    part(can, 'ring', 0x7b9f8b, -0.138, 0.155, 0, 0.102, 0.091, 0.095);
+    part(can, 'cylinder', 0x87aeb0, 0, 0.126, 0, 0.137, 0.252, 0.137);
+    part(can, 'cylinder', 0x517d84, 0, 0.249, 0, 0.104, 0.012, 0.104);
+    part(can, 'ring', 0x70a2a8, 0, 0.277, 0, 0.101, 0.109, 0.101);
+    part(can, 'cylinder', 0x6e9aa1, 0.166, 0.156, 0, 0.036, 0.194, 0.036).rotation.z = -1.03;
+    part(can, 'cylinder', 0x9abcc0, 0.243, 0.21, 0, 0.058, 0.042, 0.058).rotation.z = -1.03;
+    part(can, 'ring', 0x70a2a8, -0.138, 0.155, 0, 0.102, 0.091, 0.095);
     const canX = garden.position.x + can.position.x, canZ = z + can.position.z;
     this.physics.characterBody(canX, canZ, 0.22, 0.54);
     this.physics.box(canX + 0.29, 0.28, canZ, 0.35, 0.23, 0.15);
@@ -229,9 +230,12 @@ export class World {
     }
     this.physics.box(x, h / 2, z, w, h, d, obstacle.kind === 'trip' ? 'trip' : 'solid');
     if (obstacle.look === 'log' || obstacle.look === 'root') {
-      part(model, 'cylinder', 0xa77a52, 0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood).rotation.z = Math.PI / 2;
-      part(model, 'cylinder', 0xc79560, w * 0.465, h / 2, 0, h * 0.36, 0.027, d * 0.38).rotation.z = Math.PI / 2;
-    } else part(model, 'leaf', 0xa6ad9e, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone).rotation.y = 0.38;
+      const root = obstacle.look === 'root';
+      part(model, 'cylinder', root ? 0x9a785e : 0xad825d,
+        0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood).rotation.z = Math.PI / 2;
+      const end = part(model, 'cylinder', 0xcfab83, 0, h / 2, 0, h * 0.40, w + 0.012, d * 0.39, surfaces.endGrain);
+      end.rotation.z = Math.PI / 2;
+    } else part(model, 'leaf', 0xb3afa0, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone).rotation.y = 0.38;
     this.root.add(shadow(x, z, w * 0.62, d * 0.6));
   }
 
@@ -258,10 +262,10 @@ export class World {
   setDebug(visible: boolean) { this.physicsLines.visible = visible; }
 
   update(dt: number, time: number, collapse: number | null = null, cave?: CaveChallenge) {
+    updateWater(time, this.effects);
     if (this.inside) { this.cavern.update(time, cave); return; }
     if (collapse !== null) this.peak.update(this.open, collapse);
     this.plantVisuals.forEach(plant => plant.update(time));
-    this.stream.position.x = this.effects ? Math.sin(time * 0.7) * 0.87 : 0;
     for (const animal of this.animals) animal.update(dt, time);
     this.flowers.forEach(({ root, picked, elevation }, i) => {
       if (!root.visible) return;
