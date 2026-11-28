@@ -15,7 +15,7 @@ import { accessoryChoices, rewardGroups, slotKeys } from '../content/equipment';
 import { caveEntry, caveExit, caveMouth, forestPosition } from '../content/cave';
 import { insideSummitOpening, summit } from '../content/mountain';
 import { CaveChallenge } from '../systems/CaveChallenge';
-import { Fishing } from '../systems/Fishing';
+import { findCastTarget, Fishing } from '../systems/Fishing';
 import { FishingVisual } from '../world/FishingVisual';
 import type { Equipment } from '../content/equipment';
 import { text } from '../content/strings';
@@ -358,7 +358,6 @@ export class Game {
       return;
     }
     const { x, z } = this.player.position;
-    const shore = z >= water.south ? water.south : z <= water.north ? water.north : null;
     if (this.fishing.phase !== 'idle') {
       if (!this.player.grounded || Math.hypot(x - this.fishing.bank[0], z - this.fishing.bank[1]) > 0.68) {
         this.fishing.cancel();
@@ -385,13 +384,12 @@ export class Game {
         this.ui.toast('The fish slipped away.');
         return 'Reeling in…';
       }
-    } else if (this.player.grounded && shore !== null && Math.abs(shore - z) < 3.4) {
-      if (click) {
-        const direction = shore === water.south ? -1 : 1;
-        const float = [x + Math.sin(this.camera.yaw) * 1.6, shore + direction * 2.0] as const;
-        this.player.facing = Math.atan2(float[0] - x, float[1] - z);
-        this.fishing.cast([x, z], float);
-      } else return 'Cast the line';
+    } else if (this.player.grounded) {
+      const target = findCastTarget([x, z], this.camera.yaw);
+      if (!target) return;
+      if (!click) return 'Cast the line';
+      this.player.facing = Math.atan2(target[0] - x, target[1] - z);
+      this.fishing.cast([x, z], target);
     }
     if (this.fishing.phase === 'casting') return 'Casting…';
     if (this.fishing.phase === 'waiting') return 'Wait for a bite';

@@ -470,6 +470,15 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   const slot = page.locator('.fish-slot').first();
   await expect(slot).toContainText(entry.name);
   await expect(slot).toContainText('×1');
+
+  await page.keyboard.press('b');
+  await page.keyboard.press('1');
+  await moveTo(page, [0, water.south + 0.72], 'walk', 0.22);
+  await visit(page, river.obstacles[0].at, 'jump', 0.65);
+  await page.keyboard.press('3');
+  await expect(prompt).toContainText('Cast the line');
+  await reel();
+  await expect(prompt).toContainText('Wait for a bite');
 });
 
 test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', async ({ page }, testInfo) => {

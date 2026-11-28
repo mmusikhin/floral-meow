@@ -1,6 +1,8 @@
 import { fish } from '../content/fish';
 import type { Fish } from '../content/fish';
+import { stoneOutline } from '../content/stoneShapes';
 import type { Point } from '../content/types';
+import { river, water } from '../content/world';
 
 const groups = {
   common: fish.filter(entry => entry.rarity === 'common'),
@@ -11,6 +13,39 @@ const groups = {
 export const castDuration = 0.68;
 export const castRelease = 0.44;
 export const reelDuration = 0.86;
+
+const stoneFootprints = river.obstacles.filter(obstacle => obstacle.look === 'stone').map(stone => ({
+  at: stone.at,
+  radius: Math.max(...stoneOutline(stone).map(([offsetX, offsetZ]) => Math.hypot(offsetX, offsetZ))),
+}));
+const castAngles = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI];
+
+function isOpenWater([targetX, targetZ]: Point) {
+  return targetZ > water.north + 0.18 && targetZ < water.south - 0.18
+    && stoneFootprints.every(({ at: [stoneX, stoneZ], radius }) =>
+      Math.hypot(targetX - stoneX, targetZ - stoneZ) > radius + 0.14);
+}
+
+export function findCastTarget([playerX, playerZ]: Point, yaw: number): Point | undefined {
+  const shore = playerZ >= water.south ? water.south : playerZ <= water.north ? water.north : null;
+  if (shore !== null) {
+    if (Math.abs(shore - playerZ) >= 3.4) return;
+    const targetZ = shore + (shore === water.south ? -2 : 2);
+    const aimX = playerX + Math.sin(yaw) * 1.6;
+    for (const offset of [0, 1.6, -1.6]) {
+      const target: Point = [aimX + offset, targetZ];
+      if (isOpenWater(target)) return target;
+    }
+    return;
+  }
+
+  const reach = 2.4;
+  for (const offset of castAngles) {
+    const heading = yaw + offset;
+    const target: Point = [playerX + Math.sin(heading) * reach, playerZ - Math.cos(heading) * reach];
+    if (isOpenWater(target)) return target;
+  }
+}
 
 export class Fishing {
   phase: 'idle' | 'casting' | 'waiting' | 'bite' | 'reeling' = 'idle';
