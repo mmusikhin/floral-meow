@@ -26,10 +26,21 @@ import { shieldBlocks, swordReaches } from '../systems/Equipment';
 import { Snapflower } from '../systems/Snapflower';
 import { SnapflowerVisual } from './SnapflowerVisual';
 import { steppingStone } from './SteppingStone';
+import { stoneFootprintArea } from '../content/stoneShapes';
 
 const daylight = { sky: 0xfff3df, bounce: 0xc4cdd1, ambient: 1.66, sun: 1.76, near: 25, far: 72 };
+const wildflowerScale = 1.18;
+const stoneSinkDuration = 1.5;
+const stoneRiseDuration = 1.20;
+const submergedDepth = 1.52;
 
 type PlacedFlower = { id: string; root: Group; picked: number | null; elevation: number };
+type SinkingStone = { model: Group; collider: Collider; height: number; level: number; previous: number; progress: number;
+  submergence: number };
+const riverStones = river.obstacles.filter(stone => stone.look === 'stone');
+const sinksBySize = new Set(riverStones.map(stone => ({ id: stone.id, area: stoneFootprintArea(stone) }))
+  .sort((a, b) => a.area - b.area).slice(0, 11).map(stone => stone.id));
+
 export class World {
   readonly scene = new Scene();
   readonly cameraObstacles = new Set<Object3D>();
@@ -37,6 +48,10 @@ export class World {
   private readonly foliage: GroundCoverBatch[] = [];
   private readonly flowers: PlacedFlower[] = [];
   private readonly animals: AnimalVisual[] = [];
+  private readonly sinkingStones: SinkingStone[] = [];
+  private readonly setStoneRipple: ReturnType<typeof riverSurface>;
+  private riddenStone?: SinkingStone;
+  private readonly plantHeads: Collider[] = [];
   private readonly cavern: Cave;
   private readonly peak: ReturnType<typeof cedarPeak>;
   private readonly ambient = new HemisphereLight(daylight.sky, daylight.bounce, daylight.ambient);
@@ -66,15 +81,15 @@ export class World {
       }
       const path = zone.paths.flatMap(points => trail(this.root, points));
       const trees = zone.trees.filter(([x, z]) => clearsCedarPeak(x, z));
-      this.foliage.push(...vegetation(this.root, { ...zone, trees }, path, this.cameraObstacles));
-      for (const [x, z] of trees) {
-        this.physics.box(x, 1.03, z, 0.61, 2.06, 0.61, 'barrier');
-        this.root.add(shadow(x, z, 1.02, 0.74));
-      }
-      for (const obstacle of zone.obstacles) this.obstacle(obstacle);
+      this.foliage.push(...vegetation(this.root, { ...zone, trees }, path, this.cameraObstacles, (x, z, radius, height) => {
+        this.physics.characterBody(x, z, radius, height);
+        this.root.add(shadow(x, z, 1.18, 0.86));
+      }));
+      for (const obstacle of zone.obstacles) this.obstacle(obstacle, sinksBySize.has(obstacle.id));
       for (const point of zone.checkpoints) if (point.radius > 0) this.restPoint(point.at, point.elevation);
       for (const npc of zone.npcs) {
-        this.physics.characterBody(...npc.at, 0.34, 1.22);
+        this.physics.characterBody(...npc.at, 0.33, 0.90);
+        this.physics.characterHead(npc.at[0], 1.04, npc.at[1], npc.animal === 'fox' ? 0.44 : 0.42);
         const animal = new AnimalVisual(npc);
         this.root.add(animal.root, shadow(npc.at[0], npc.at[1], 0.61, 0.45));
         this.animals.push(animal);
@@ -83,6 +98,7 @@ export class World {
       for (const flower of zone.flowers) {
         const root = flowerModel(flower.kind);
         root.position.set(flower.at[0], flower.elevation ?? 0, flower.at[1]);
+        root.scale.setScalar(wildflowerScale);
         this.root.add(root);
         this.flowers.push({ id: flower.id, root, picked: null, elevation: flower.elevation ?? 0 });
         this.mountModel(root, flower.model);
@@ -95,8 +111,11 @@ export class World {
     this.cavern = new Cave(this.physics, this.cameraObstacles);
     this.scene.add(this.cavern.root);
     bake(this.root);
-    riverSurface(this.root, worldBounds[0], worldBounds[1]);
-    for (const plant of this.plants) this.physics.characterBody(...plant.at, 0.21, 1.14);
+    this.setStoneRipple = riverSurface(this.root, worldBounds[0], worldBounds[1]);
+    for (const plant of this.plants) {
+      this.physics.characterBody(...plant.at, 0.21, 0.96);
+      this.plantHeads.push(this.physics.characterHead(plant.at[0], 1.35, plant.at[1], 0.48));
+    }
     this.root.add(...this.plantVisuals.map(model => model.root));
     this.scene.updateMatrixWorld(true);
   }
@@ -131,9 +150,15 @@ export class World {
     renderer.render(this.scene, camera);
   }
 
-  streamAt(x: number, z: number) { if (!this.inside) this.wilderness.around(x, z); }
+  streamAt(x: number, z: number, immediate = true) { if (!this.inside) this.wilderness.around(x, z, immediate); }
+  loadNextChunk() { if (!this.inside) this.wilderness.loadNext(); }
   get loadedChunks() { return this.wilderness.loaded; }
-  resetPlants() { this.plants.forEach(plant => plant.reset()); }
+  resetPlants() {
+    this.plants.forEach((plant, i) => {
+      plant.reset();
+      this.syncPlantHead(plant, this.plantHeads[i]);
+    });
+  }
   swing(position: Vector3, feet: number, facing: number) {
     if (feet > 1.04) return;
     const { x, z } = position;
@@ -158,12 +183,29 @@ export class World {
 
   updatePlants(dt: number, position: Vector3, halfHeight: number, vulnerable: boolean, shieldFacing?: number) {
     let caught = false;
-    for (const plant of this.plants) {
-      if (!plant.step(dt, position.x, position.y - halfHeight, position.z, vulnerable && !caught)) continue;
-      if (shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)) plant.deflect();
-      else caught = true;
+    for (const [i, plant] of this.plants.entries()) {
+      const bite = plant.step(dt, position.x, position.y - halfHeight, position.z, vulnerable && !caught);
+      if (bite) {
+        if (shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)) plant.deflect();
+        else caught = true;
+      }
+      this.syncPlantHead(plant, this.plantHeads[i]);
     }
     return caught;
+  }
+
+  private syncPlantHead(plant: Snapflower, collider: Collider) {
+    // The moving lunge is handled by the bite sweep. The resting and folded plant still has a solid head.
+    const { forward, height } = plant.pose;
+    const solid = plant.phase !== 'bite' && (plant.phase !== 'recover' || forward < 0.40);
+    if (collider.isEnabled() !== solid) collider.setEnabled(solid);
+    if (!solid) return;
+    const x = plant.at[0] + Math.sin(plant.facing) * forward;
+    const z = plant.at[1] + Math.cos(plant.facing) * forward;
+    const before = collider.translation();
+    if (Math.abs(x - before.x) > 0.001 || Math.abs(height - before.y) > 0.001 || Math.abs(z - before.z) > 0.001) {
+      collider.setTranslation({ x, y: height, z });
+    }
   }
 
   private garden() {
@@ -217,15 +259,18 @@ export class World {
     part(marker, 'leaf', 0xd99854, 0, 0.074, 0, 0.069, 0.015, 0.069);
     bake(marker);
   }
-  private obstacle(obstacle: Obstacle) {
+  private obstacle(obstacle: Obstacle, sinks: boolean) {
     const [x, z] = obstacle.at, [w, h, d] = obstacle.size;
     const model = joint(this.root, obstacle.id, x, 0, z);
     this.cameraObstacles.add(model);
     this.mountModel(model, obstacle.model);
     if (obstacle.look === 'stone') {
       const stone = steppingStone(obstacle);
-      this.physics.propBody(x, z, stone.vertices);
+      const collider = this.physics.propBody(x, z, stone.vertices);
       model.add(stone.model);
+      if (sinks) {
+        this.sinkingStones.push({ model, collider, height: h, level: 0, previous: 0, progress: 0, submergence: 0 });
+      }
       return;
     }
     if (obstacle.look === 'log' || obstacle.look === 'root') {
@@ -258,6 +303,40 @@ export class World {
     return position.y - halfHeight < water.surface + 0.035 && position.z > water.north && position.z < water.south;
   }
 
+  moveRiverStones(dt: number, position: Vector3, feet: number, grounded: boolean, drowning: boolean) {
+    let carried = 0;
+    const { x, z } = position;
+    const drowningStone = drowning ? this.riddenStone : undefined;
+    this.riddenStone = undefined;
+    for (const stone of this.sinkingStones) {
+      stone.previous = stone.level;
+      const near = Math.abs(x - stone.model.position.x) < 1.55 && Math.abs(z - stone.model.position.z) < 1.55;
+      const sinkingTogether = near && stone === drowningStone;
+      const aboard = sinkingTogether || near && grounded && !drowning && this.physics.edgeFooting(stone.collider, x, feet, z);
+      if (!aboard && stone.progress === 0 && stone.submergence === 0) continue;
+      stone.progress = MathUtils.clamp(stone.progress + dt * (aboard ? 1 / stoneSinkDuration : -1 / stoneRiseDuration), 0, 1);
+      stone.submergence = MathUtils.clamp(stone.submergence + dt * (sinkingTogether ? 1 / 0.48 : -1 / stoneRiseDuration), 0, 1);
+      const depth = stone.height - water.surface - 0.024;
+      stone.level = -depth * stone.progress ** 1.45 - 0.046 * MathUtils.smoothstep(stone.progress, 0.987, 1)
+        - submergedDepth * stone.submergence;
+      // The controller has finished its sweep. Move the collider and its rider before the physics step.
+      stone.collider.setTranslation({ x: stone.model.position.x, y: stone.level, z: stone.model.position.z });
+      if (aboard) {
+        carried = stone.level - stone.previous;
+        this.riddenStone = stone;
+      }
+    }
+    return carried;
+  }
+
+  renderRiverStones(alpha: number) {
+    for (const stone of this.sinkingStones) {
+      stone.model.position.y = MathUtils.lerp(stone.previous, stone.level, alpha);
+      const heightOverWater = stone.height + stone.model.position.y - water.surface;
+      this.setStoneRipple(stone.model.name, MathUtils.smoothstep(heightOverWater, 0, 0.12));
+    }
+  }
+
   setQuality(quality: Quality) {
     const level = profiles[quality];
     setGroundCoverDensity(this.foliage, level.vegetation);
@@ -267,7 +346,7 @@ export class World {
   applyCollected(collected: string[]) {
     for (const item of this.flowers) {
       item.root.visible = !collected.includes(item.id);
-      item.picked = null; item.root.scale.setScalar(1); item.root.position.y = item.elevation;
+      item.picked = null; item.root.scale.setScalar(wildflowerScale); item.root.position.y = item.elevation;
     }
   }
   pick(id: string, time: number) {
@@ -287,7 +366,8 @@ export class World {
       root.rotation.y = Math.sin(time * 1.3 + i) * 0.17;
       if (picked !== null) {
         const progress = Math.min(1, (time - picked) / 0.29);
-        root.position.y = elevation + progress * 0.45; root.scale.setScalar(Math.max(0.01, 1 - progress));
+        root.position.y = elevation + progress * 0.45;
+        root.scale.setScalar(wildflowerScale * Math.max(0.01, 1 - progress));
         if (progress === 1) root.visible = false;
       }
     });

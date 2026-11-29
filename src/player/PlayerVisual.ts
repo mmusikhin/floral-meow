@@ -4,7 +4,7 @@ import { bloom, branch, face, joint, paint, part, sculptSphere } from '../world/
 import { bake } from '../world/Batch';
 import { movement, tripDuration, tripTiming } from '../game/GameConfig';
 import type { Resources } from '../core/Resources';
-import { EquipmentVisual, rodCastAngle, rodReelAngle } from './EquipmentVisual';
+import { EquipmentVisual, rodCastAngle, rodReelAngle, swordMotion } from './EquipmentVisual';
 import type { FlowerKind } from '../content/types';
 import type { Accessory, Equipment } from '../content/equipment';
 import { swingDuration } from './PlayerController';
@@ -28,6 +28,8 @@ const footGeometry = coatUV(sculptSphere(12, 8, (x, y, z) => [
 const cupGeometry = sculptSphere(14, 10, (x, y, z) => [
   Math.sign(x) * Math.abs(x) ** 0.81, y, Math.sign(z) * Math.abs(z) ** 0.85,
 ]);
+const pawsStanding = [[0.154, 0.177, 0.085], [0.238, 0.592, 0.025]] as const;
+const pawsSeated = [[0.30, 0.095, 0.20], [0.238, 0.46, 0.19]] as const;
 
 
 export class PlayerVisual {
@@ -35,7 +37,7 @@ export class PlayerVisual {
   private readonly model = joint(this.root, 'cat');
   private readonly mounts = joint(this.root, 'mount');
   private frogPace = 0;
-  private readonly held = new EquipmentVisual(this.model, this.mounts);
+  private readonly held: EquipmentVisual;
   private readonly body = joint(this.model, 'body');
   private readonly head = joint(this.model, 'head', 0, 0.985, 0.037);
   private readonly tail = joint(this.model, 'tail', 0, 0.4, -0.22);
@@ -69,8 +71,8 @@ export class PlayerVisual {
       outer.scale.set(0.132, 0.156, 0.092);
       ear.add(outer);
       for (const front of [false, true]) {
-        const paw = joint(this.model, 'paw', side * (front ? 0.238 : 0.154), front ? 0.592 : 0.177,
-          front ? 0.025 : 0.085);
+        const [x, y, z] = pawsStanding[Number(front)];
+        const paw = joint(this.model, 'paw', side * x, y, z);
         if (front) {
           paw.rotation.z = side * 0.57;
           const arm = new Mesh(pawGeometry, fur);
@@ -92,6 +94,8 @@ export class PlayerVisual {
       cup.rotation.z = -0.068 * side;
       this.headphones.add(cup);
     }
+    const swordGrip = joint(this.paws[1], 'sword-grip', 0, -0.184, 0.054);
+    this.held = new EquipmentVisual(this.model, this.mounts, swordGrip);
     const strap = new CatmullRomCurve3([
       new Vector3(-0.533, 0.083, -0.018), new Vector3(-0.406, 0.363, -0.035),
       new Vector3(0, 0.484, -0.043), new Vector3(0.406, 0.363, -0.035), new Vector3(0.533, 0.083, -0.018),
@@ -160,7 +164,7 @@ export class PlayerVisual {
       const pace = Math.hypot(player.velocity.x, player.velocity.z) / movement.speed;
       this.stride += dt * 12 * Math.max(0.55, pace);
     }
-    const swingAmount = player.attackTimer > 0 ? Math.sin(Math.PI * player.attackTimer / swingDuration) : 0;
+    const sword = item === 'sword' ? swordMotion(1 - player.attackTimer / swingDuration) : undefined;
     const mounted = item === 'frog';
     const hop = mounted && (player.state === 'jumping' || player.state === 'falling')
       ? MathUtils.clamp(player.velocity.y / 7, -1, 1) : 0;
@@ -171,7 +175,6 @@ export class PlayerVisual {
     const frogStep = Math.sin(this.stride) * this.frogPace;
     const frogRise = Math.abs(frogStep) * 0.045;
     const rodAngle = rodCastAngle(cast) + rodReelAngle(reel);
-    this.held.update(item, swingAmount, hop, landing, frogStep, frogRise, rodAngle);
     const tripping = player.state === 'tripping';
     const fallTime = tripping ? player.transition : 0;
     const brace = tripping ? MathUtils.smoothstep(fallTime, 0, 0.09)
@@ -180,22 +183,29 @@ export class PlayerVisual {
     const down = MathUtils.smoothstep(fallTime, 0.027, tripTiming.fall) * (1 - recovery);
     const pushUp = Math.sin(Math.PI * recovery);
     const blend = 1 - Math.exp(-13 * dt);
+    const pawPlacement = mounted ? pawsSeated : pawsStanding;
     this.paws.forEach((paw, index) => {
+      const forepaw = index % 2 === 1, side = index < 2 ? -1 : 1;
       const phase = this.stride + (index === 0 || index === 3 ? Math.PI : 0);
       const swing = running ? Math.sin(phase) * (index % 2 ? 0.44 : 0.64)
         : player.state === 'jumping' ? -0.46 : player.state === 'falling' ? 0.23 : 0;
-      const grip = index === 1 && item === 'sword' ? -0.27 - swingAmount * 0.9
+      const swordArm = index === 1 ? sword : undefined;
+      const grip = swordArm ? swordArm.armPitch
         : index === 1 && (item === 'rod' || flower) ? -0.52 + rodAngle * 0.62
           : index === 3 && item === 'shield' ? -0.38
-          : mounted ? (index % 2 ? -0.43 : 0.68)
+          : mounted ? (forepaw ? -0.71 : -0.83)
             : item === 'pogo' ? (index % 2 ? -0.65 : 0.25) : swing;
-      const forepaw = index % 2 === 1, side = index < 2 ? -1 : 1;
       const tripGrip = forepaw ? -1.17 * brace - 0.69 * down - 0.42 * pushUp - side * 0.13 * down
         : 0.59 * brace + 0.32 * down + side * 0.12 * down - 0.46 * pushUp;
-      paw.rotation.x = MathUtils.lerp(paw.rotation.x, tripping ? tripGrip : grip, tripping ? 1 : blend);
-      paw.rotation.z = side * ((forepaw ? 0.57 : 0) + (forepaw ? 0.33 : 0.10) * down);
+      paw.rotation.x = MathUtils.lerp(paw.rotation.x, tripping ? tripGrip : grip, tripping || swordArm ? 1 : blend);
+      paw.rotation.z = swordArm && !tripping ? swordArm.armRoll
+        : side * ((forepaw ? 0.57 : mounted ? 0.52 : 0) + (forepaw ? 0.33 : 0.10) * down);
+      const [x, y, z] = pawPlacement[index % 2];
+      paw.position.set(side * x - (swordArm ? 0.027 : 0), y, z + (swordArm ? 0.061 : 0));
     });
-    this.body.scale.y = 1 + Math.sin(time * 2.9) * 0.025 - player.landing * 0.67;
+    this.held.update(item, sword, hop, landing, frogStep, frogRise, rodAngle);
+    this.body.scale.y = (mounted ? 0.82 : 1) + Math.sin(time * 2.9) * 0.025 - player.landing * 0.67;
+    this.head.position.y = mounted ? 0.85 : 0.985;
     this.head.rotation.z = Math.sin(time * 1.7) * 0.044 * (1 - down) - 0.14 * down;
     this.head.rotation.x = tripping ? 0.28 * brace - 0.26 * down - 0.19 * pushUp
       : player.state === 'interacting' ? 0.25 : running ? Math.cos(this.stride) * 0.054 : 0;
@@ -207,13 +217,15 @@ export class PlayerVisual {
     if (this.customHeadphones) {
       this.customHeadphones.visible = this.visibility > 0.012;
     }
-    this.model.rotation.set(1.43 * down + 0.17 * brace, 0.055 * down, -0.12 * down);
-    this.model.position.y = running ? Math.abs(Math.sin(this.stride)) * 0.07 : 0.36 * down + 0.045 * brace;
+    this.model.rotation.set(1.43 * down + 0.17 * brace + (mounted ? 0.085 - hop * 0.10 : 0), 0.055 * down, -0.12 * down);
+    this.model.position.y = running && !mounted ? Math.sin(this.stride) ** 2 * 0.07 : 0.36 * down + 0.045 * brace;
     this.model.position.z = 0.16 * down + 0.055 * brace - 0.052 * pushUp;
-    if (player.state === 'drowning') this.model.position.y = -player.transition * 1.57;
-    this.mounts.position.y = player.state === 'drowning' ? this.model.position.y : 0;
-    this.mounts.rotation.x = this.model.rotation.x;
-    if (mounted) this.model.position.y = this.mounts.position.y + 0.43 - 0.07 * landing + hop * 0.04 + frogRise;
+    this.mounts.rotation.x = 1.43 * down + 0.17 * brace;
+    if (mounted) this.model.position.y += player.riderLift - 0.07 * landing + hop * 0.04 + frogRise;
+    if (down > 0) {
+      const { x, y, z } = this.root.position;
+      this.model.position.y += (player.tripSurface(x, y, z) + movement.skin - y) * down;
+    }
     const swallowed = player.state === 'eaten' ? Math.max(0.01, 1 - player.transition * 2.9) : 1;
     this.model.scale.setScalar(swallowed);
     this.mounts.scale.setScalar(swallowed);

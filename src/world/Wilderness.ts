@@ -13,9 +13,12 @@ const [originX, authoredRight, originZ, authoredSouth] = worldBounds;
 const authoredColumns = (authoredRight - originX) / span;
 const authoredRows = (authoredSouth - originZ) / span;
 type Chunk = { root: Group; colliders: Collider[]; cover: GroundCoverBatch[]; trees: Group[] };
+type PendingChunk = { key: string; ix: number; iz: number; distance: number };
 
 export class Wilderness {
   private readonly chunks = new Map<string, Chunk>();
+  private pending: PendingChunk[] = [];
+  private obsolete: string[] = [];
   private currentX = Infinity;
   private currentZ = Infinity;
   private density = 1;
@@ -30,30 +33,44 @@ export class Wilderness {
     for (const chunk of this.chunks.values()) setGroundCoverDensity(chunk.cover, density);
   }
 
-  around(x: number, z: number) {
+  around(x: number, z: number, immediate = true) {
     const column = Math.floor((x - originX) / span), row = Math.floor((z - originZ) / span);
-    if (column === this.currentX && row === this.currentZ) return;
+    if (column !== this.currentX || row !== this.currentZ) this.queueAround(column, row);
+    if (immediate) {
+      while (this.pending.length || this.obsolete.length) this.loadNext();
+    }
+  }
+
+  private queueAround(column: number, row: number) {
     this.currentX = column; this.currentZ = row;
     const keep = new Set<string>();
+    this.pending = [];
     for (let iz = row - radius; iz <= row + radius; iz++) {
       for (let ix = column - radius; ix <= column + radius; ix++) {
         if (ix >= 0 && ix < authoredColumns && iz >= 0 && iz < authoredRows) continue;
         const key = ix + ':' + iz;
         keep.add(key);
-        if (!this.chunks.has(key)) this.chunks.set(key, this.build(ix, iz));
+        if (!this.chunks.has(key)) this.pending.push({ key, ix, iz, distance: (ix - column) ** 2 + (iz - row) ** 2 });
       }
     }
-    for (const [key, chunk] of this.chunks) {
-      if (keep.has(key)) continue;
-      chunk.root.removeFromParent();
-      for (const mesh of chunk.trees) this.cameraObstacles.delete(mesh);
-      for (const collider of chunk.colliders) this.physics.remove(collider);
-      chunk.root.traverse(object => {
-        if (object instanceof InstancedMesh) object.dispose();
-        else if (object instanceof Mesh) object.geometry.dispose();
-      });
-      this.chunks.delete(key);
-    }
+    this.pending.sort((a, b) => a.distance - b.distance);
+    this.obsolete = [...this.chunks.keys()].filter(key => !keep.has(key));
+  }
+
+  loadNext() {
+    const next = this.pending.shift();
+    if (next) this.chunks.set(next.key, this.build(next.ix, next.iz));
+    const key = this.obsolete.pop();
+    if (key === undefined) return;
+    const chunk = this.chunks.get(key)!;
+    chunk.root.removeFromParent();
+    for (const mesh of chunk.trees) this.cameraObstacles.delete(mesh);
+    for (const collider of chunk.colliders) this.physics.remove(collider);
+    chunk.root.traverse(object => {
+      if (object instanceof InstancedMesh) object.dispose();
+      else if (object instanceof Mesh) object.geometry.dispose();
+    });
+    this.chunks.delete(key);
   }
 
   private build(ix: number, iz: number): Chunk {
@@ -75,12 +92,13 @@ export class Wilderness {
         const x = left + 1.5 + rand() * (span - 3), z = from + 0.8 + rand() * Math.max(0, to - from - 1.6);
         if (!clearsCedarPeak(x, z, 4.15)) continue;
         trees.push([x, z]);
-        colliders.push(this.physics.box(x, 0.94, z, 0.52, 1.88, 0.52, 'barrier'));
       }
     }
     const wetFrom = Math.max(north, water.north), wetTo = Math.min(south, water.south);
     if (wetFrom < wetTo) waterPlane(root, left, right, wetFrom, wetTo);
-    const treeMeshes = forestTrees(root, trees, rand, true);
+    const treeMeshes = forestTrees(root, trees, rand, true, (x, z, radius, height) => {
+      colliders.push(this.physics.characterBody(x, z, radius, height));
+    });
     const cover = groundCover(root, bounds, dry, random(seed ^ 0x29a246), 0.91);
     setGroundCoverDensity(cover, this.density);
     this.root.add(root);

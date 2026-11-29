@@ -1,15 +1,16 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { fish, rarityName } from '../../src/content/fish';
-import { caveExit, caveGates, caveX, forestOpening } from '../../src/content/cave';
+import { caveX, forestOpening } from '../../src/content/cave';
 import { flowers, glade, gladeEntry, mountain, mountainEntry, nearBank, farBank, npcs, quests, river, summitRest, water } from '../../src/content/world';
 import type { Point, Quest } from '../../src/content/types';
 import { cameraConfig } from '../../src/game/GameConfig';
 import { defaultSettings, fresh, SAVE_KEY, SAVE_VERSION } from '../../src/systems/Progress';
 import type { Progress } from '../../src/systems/Progress';
+import { caveRoute } from '../shared/caveRoute';
 
 const url = '/arcade/floral-meow/?debug';
-type Snapshot = { x: number; y: number; z: number; yaw: number; grounded: boolean; state: string; listening: boolean; cave: boolean; warning: number; fishing: string; progress: Progress; plants: string[]; chunks: number; calls: number; triangles: number; frameMs: number };
+type Snapshot = { x: number; y: number; z: number; yaw: number; grounded: boolean; state: string; listening: boolean; cave: boolean; caveAttack: number; fishing: string; progress: Progress; plants: string[]; chunks: number; calls: number; triangles: number; frameMs: number };
 declare global {
   interface Window { floralDebug: { snapshot(): Snapshot; checkpoint(id: string): boolean } }
 }
@@ -22,18 +23,21 @@ async function denyPointerLock(page: Page) {
 }
 async function begin(page: Page) { await page.getByRole('button', { name: 'Begin exploring' }).click(); }
 
-async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' = 'walk', reach = mode === 'jump' ? 0.42 : 0.72) {
+async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' = 'walk', reach = mode === 'jump' ? 0.35 : 0.72) {
   return page.evaluate(async ({ x, z, mode, reach, sensitivity }) => {
     const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     const key = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
-    const start = window.floralDebug.snapshot();
-    const yaw = Math.atan2(x - start.x, start.z - z);
-    const diff = Math.atan2(Math.sin(yaw - start.yaw), Math.cos(yaw - start.yaw));
     const canvas = document.querySelector('canvas#view')!;
     const pointer = { pointerId: 777, button: 0, bubbles: true };
-    canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX: 0 }));
-    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: diff / sensitivity }));
-    window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: diff / sensitivity }));
+    const aim = (current: Snapshot) => {
+      const yaw = Math.atan2(x - current.x, current.z - z);
+      const diff = Math.atan2(Math.sin(yaw - current.yaw), Math.cos(yaw - current.yaw));
+      if (Math.abs(diff) < 0.001) return;
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX: 0 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: diff / sensitivity }));
+      window.dispatchEvent(new PointerEvent('pointercancel', pointer));
+    };
+    aim(window.floralDebug.snapshot());
     await frame(); await frame();
     if (mode !== 'fall') {
       for (let i = 0; i < 20 && !window.floralDebug.snapshot().grounded; i++) await frame();
@@ -55,6 +59,7 @@ async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' 
         if (mode === 'jump' && !current.grounded) airborne = true;
         if (mode !== 'fall' && remaining < reach) break;
         if (mode === 'jump' && airborne && current.grounded) break;
+        if (mode === 'jump' || mode === 'walk' && reach < 0.2) aim(current);
       }
     } finally { key('keyup', code); }
     if (mode === 'fall') throw new Error('Never entered water near ' + JSON.stringify({ x, z, current }));
@@ -71,6 +76,35 @@ async function visit(page: Page, at: Point, mode: 'walk' | 'jump' = 'walk', tole
   const result = await moveTo(page, at, mode);
   expect(Math.hypot(at[0] - result.x, at[1] - result.z), JSON.stringify({ at, result })).toBeLessThan(tolerance);
   expect(result.grounded).toBe(true);
+}
+async function crossStones(page: Page, route: readonly Point[]) {
+  for (const [i, at] of route.entries()) {
+    await visit(page, at, 'jump');
+    // Set up long jumps on the side of the stone that faces the next landing.
+    const next = route[i + 1];
+    const dx = next ? next[0] - at[0] : 0, dz = next ? next[1] - at[1] : 0;
+    const gap = Math.hypot(dx, dz), lead = gap > 2.75 ? 0.20 / gap : 0;
+    const launch: Point = [at[0] + dx * lead, at[1] + dz * lead];
+    const landing = await state(page);
+    if (Math.hypot(launch[0] - landing.x, launch[1] - landing.z) > 0.18) {
+      const settled = await moveTo(page, launch, 'walk', 0.14);
+      expect(settled.grounded).toBe(true);
+      expect(Math.hypot(launch[0] - settled.x, launch[1] - settled.z)).toBeLessThan(0.28);
+    }
+  }
+}
+
+async function approachNpc(page: Page, [x, z]: Point) {
+  const start = await state(page);
+  const dx = start.x - x, dz = start.z - z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > 1.22) {
+    // Dialogue is triggered from beside the character, with space for both heads.
+    const at = [x + dx / distance * 1.22, z + dz / distance * 1.22] as const;
+    const result = await moveTo(page, at, 'walk', 0.19);
+    expect(Math.hypot(result.x - at[0], result.z - at[1])).toBeLessThan(0.55);
+  }
+  await expect(page.locator('#prompt')).toContainText('Talk');
 }
 async function interact(page: Page, action: string) {
   await expect(page.locator('#prompt')).toBeVisible();
@@ -104,7 +138,7 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
   await begin(page);
   await expect(page.locator('#boot')).toHaveCount(0);
   await expect(page.locator('.brand')).toBeHidden();
-  await visit(page, npcs[0].at);
+  await approachNpc(page, npcs[0].at);
   const { intro, offer } = quests[0].dialogue;
   await expect(page.locator('#prompt')).toBeVisible();
   await page.keyboard.press('e');
@@ -138,6 +172,20 @@ test('drowning returns to the departure bank even with Hazel’s checkpoint save
   }
 });
 
+test('drowns and returns to the bank if the kitten stays on a sinking stone', async ({ page }) => {
+  await denyPointerLock(page);
+  await page.goto(url);
+  await begin(page);
+  expect(await page.evaluate(id => window.floralDebug.checkpoint(id), nearBank.id)).toBe(true);
+  await moveTo(page, [0, water.south + 0.72], 'walk', 0.22);
+  const stones = river.obstacles.filter(obstacle => obstacle.look === 'stone');
+  await crossStones(page, [stones[0].at, stones[1].at]);
+  const landed = await state(page);
+  await expect.poll(async () => (await state(page)).y).toBeLessThan(landed.y - 0.13);
+  await expect(page.locator('#notice')).toContainText('Back to the bank');
+  await expect.poll(async () => (await state(page)).z).toBeCloseTo(nearBank.at[1], 1);
+});
+
 test('plays the river quest first, crosses both ways and opens Pip’s quest', async ({ page }) => {
   test.setTimeout(290_000);
   const errors: string[] = [];
@@ -151,7 +199,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
 
   await expect(page.locator('#objective')).toHaveText('Meet Finch');
   await expect(page.locator('.gear-slot')).toHaveCount(4);
-  await visit(page, npcs[0].at);
+  await approachNpc(page, npcs[0].at);
   await acceptQuest(page, quests[0]);
   await expect(page.locator('#count')).toHaveText('0/4');
   await visit(page, [0.1, -25.3]);
@@ -163,7 +211,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await moveTo(page, [0, water.south + 0.72], 'walk', 0.22);
 
   const stones = river.obstacles.filter(obstacle => obstacle.look === 'stone');
-  for (const { at } of stones) await visit(page, at, 'jump');
+  await crossStones(page, stones.map(stone => stone.at));
   await visit(page, [0, water.north - 0.88], 'jump');
   for (const [index, flower] of river.flowers.entries()) {
     await visit(page, flower.at);
@@ -180,10 +228,10 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await begin(page);
   await expect(page.locator('#count')).toHaveText('4/4');
 
-  for (const { at } of [...stones].reverse()) await visit(page, at, 'jump');
+  await crossStones(page, [...stones].reverse().map(stone => stone.at));
   await visit(page, [0, water.south + 0.85], 'jump');
   await expect.poll(async () => (await state(page)).progress.checkpoint).toBe('near-bank');
-  await visit(page, npcs[0].at);
+  await approachNpc(page, npcs[0].at);
   await interact(page, 'Give flowers');
   const reward = page.getByRole('dialog', { name: 'Choose a gift' });
   await expect(reward.getByRole('button')).toHaveCount(2);
@@ -199,7 +247,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await expect(sword).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#objective')).toHaveText('Meet Pip');
   await visit(page, [3.3, -21]);
-  await visit(page, npcs[1].at);
+  await approachNpc(page, npcs[1].at);
   await acceptQuest(page, quests[1], 1);
   await expect(page.locator('#count')).toHaveText('0/10');
   expect((await state(page)).progress.completed).toEqual(['yellow-flowers']);
@@ -283,6 +331,44 @@ test('returns pointer lock to the game when pressing Continue', async ({ page })
   await expect.poll(locked).toBe('view');
 });
 
+test('returns mouse control when closing the fish journal with the keyboard', async ({ page }) => {
+  const progress: Progress = {
+    ...fresh(), checkpoint: nearBank.id, expedition: 'escaped', accessory: 'bow', kitClaimed: true,
+    completed: quests.map(quest => quest.id),
+    collected: quests.flatMap(quest => flowers.filter(flower => flower.quest === quest.id).slice(0, quest.count).map(flower => flower.id)),
+    rewards: ['shield', 'frog'],
+  };
+  await page.addInitScript(({ key, save }) => localStorage.setItem(key, save), {
+    key: SAVE_KEY, save: JSON.stringify({ version: SAVE_VERSION, progress, settings: { ...defaultSettings, quality: 'low' } }),
+  });
+  await page.goto(url);
+  await begin(page);
+  const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? '');
+  const book = page.getByRole('dialog', { name: 'Fish journal' });
+  await expect.poll(locked).toBe('view');
+  await page.keyboard.press('b');
+  await expect(book).toBeVisible();
+  await expect.poll(locked).toBe('');
+  await page.keyboard.press('b');
+  await expect(book).toBeHidden();
+  await expect.poll(locked).toBe('view');
+
+  await page.keyboard.press('b');
+  await expect(book).toBeVisible();
+  await expect.poll(locked).toBe('');
+  await page.waitForFunction(() => !navigator.userActivation.isActive, undefined, { timeout: 12_000 });
+  await page.keyboard.press('Escape');
+  await expect(book).toBeHidden();
+  await expect(page.locator('#view')).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement?.id === 'view'
+    || getComputedStyle(document.querySelector('#view')!).cursor === 'none')).toBe(true);
+  const yaw = (await state(page)).yaw;
+  await page.mouse.move(570, 310, { steps: 3 });
+  await expect.poll(async () => Math.abs((await state(page)).yaw - yaw)).toBeGreaterThan(0.025);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(locked).toBe('view');
+});
+
 test('chooses Pip’s mobility gift and keeps both gifts after reloading', async ({ page }) => {
   const progress: Progress = { ...fresh(), active: 'blue-flowers', completed: ['yellow-flowers'],
     checkpoint: gladeEntry.id, collected: [...river.flowers, ...glade.flowers].map(flower => flower.id),
@@ -293,7 +379,7 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
   await denyPointerLock(page);
   await page.goto(url);
   await begin(page);
-  await visit(page, npcs[1].at);
+  await approachNpc(page, npcs[1].at);
   await interact(page, 'Give flowers');
   const reward = page.getByRole('dialog', { name: 'Choose a gift' });
   await expect(reward.getByRole('button', { name: /Pogo Stick/ })).toBeVisible();
@@ -307,7 +393,7 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
   await expect(frog).toBeVisible();
   expect((await state(page)).progress.rewards).toEqual(['shield', 'frog']);
   expect(await page.evaluate(id => window.floralDebug.checkpoint(id), mountainEntry.id)).toBe(true);
-  await visit(page, mountain.npcs[0].at);
+  await approachNpc(page, mountain.npcs[0].at);
   await acceptQuest(page, quests[2]);
 });
 
@@ -316,7 +402,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   const progress: Progress = { ...fresh(), active: 'pink-flowers', completed: ['yellow-flowers', 'blue-flowers'],
     checkpoint: summitRest.id, collected: [...river.flowers, ...glade.flowers, ...mountain.flowers]
       .filter(flower => flower.id !== remaining.id).map(flower => flower.id),
-    inventory: { yellow: 0, blue: 0, pink: 4 }, rewards: ['shield', 'pogo'] };
+    inventory: { yellow: 0, blue: 0, pink: 4 }, rewards: ['sword', 'pogo'] };
   await page.addInitScript(({ key, save }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, save);
   }, { key: SAVE_KEY, save: JSON.stringify({ version: SAVE_VERSION, progress, settings: { ...defaultSettings, quality: 'low' } }) });
@@ -336,9 +422,10 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   expect(Math.hypot(falling.x - beforeCollapse.x, falling.z - beforeCollapse.z)).toBeLessThan(0.10);
   await expect.poll(async () => (await state(page)).cave).toBe(true);
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
+  await expect(page.locator('#notice')).toContainText('A sword and shield can’t protect you here');
   await page.keyboard.down('w');
   try {
-    await expect.poll(async () => (await state(page)).warning).toBeGreaterThan(0);
+    await expect.poll(async () => (await state(page)).caveAttack).toBeGreaterThan(0);
     await expect(page.locator('#notice')).toContainText('Back at the start');
   } finally {
     await page.keyboard.up('w');
@@ -348,13 +435,13 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await page.reload();
   await begin(page);
   await expect.poll(async () => (await state(page)).cave).toBe(true);
+  await moveTo(page, [caveX - 1.78, 3.96], 'walk', 0.15);
+  expect((await state(page)).caveAttack).toBe(0);
+  await page.mouse.click(520, 310);
+  await expect.poll(async () => (await state(page)).caveAttack).toBeGreaterThan(0);
+  await expect(page.locator('#notice')).toContainText('Back at the start');
+  await expect.poll(async () => (await state(page)).z).toBeCloseTo(6, 1);
 
-  const route: Point[] = caveGates.flatMap(({ left, right, z }, index) => {
-    // The last gap has two close twigs in its center. Walk on the right edge of that gap.
-    const x = caveX + (index === caveGates.length - 1 ? right - 0.75 : (left + right) / 2);
-    return [[x, z + 1.57], [x, z - 1.58]] as const;
-  });
-  route.push(caveExit);
   await page.evaluate(async ({ route, sensitivity }) => {
     const send = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyW' }));
     const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -365,7 +452,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
       const span = Math.atan2(Math.sin(delta), Math.cos(delta)) / sensitivity;
       canvas.dispatchEvent(new PointerEvent('pointerdown', pointer));
       window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: span }));
-      window.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: span }));
+      window.dispatchEvent(new PointerEvent('pointercancel', pointer));
     };
     let walking = false;
     try {
@@ -374,10 +461,10 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
         while (performance.now() < until) {
           const next = window.floralDebug.snapshot();
           if (!next.cave) return;
-          if (next.state === 'eaten') throw new Error('The player woke the cave creatures at ' + [next.x, next.z]);
+          if (next.caveAttack || next.state === 'eaten') throw new Error('The player woke the cave creatures at ' + [next.x, next.z]);
           const dx = x - next.x, dz = z - next.z;
-          if (Math.hypot(dx, dz) < 0.33) break;
-          const walk: boolean = next.warning === 0 && (next.grounded || walking);
+          if (Math.hypot(dx, dz) < 0.13) break;
+          const walk: boolean = next.grounded || walking;
           if (walk) aim(dx, dz, next.yaw);
           if (walk !== walking) {
             walking = walk; send(walking ? 'keydown' : 'keyup');
@@ -387,7 +474,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
       }
       throw new Error('Could not find the cave exit.');
     } finally { send('keyup'); }
-  }, { route, sensitivity: cameraConfig.sensitivity });
+  }, { route: caveRoute, sensitivity: cameraConfig.sensitivity });
 
   await expect(page.locator('#objective')).toHaveText('Return to Hazel');
   expect((await state(page)).progress.expedition).toBe('escaped');
@@ -395,7 +482,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   expect((await state(page)).y).toBeCloseTo(0.57, 1);
   await visit(page, [forestOpening[0], forestOpening[1] + 2.1]);
   expect(await page.evaluate(id => window.floralDebug.checkpoint(id), mountainEntry.id)).toBe(true);
-  await visit(page, mountain.npcs[0].at);
+  await approachNpc(page, mountain.npcs[0].at);
   await interact(page, 'Give flowers');
   const accessory = page.getByRole('dialog', { name: 'Choose an accessory' });
   await expect(accessory.getByRole('button', { name: /Black Sunglasses/ })).toBeVisible();
@@ -464,7 +551,10 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await expect(result.locator('canvas')).toBeVisible();
   await expect(result.getByText(entry.name, { exact: true })).toBeVisible();
   await expect(result.getByText(rarityName[entry.rarity], { exact: true })).toBeVisible();
-  await result.getByRole('button', { name: 'Nice!' }).click();
+  const nice = result.getByRole('button', { name: 'Nice!' });
+  await expect(nice).toBeFocused();
+  await expect(nice).toHaveCSS('outline-style', 'none');
+  await nice.click();
   await expect(prompt).toContainText('Cast the line');
   await page.keyboard.press('b');
   const slot = page.locator('.fish-slot').first();

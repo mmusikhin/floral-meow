@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { Collider, Vector } from '@dimforge/rapier3d-compat';
 import { STEP } from '../game/GameConfig';
 
+const down = { x: 0, y: -1, z: 0 };
 const footSamples = [[0, 0], [0.17, 0], [-0.17, 0], [0, 0.17], [0, -0.17]] as const;
 
 export class PhysicsWorld {
@@ -29,6 +30,7 @@ export class PhysicsWorld {
     if (trip) this.tripHazards.add(collider.handle);
     else this.surfaceSolids.add(collider.handle);
     this.edgeSupports.set(collider.handle, true);
+    return collider;
   }
   terrainBody(vertices: Float32Array, indices: Uint32Array, convex: boolean, cliff = false) {
     const shape = convex ? RAPIER.ColliderDesc.convexHull(vertices)
@@ -39,28 +41,35 @@ export class PhysicsWorld {
     if (cliff) this.cliffFaces.add(collider.handle);
     return collider;
   }
-  edgeContact(collider: Collider, feet: number, x: number, z: number, step: Vector, landing: Vector | null) {
-    const walkable = this.edgeSupports.get(collider.handle);
-    if (walkable === undefined || (this.tripHazards.has(collider.handle) && feet < 0.12)) return 'support';
-    if (!walkable) return 'omit';
-    // The capsule's rounded rim can touch even when the centre is past the supporting surface.
-    const supports = (dx: number, dz: number) => {
-      const ray = new RAPIER.Ray({ x: x + dx, y: feet + 0.125, z: z + dz }, { x: 0, y: -1, z: 0 });
-      const hit = collider.castRayAndGetNormal(ray, 0.21 - step.y, false);
-      return !!hit && hit.normal.y >= 0.71;
-    };
-    if (supports(landing?.x ?? step.x, landing?.z ?? step.z)) return 'support';
-    // A deliberate jump may brush the lip on its way in. Keep the contact until the centre is above it.
-    if (landing && supports(step.x * 6, step.z * 6)) return 'approach';
-    return 'omit';
+  isBarrier(collider: Collider) { return this.edgeSupports.get(collider.handle) === false; }
+
+  edgeFooting(collider: Collider, x: number, feet: number, z: number) {
+    const hit = collider.castRayAndGetNormal(new RAPIER.Ray({ x, y: feet + 0.14, z }, down), 0.23, false);
+    return !!hit && hit.normal.y >= 0.71;
+  }
+
+  needsEdgeFooting(collider: Collider) {
+    return this.edgeSupports.has(collider.handle);
   }
   hasFooting(x: number, feet: number, z: number, exclude: Collider) {
-    return footSamples.some(([dx, dz]) => {
-      const hit = this.world.castRayAndGetNormal(new RAPIER.Ray({ x: x + dx, y: feet + 0.16, z: z + dz }, { x: 0, y: -1, z: 0 }),
+    return footSamples.some(([dx, dz], index) => {
+      const hit = this.world.castRayAndGetNormal(new RAPIER.Ray({ x: x + dx, y: feet + 0.16, z: z + dz }, down),
         0.23, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, exclude, undefined,
-        collider => !this.cliffFaces.has(collider.handle));
+        collider => !this.cliffFaces.has(collider.handle) && (index === 0
+          ? !this.isBarrier(collider)
+          : !this.needsEdgeFooting(collider)));
       return !!hit && hit.normal.y >= 0.71;
     });
+  }
+  restSurface(x: number, feet: number, z: number, exclude: Collider) {
+    const y = feet + 0.20;
+    let surface: number | undefined;
+    this.world.intersectionsWithRay(new RAPIER.Ray({ x, y, z }, down), 0.96, false, hit => {
+      if (hit.normal.y >= 0.55) surface = Math.max(surface ?? -Infinity, y - hit.timeOfImpact);
+      return true;
+    }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, exclude, undefined,
+    collider => !this.isBarrier(collider) && !this.cliffFaces.has(collider.handle));
+    return surface;
   }
   surfaceHeight(origin: Vector, exclude: Collider) {
     const hit = this.world.castRay(new RAPIER.Ray(origin, { x: 0, y: -1, z: 0 }), 15, true,
@@ -74,7 +83,16 @@ export class PhysicsWorld {
     const collider = this.world.createCollider(RAPIER.ColliderDesc.cylinder(halfHeight, radius)
       .setTranslation(x, halfHeight, z).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL));
     this.edgeSupports.set(collider.handle, false);
+    return collider;
   }
+
+  characterHead(x: number, y: number, z: number, radius: number) {
+    const collider = this.world.createCollider(RAPIER.ColliderDesc.ball(radius)
+      .setTranslation(x, y, z).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL));
+    this.edgeSupports.set(collider.handle, false);
+    return collider;
+  }
+
   remove(collider: Collider) {
     this.surfaceSolids.delete(collider.handle);
     this.edgeSupports.delete(collider.handle);

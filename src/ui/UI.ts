@@ -8,7 +8,7 @@ import { drawEquipment } from './EquipmentIcon';
 import { fish, rarityName } from '../content/fish';
 import type { Fish } from '../content/fish';
 import type { FishCatch } from '../content/fish';
-import { drawFish } from './FishIcon';
+import { drawFish, fishArtHeight, fishArtWidth } from '../world/FishArt';
 import { Minimap } from './Minimap';
 
 export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward' | 'catch';
@@ -224,7 +224,7 @@ export class UI {
     this.show('catch', `<section class="panel catch-card" role="dialog" aria-modal="true" aria-labelledby="catch-title">
       <h2 id="catch-title">Fish caught!</h2>
       <div class="catch-specimen" data-rarity="${caught.rarity}">
-        <canvas width="72" height="53" aria-hidden="true"></canvas>
+        <canvas width="${fishArtWidth * 2}" height="${fishArtHeight * 2}" aria-hidden="true"></canvas>
         <strong>${caught.name}</strong><small>${rarityName[caught.rarity]}</small>
       </div>
       <button type="button" class="primary" data-action="close">Nice!</button>
@@ -246,7 +246,7 @@ export class UI {
       slot.removeAttribute('aria-label');
       slot.dataset.rarity = entry.rarity;
       const icon = document.createElement('canvas');
-      icon.width = 72; icon.height = 53;
+      icon.width = fishArtWidth * 2; icon.height = fishArtHeight * 2;
       icon.setAttribute('aria-hidden', 'true');
       drawFish(icon, entry);
       const name = document.createElement('strong');

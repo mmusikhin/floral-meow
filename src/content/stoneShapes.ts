@@ -11,6 +11,16 @@ const shapes = {
 } as const satisfies Record<StoneObstacle['shape'], readonly Point[]>;
 
 export const stoneTopScale = 0.98;
+const footprint = Object.fromEntries(Object.entries(shapes).map(([key, outline]) => [key,
+  Math.abs(outline.reduce((sum, [x, z], i) => {
+    const [nextX, nextZ] = outline[(i + 1) % outline.length];
+    return sum + x * nextZ - z * nextX;
+  }, 0)) / 2,
+]));
+
+export function stoneFootprintArea(stone: StoneObstacle) {
+  return footprint[stone.shape] * stone.size[0] * stone.size[2];
+}
 
 export function stoneOutline(stone: StoneObstacle): Point[] {
   const [width, , depth] = stone.size;

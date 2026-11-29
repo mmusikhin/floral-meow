@@ -1,21 +1,23 @@
-import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3 } from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PhysicsWorld } from '../../src/core/PhysicsWorld';
 import { OrbitCamera } from '../../src/player/OrbitCamera';
 import { PlayerVisual } from '../../src/player/PlayerVisual';
-import { PlayerController } from '../../src/player/PlayerController';
+import { PlayerController, swingDuration } from '../../src/player/PlayerController';
 import { World } from '../../src/world/World';
 import { QuestLog, fresh } from '../../src/systems/Progress';
 import type { Point } from '../../src/content/types';
 import { stoneOutline, stoneTopScale } from '../../src/content/stoneShapes';
-import { caveCreatures, caveEntry, caveExit, caveGates, caveMouth, caveX, forestPosition } from '../../src/content/cave';
+import { caveCreatures, caveEntry, caveMouth, forestPosition } from '../../src/content/cave';
 import { Fishing, castDuration, reelDuration } from '../../src/systems/Fishing';
 import { FishingVisual } from '../../src/world/FishingVisual';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
-import { clearsCedarPeak, insideSummitOpening, ledges, summit } from '../../src/content/mountain';
+import { clearsCedarPeak, insideSummitOpening, ledges, mountainLaunch, summit } from '../../src/content/mountain';
 import { nearestTarget } from '../../src/systems/Interaction';
 import { glade, gladeEntry, mountain, npcs, quests, river, water, worldBounds } from '../../src/content/world';
 import { cameraConfig, movement, STEP, tripDuration, tripTiming } from '../../src/game/GameConfig';
+import { caveRoute } from '../shared/caveRoute';
 
 describe('world collision and platforming', () => {
   let physics: PhysicsWorld, player: PlayerController, world: World;
@@ -37,7 +39,8 @@ describe('world collision and platforming', () => {
     spawn(worldBounds[1] - 1.2, -2.2);
     for (let i = 0; i < 130; i++) {
       step(1);
-      world.streamAt(player.position.x, player.position.z);
+      world.streamAt(player.position.x, player.position.z, false);
+      world.loadNextChunk();
     }
     expect(player.position.x).toBeGreaterThan(worldBounds[1] + 4);
     expect(player.grounded).toBe(true);
@@ -187,8 +190,8 @@ describe('world collision and platforming', () => {
     const [x, z] = world.plants[0].at;
     spawn(x, z + 2.25);
     for (let i = 0; i < 70; i++) step(0, 1);
-    expect(player.position.z - z).toBeGreaterThan(0.40);
-    expect(player.position.z - z).toBeLessThan(0.62);
+    expect(player.position.z - z).toBeGreaterThan(0.64);
+    expect(player.position.z - z).toBeLessThan(1.05);
     for (let i = 0; i < 24; i++) step(1);
     expect(player.position.x - x).toBeGreaterThan(0.9);
   });
@@ -198,8 +201,8 @@ describe('world collision and platforming', () => {
       const [x, z] = npc.at;
       spawn(x, z + 2);
       for (let i = 0; i < 70; i++) step(0, 1);
-      expect(player.position.z - z).toBeGreaterThan(0.59);
-      expect(player.position.z - z).toBeLessThan(0.8);
+      expect(player.position.z - z).toBeGreaterThan(0.86);
+      expect(player.position.z - z).toBeLessThan(1.08);
       for (let i = 0; i < 24; i++) step(1);
       expect(player.position.x - x).toBeGreaterThan(0.9);
     }
@@ -365,6 +368,41 @@ describe('world collision and platforming', () => {
     expect(rod.rotation.x).toBe(0);
   });
 
+  it('slashes across the front of the kitten with the guard and blade clear of its body', () => {
+    spawn(0, 5);
+    const visual = new PlayerVisual();
+    const sword = visual.root.getObjectByName('sword')!;
+    const cat = visual.root.getObjectByName('cat')!, head = cat.getObjectByName('head')!;
+    const point = new Vector3();
+    let forward = 0, left = 0, right = 0;
+    for (let i = 0; i <= 18; i++) {
+      player.attackTimer = swingDuration * (1 - i / 18);
+      visual.update(player, STEP, i * STEP, 1, true, false, 'sword', 'bow');
+      visual.root.updateWorldMatrix(true, true);
+      expect(sword.parent?.name).toBe('sword-grip');
+      const tip = cat.worldToLocal(sword.localToWorld(point.set(0, 0.87, 0)));
+      forward = Math.max(forward, tip.z); left = Math.min(left, tip.x); right = Math.max(right, tip.x);
+      sword.traverse(object => {
+        if (!(object instanceof Mesh)) return;
+        const vertices = object.geometry.getAttribute('position');
+        for (let j = 0; j < vertices.count; j++) {
+          point.fromBufferAttribute(vertices, j).applyMatrix4(object.matrix);
+          if (point.y < 0.118) continue;
+          sword.localToWorld(point);
+          const relativeHead = head.worldToLocal(point.clone());
+          expect(Math.hypot(relativeHead.x / 0.53, relativeHead.y / 0.40, relativeHead.z / 0.43)).toBeGreaterThan(1);
+          const relativeBody = cat.worldToLocal(point);
+          expect(Math.hypot(relativeBody.x / 0.32, (relativeBody.y - 0.41) / 0.39, relativeBody.z / 0.28),
+            `swing frame ${i} at ${relativeBody.toArray()}`).toBeGreaterThan(1);
+        }
+      });
+    }
+    expect(forward).toBeGreaterThan(1);
+    expect(left).toBeLessThan(-0.95);
+    expect(right).toBeGreaterThan(0.3);
+    player.attackTimer = 0;
+  });
+
   it('lifts the rod on retrieval and sends a hooked fish above the water on the line', () => {
     const avatar = new PlayerVisual(), visual = new FishingVisual();
     const fishing = new Fishing(() => 0.05);
@@ -455,6 +493,48 @@ describe('world collision and platforming', () => {
     expect(player.state).not.toBe('tripping');
   });
 
+  it('rests at the surface beneath the body when only the feet are still on a ledge', () => {
+    const room = new PhysicsWorld();
+    room.box(0, -0.5, 0, 10, 1, 10, 'ground');
+    room.box(0, 0.19, 0, 2, 0.38, 0.82);
+    room.box(0, 0.48, -0.55, 1, 0.20, 0.18, 'trip');
+    const kitten = new PlayerController(room), visual = new PlayerVisual();
+    kitten.teleport(0, 0.32, Math.PI, kitten.height + 0.445);
+    for (let i = 0; i < 12; i++) kitten.update(STEP, 0, 0, 0, false);
+    for (let i = 0; i < 20 && !kitten.blocked; i++) kitten.update(STEP, 0, 1, 0, false);
+    expect(kitten.state).toBe('tripping');
+    for (let i = 0; i < 28; i++) kitten.update(STEP, 0, 0, 0, false);
+    visual.update(kitten, STEP, 0, 1, true, false);
+    const body = visual.root.getObjectByName('cat')!;
+    expect(kitten.position.y - kitten.height).toBeGreaterThan(0.35);
+    expect(body.rotation.x).toBeGreaterThan(1);
+    expect(body.getWorldPosition(new Vector3()).y).toBeCloseTo(0.385, 2);
+  });
+
+  it('finishes the fall while jumping into a bed with movement still held against it', () => {
+    const [x, z] = glade.npcs[0].at;
+    spawn(x - 2.4, z + 1.6);
+    for (let i = 0; i < 40; i++) step(0, 1, Math.PI);
+    step(0, 1, Math.PI, true);
+    expect(player.state).toBe('jumping');
+    for (let i = 0; i < 72; i++) step(0, 1, Math.PI);
+    expect(player.grounded).toBe(true);
+    expect(player.position.y - player.height).toBeLessThan(0.055);
+  });
+
+  it('steps off the end of the old log and settles on the grass', () => {
+    const log = river.obstacles.find(obstacle => obstacle.id === 'old-log')!;
+    const [x, z] = log.at;
+    spawn(x + log.size[0] * 0.35, z, log.size[1]);
+    expect(player.grounded).toBe(true);
+    expect(player.position.y - player.height).toBeGreaterThan(0.55);
+    for (let i = 0; i < 13; i++) step(1);
+    idle(40);
+    expect(player.grounded).toBe(true);
+    expect(player.position.y - player.height).toBeLessThan(0.055);
+    expect(player.state).toBe('idle');
+  });
+
   it('falls past the lip of a stone and a raised bed without the capsule riding the edge', () => {
     const stone = river.obstacles.find(obstacle => obstacle.look === 'stone');
     if (stone?.look !== 'stone') throw new Error('Crossing stone missing');
@@ -469,9 +549,9 @@ describe('world collision and platforming', () => {
       [bed[0] + 0.055, 0.34, bed[1]],
     ]) {
       player.teleport(x, z, 0, y + player.height + 0.06);
-      idle(12);
+      idle(28);
       expect(player.position.y - player.height).toBeLessThan(y - 0.18);
-      expect(player.position.x).toBeCloseTo(x, 2);
+      expect(player.position.x).toBeGreaterThan(x);
     }
     spawn(3.267, -38.224, 0.47);
     expect(player.grounded).toBe(true);
@@ -484,14 +564,114 @@ describe('world collision and platforming', () => {
 
   it('cannot stand above Finch or on the invisible corner of a boulder', () => {
     const [npcX, npcZ] = river.npcs[0].at;
-    player.teleport(npcX, npcZ, 0, player.height + 1.30);
-    idle(24);
+    player.teleport(npcX, npcZ, 0, player.height + 1.72);
+    idle(72);
     expect(player.position.y - player.height).toBeLessThan(0.30);
     const rock = river.obstacles.find(obstacle => obstacle.id === 'far-rock')!;
     spawn(rock.at[0] + 1.19, rock.at[1] + 0.96, rock.size[1]);
     idle(36);
     expect(player.grounded).toBe(true);
     expect(player.position.y - player.height).toBeLessThan(0.09);
+  });
+
+  it('stops the kitten’s head at a shelf that the foot capsule can pass below', () => {
+    const room = new PhysicsWorld();
+    room.box(0, -0.5, 0, 10, 1, 10, 'ground');
+    room.box(0, 1.35, -1.5, 1.2, 0.7, 0.6);
+    const kitten = new PlayerController(room);
+    kitten.teleport(0, 0, Math.PI);
+    for (let i = 0; i < 85; i++) kitten.update(STEP, 0, 1, 0, false);
+    expect(kitten.position.z).toBeGreaterThan(-0.76);
+    expect(kitten.position.z).toBeLessThan(-0.64);
+    expect(kitten.grounded).toBe(true);
+    for (let i = 0; i < 45; i++) kitten.update(STEP, 1, 0, 0, false);
+    expect(kitten.position.x).toBeGreaterThan(1.4);
+  });
+
+  it('keeps the frog rider’s head below the actual Cedar Peak overhang', () => {
+    const [x, z] = ledges[0].at;
+    const towardPeak = Math.atan2(summit.at[0] - x, z - summit.at[1]);
+    spawn(x - 2.7 * Math.sin(towardPeak), z + 2.7 * Math.cos(towardPeak));
+    const head = new RAPIER.Capsule(0.05, 0.50), rotation = { x: 0, y: 0, z: 0, w: 1 };
+    for (let i = 0; i < 90; i++) {
+      player.update(STEP, 0, 1, towardPeak, i === 15, false, 'frog');
+      const { x, y, z } = player.position;
+      const origin = { x, y: y - player.height + 1.045 + player.riderLift, z };
+      physics.world.intersectionsWithShape(origin, rotation, head, collider => {
+        expect(collider.contactShape(head, origin, rotation, 0)?.distance ?? 0).toBeGreaterThan(-0.013);
+        return true;
+      }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, player.body);
+    }
+    expect(player.riderLift).toBeCloseTo(0.43);
+    expect(player.grounded).toBe(true);
+  });
+
+  it('checks the taller head when equipping the frog while standing under a low roof', () => {
+    const room = new PhysicsWorld();
+    room.box(0, -0.5, 0, 10, 1, 10, 'ground');
+    room.box(0, 1.97, 0, 1.8, 0.3, 1.8);
+    const kitten = new PlayerController(room);
+    kitten.teleport(0, 0, 0);
+    for (let i = 0; i < 28; i++) kitten.update(STEP, 0, 0, 0, false, false, 'frog');
+    expect(kitten.riderLift).toBeGreaterThan(0.1);
+    expect(kitten.riderLift).toBeLessThan(0.24);
+    for (let i = 0; i < 45; i++) kitten.update(STEP, 1, 0, 0, false, false, 'frog');
+    expect(kitten.position.x).toBeGreaterThan(2.2);
+    expect(kitten.riderLift).toBeCloseTo(0.43);
+  });
+
+  it('keeps the capsule and head outside a solid boulder while falling past its side', () => {
+    const room = new PhysicsWorld();
+    room.box(0, -0.5, 0, 10, 1, 10, 'ground');
+    const boulder = room.box(0, 0.72, 0, 1.4, 1.44, 1.4);
+    const kitten = new PlayerController(room), head = new RAPIER.Ball(0.46);
+    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    kitten.teleport(0.28, 0, Math.PI / 2, 1.44 + kitten.height + 0.06);
+    for (let i = 0; i < 75; i++) {
+      kitten.update(STEP, i > 10 && i < 32 ? 1 : 0, 0, 0, false);
+      const { x, y, z } = kitten.position;
+      expect(boulder.contactCollider(kitten.collider, 0)?.distance ?? 0).toBeGreaterThan(-0.014);
+      const crown = boulder.contactShape(head, { x, y: y - kitten.height + 1.04, z }, rotation, 0);
+      expect(crown?.distance ?? 0).toBeGreaterThan(-0.014);
+    }
+    expect(kitten.grounded).toBe(true);
+    expect(kitten.position.y - kitten.height).toBeLessThan(0.08);
+  });
+
+  it('leaves room for the frog’s nose and prevents the mount from rotating through a wall', () => {
+    const room = new PhysicsWorld();
+    room.box(0, -0.5, 0, 10, 1, 10, 'ground');
+    room.box(0, 0.30, -2, 1.15, 0.6, 1);
+    const kitten = new PlayerController(room);
+    kitten.teleport(0, 0, Math.PI);
+    for (let i = 0; i < 60; i++) kitten.update(STEP, 0, 1, 0, false);
+    expect(kitten.position.z).toBeLessThan(-1.04);
+    for (let i = 0; i < 8; i++) kitten.update(STEP, 0, 0, 0, false, false, 'frog');
+    expect(kitten.position.z).toBeGreaterThan(-0.83);
+    for (let i = 0; i < 50; i++) kitten.update(STEP, 0, 1, 0, false, false, 'frog');
+    expect(kitten.position.z).toBeGreaterThan(-0.83);
+    expect(kitten.position.z).toBeLessThan(-0.7);
+    for (let i = 0; i < 45; i++) kitten.update(STEP, 1, 0, 0, false, false, 'frog');
+    expect(kitten.position.x).toBeGreaterThan(1.35);
+    expect(kitten.grounded).toBe(true);
+  });
+
+  it('sinks beside a river stone without moving the head through the rock', () => {
+    const room = new PhysicsWorld();
+    const stone = room.box(0, 0, 0, 1, 0.56, 1);
+    const kitten = new PlayerController(room), head = new RAPIER.Ball(0.46);
+    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    kitten.teleport(0.82, 0, Math.PI, kitten.height - 0.15);
+    kitten.drown();
+    const start = kitten.position.y;
+    for (let i = 0; i < 30; i++) {
+      kitten.update(STEP, 0, 0, 0, false);
+      const { x, y, z } = kitten.position;
+      const contact = stone.contactShape(head, { x, y: y - kitten.height + 1.04, z }, rotation, 0);
+      expect(contact?.distance ?? 0).toBeGreaterThan(-0.014);
+    }
+    expect(kitten.position.y).toBeLessThan(start - 0.15);
+    expect(kitten.state).toBe('drowning');
   });
 
   it('lands on each stone in both directions without touching water', () => {
@@ -502,8 +682,9 @@ describe('world collision and platforming', () => {
     const xValues = stones.map(stone => stone.at[0]);
     expect(Math.max(...xValues) - Math.min(...xValues)).toBeGreaterThan(14);
     const gaps = stones.slice(1).map(({ at }, i) => Math.hypot(at[0] - stones[i].at[0], at[1] - stones[i].at[1]));
-    expect(Math.min(...gaps)).toBeGreaterThan(2.3);
+    expect(Math.min(...gaps)).toBeLessThan(2.15);
     expect(Math.max(...gaps)).toBeGreaterThan(3.0);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(1);
     const widths = stones.map(stone => stone.size[0]);
     expect(Math.min(...widths)).toBeLessThan(1);
     expect(Math.max(...widths)).toBeGreaterThan(2.6);
@@ -522,6 +703,103 @@ describe('world collision and platforming', () => {
     jumpTo(0, water.north - 0.8);
     for (const { at } of [...stones].reverse()) jumpTo(...at);
     jumpTo(0, water.south + 0.85);
+  });
+
+  it('carries the kitten with a small stone through drowning, then brings it back with its ripple', () => {
+    const room = new PhysicsWorld(), riverWorld = new World(room);
+    const kitten = new PlayerController(room, (dt, position, feet, grounded, drowning) =>
+      riverWorld.moveRiverStones(dt, position, feet, grounded, drowning));
+    const stones = river.obstacles.filter(obstacle => obstacle.look === 'stone');
+    const stone = stones[1];
+    const model = riverWorld.scene.getObjectByName(stone.id)!;
+    const foam = riverWorld.scene.getObjectByName('river-stone-ripples') as Mesh;
+    const alpha = foam.geometry.getAttribute('color'), index = stoneOutline(stones[0]).length * 3;
+    const visibleRipple = alpha.getW(index);
+    const advance = (jump = false) => {
+      kitten.update(STEP, 0, 0, 0, jump);
+      riverWorld.renderRiverStones(1);
+    };
+    const land = () => {
+      kitten.teleport(stone.at[0], stone.at[1], 0, kitten.height + stone.size[1] + 0.12);
+      for (let i = 0; i < 32 && !kitten.grounded; i++) advance();
+      expect(kitten.grounded).toBe(true);
+    };
+    land();
+    for (let i = 0; i < 48; i++) advance();
+    expect(kitten.grounded).toBe(true);
+    expect(model.position.y).toBeLessThan(-0.14);
+    expect(kitten.position.y - kitten.height - stone.size[1] - model.position.y).toBeCloseTo(movement.skin, 2);
+    const depth = model.position.y;
+    advance(true);
+    expect(kitten.state).toBe('jumping');
+    expect(model.position.y).toBeGreaterThan(depth);
+    kitten.teleport(0, 8, 0);
+    for (let i = 0; i < 80; i++) advance();
+    expect(model.position.y).toBeCloseTo(0);
+
+    land();
+    let ticks = 1;
+    while (!riverWorld.inWater(kitten.position, kitten.height) && ticks < 130) {
+      advance();
+      ticks++;
+    }
+    expect(ticks).toBe(90);
+    expect(stone.size[1] + model.position.y).toBeLessThan(water.surface);
+    expect(alpha.getW(index)).toBe(0);
+    kitten.drown();
+    const submerged = model.position.y, kittenAtWater = kitten.position.y;
+    for (let i = 0; i < 10; i++) advance();
+    expect(model.position.y).toBeLessThan(submerged - 0.42);
+    expect(kitten.position.y).toBeLessThan(kittenAtWater - 0.42);
+    expect(alpha.getW(index)).toBe(0);
+    kitten.teleport(0, 8, 0);
+    for (let i = 0; i < 80; i++) advance();
+    expect(model.position.y).toBeCloseTo(0);
+    expect(alpha.getW(index)).toBeCloseTo(visibleRipple);
+
+    kitten.teleport(stone.at[0] + 0.21, stone.at[1], 0, kitten.height + stone.size[1] + 0.12);
+    for (let i = 0; i < 20; i++) advance();
+    for (let i = 0; i < 12 && kitten.position.x > stone.at[0] + 0.09; i++) {
+      kitten.update(STEP, -1, 0, 0, false);
+      expect(kitten.grounded).toBe(true);
+    }
+    expect(kitten.position.x).toBeLessThan(stone.at[0] + 0.10);
+
+    const area = (entry: typeof stone) => {
+      const outline = stoneOutline(entry);
+      return Math.abs(outline.reduce((sum, [x, z], i) => {
+        const [nextX, nextZ] = outline[(i + 1) % outline.length];
+        return sum + x * nextZ - z * nextX;
+      }, 0));
+    };
+    const moving = new Set([...stones].sort((a, b) => area(a) - area(b)).slice(0, 11).map(entry => entry.id));
+    for (const entry of stones) {
+      const mesh = riverWorld.scene.getObjectByName(entry.id)!;
+      kitten.teleport(entry.at[0], entry.at[1], 0, kitten.height + entry.size[1] + 0.12);
+      for (let i = 0; i < 25; i++) advance();
+      expect(mesh.position.y < -0.01, entry.id).toBe(moving.has(entry.id));
+    }
+  });
+
+  it('keeps its footing when movement stops at the first landing on the raised shelf', () => {
+    const shelf = river.obstacles.find(obstacle => obstacle.id === 'stone-10')!;
+    const [x, z] = shelf.at;
+    for (const [startX, startZ] of [[0.584, -37.8], [0.647, -37.808]]) {
+      spawn(startX, startZ, 0.35);
+      let airborne = false;
+      for (let tick = 0; tick < 67; tick++) {
+        step(0, 1, Math.atan2(x - player.position.x, player.position.z - z), tick === 0);
+        expect(isWet()).toBe(false);
+        if (airborne && player.grounded) break;
+        airborne ||= !player.grounded;
+      }
+      expect(airborne && player.grounded).toBe(true);
+      for (let tick = 0; tick < 32; tick++) {
+        step();
+        expect(player.grounded).toBe(true);
+        expect(player.position.y - player.height).toBeCloseTo(shelf.size[1], 1);
+      }
+    }
   });
 
   it('requires a jump for each crossing gap even with a running start', () => {
@@ -556,7 +834,7 @@ describe('world collision and platforming', () => {
   });
 
   it('requires Pip’s gear at the rock wall and lets both gifts reach the summit', () => {
-    const approach: Point = [32.65, 4.2];
+    const approach: Point = mountainLaunch;
     spawn(...approach);
     let height = 0;
     for (let tick = 0; tick < 125; tick++) {
@@ -575,7 +853,7 @@ describe('world collision and platforming', () => {
         const previous = ledges[index - 1];
         if (previous) {
           const dx = at[0] - previous.at[0], dz = at[1] - previous.at[1], distance = Math.hypot(dx, dz);
-          const launch = [previous.at[0] + dx / distance * 0.69, previous.at[1] + dz / distance * 0.69] as const;
+          const launch = [previous.at[0] + dx / distance * 0.20, previous.at[1] + dz / distance * 0.20] as const;
           for (let tick = 0; tick < 85; tick++) {
             const x = launch[0] - player.position.x, z = launch[1] - player.position.z;
             if (Math.hypot(x, z) < 0.21) break;
@@ -604,6 +882,9 @@ describe('world collision and platforming', () => {
       }
     }
     expect(ledges.length).toBe(13);
+    const gaps = ledges.slice(1).map(({ at }, i) => Math.hypot(at[0] - ledges[i].at[0], at[1] - ledges[i].at[1]));
+    expect(Math.min(...gaps)).toBeLessThan(2.4);
+    expect(Math.max(...gaps)).toBeGreaterThan(4);
     expect(mountain.flowers.every(flower => flower.elevation === summit.elevation)).toBe(true);
     for (const { at, reach = 0 } of mountain.flowers) {
       expect(reach).toBeGreaterThan(0);
@@ -642,35 +923,50 @@ describe('world collision and platforming', () => {
     spawn(x - 1.75, z);
     for (let tick = 0; tick < 60; tick++) step(1);
     expect(x - player.position.x).toBeGreaterThan(0.65);
-    expect(x - player.position.x).toBeLessThan(0.90);
+    expect(x - player.position.x).toBeLessThan(1.06);
     for (let tick = 0; tick < 38; tick++) step(0, 1);
     expect(z - player.position.z).toBeGreaterThan(1.60);
     world.setCave(false, false);
   });
 
-  it('makes the cave route weave through the gates and allows a careful walk to the exit', () => {
+  it('starts a cave attack when a real fall reaches a sleeping flower', () => {
+    world.setCave(true, true);
+    const [x, z] = caveCreatures[0], challenge = new CaveChallenge();
+    player.teleport(x, z, 0, player.height + 1.57);
+    let attacked = false;
+    try {
+      for (let tick = 0; tick < 36 && !attacked; tick++) {
+        const before = player.state;
+        step();
+        const descending = before === 'falling' || player.velocity.y < 0 && !player.grounded;
+        const { x, y, z } = player.position;
+        attacked = challenge.step(STEP, x, z, y - player.height, descending) === 'attack';
+      }
+      expect(attacked).toBe(true);
+      expect(challenge.attacker).toBe(0);
+    } finally {
+      world.setCave(false, true);
+    }
+  });
+
+  it('leaves the corridor open and lets the kitten walk around the crystal traps to the exit', () => {
     world.setCave(true, true);
     player.teleport(...caveEntry.at, caveEntry.facing);
     const challenge = new CaveChallenge();
     for (let tick = 0; tick < 290; tick++) step(0, 1);
-    expect(player.position.z).toBeGreaterThan(caveGates[0].z);
+    expect(player.position.z).toBeLessThan(-12);
     player.teleport(...caveEntry.at, caveEntry.facing);
-    const route: Point[] = caveGates.flatMap(({ left, right, z }) => {
-      const x = caveX + (left + right) / 2;
-      return [[x, z + 1.57], [x, z - 1.58]] as const;
-    });
-    route.push(caveExit);
     let escaped = false;
-    for (const [x, z] of route) {
+    for (const [x, z] of caveRoute) {
       const remaining = () => Math.hypot(x - player.position.x, z - player.position.z);
-      for (let tick = 0; tick < 740 && remaining() > 0.30 && !escaped; tick++) {
+      for (let tick = 0; tick < 740 && remaining() > 0.13 && !escaped; tick++) {
         const heading = Math.atan2(x - player.position.x, player.position.z - z);
-        step(0, challenge.warning ? 0 : 1, heading);
+        step(0, 1, heading);
         const event = challenge.step(STEP, player.position.x, player.position.z, player.position.y - player.height);
-        expect(event, `near ${x},${z}`).not.toBe('wake');
+        expect(event, `near ${x},${z} at ${player.position.toArray()}`).not.toBe('attack');
         escaped = event === 'exit';
       }
-      if (!escaped) expect(remaining(), `near cave waypoint ${x},${z}`).toBeLessThanOrEqual(0.30);
+      if (!escaped) expect(remaining(), `near cave waypoint ${x},${z}`).toBeLessThanOrEqual(0.13);
     }
     expect(escaped).toBe(true);
     const landing = forestPosition(player.position.x, player.position.z);

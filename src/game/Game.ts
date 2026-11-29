@@ -1,10 +1,10 @@
-import { ACESFilmicToneMapping, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, MathUtils, Vector3, WebGLRenderer } from 'three';
 import { Resources } from '../core/Resources';
 import { Audio } from '../core/Audio';
 import { GameLoop } from '../core/GameLoop';
 import { Input } from '../core/Input';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
-import { PlayerController } from '../player/PlayerController';
+import { PlayerController, swingContactTime } from '../player/PlayerController';
 import { PlayerVisual } from '../player/PlayerVisual';
 import { OrbitCamera } from '../player/OrbitCamera';
 import { World, distance } from '../world/World';
@@ -38,6 +38,7 @@ export class Game {
   private readonly fishing = new Fishing();
   private readonly fishingVisual = new FishingVisual();
   private readonly rodTip = new Vector3();
+  private readonly cameraPoint = new Vector3();
   private collapse: { elapsed: number; y: number } | null = null;
   private insideCave = false;
   private riverBank = nearBank;
@@ -63,14 +64,15 @@ export class Game {
     this.audio = new Audio(this.settings);
     this.ui = new UI(root, action => this.action(action), (key, value) => this.setting(key, value),
       index => { if (this.started && this.ui.modal === 'none') this.selectSlot(index); });
-    this.input = new Input(this.ui.surface);
+    this.input = new Input(this.ui.surface, code => this.closeFromShortcut(code));
     this.renderer = new WebGLRenderer({ canvas: this.ui.surface, antialias: this.settings.quality !== 'low', powerPreference: 'low-power' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.93;
     const resources = new Resources();
     this.world = new World(physics, resources);
     if (playerModel) void this.avatar.useModel(resources, playerModel);
-    this.player = new PlayerController(physics);
+    this.player = new PlayerController(physics, (dt, position, feet, grounded, drowning) =>
+      this.world.moveRiverStones(dt, position, feet, grounded, drowning));
     this.camera = new OrbitCamera(this.world.cameraObstacles);
     this.world.scene.add(this.avatar.root, this.blob, this.fishingVisual.root);
     this.applySave();
@@ -135,6 +137,7 @@ export class Game {
   }
   private selectSlot(index: number) {
     if (this.fishing.phase === 'reeling') return;
+    if (this.selectedSlot !== index) this.player.attackTimer = 0;
     this.selectedSlot = index;
     if (this.heldItem !== 'rod') this.fishing.cancel();
     this.syncInventory();
@@ -189,7 +192,7 @@ export class Game {
     }
   }
   private freeze() {
-    if (this.ui.modal === 'none') this.restorePointerLock = this.input.locked;
+    if (this.ui.modal === 'none') this.restorePointerLock = this.input.hasMouseLook;
     this.player.halt();
     if (this.fishing.phase !== 'reeling') this.fishing.cancel();
     this.input.enabled = false;
@@ -207,6 +210,14 @@ export class Game {
     this.freeze();
     this.ui.book(this.log.progress.fish);
   }
+  private closeFromShortcut(code: string) {
+    const modal = this.ui.modal;
+    if (this.collapse || modal === 'none' || modal === 'reward' || modal === 'confirm') return false;
+    if (code !== 'Escape' && !(modal === 'book' && code === 'Key' + shortcuts.book)
+      && !(modal === 'pause' && code === 'Key' + shortcuts.pause)) return false;
+    this.close(true);
+    return true;
+  }
   private close(fromGesture = false) {
     const relock = fromGesture && this.restorePointerLock;
     this.restorePointerLock = false;
@@ -215,8 +226,8 @@ export class Game {
     this.input.enabled = this.started;
     if (!this.started) return;
     this.ui.surface.focus({ preventScroll: true });
-    // Request the lock during the button's activation, while the browser still permits it.
-    if (relock) this.input.lock();
+    // Restore the lock in the same event that closed the modal.
+    if (relock) this.input.restoreLock();
   }
   private discuss(npc: NPC) {
     const quest = quests.find(entry => entry.receiver === npc.id && this.log.state(entry) === 'ready')
@@ -317,19 +328,15 @@ export class Game {
     this.player.respawn();
     this.input.clear();
     this.refreshHud();
-    this.ui.toast('One snapped twig stirs the sleepers. Wait for their eyes to close before making more noise.', 6000);
+    this.ui.toast(text.caveRules, 6500);
   }
 
-  private tickCave(dt: number) {
-    if (this.player.blocked) return;
+  private tickCave(dt: number, descending: boolean, swordFacing?: number) {
+    if (this.player.blocked && !this.cave.attack) return;
     const { x, y, z } = this.player.position;
-    const event = this.cave.step(dt, x, z, y - this.player.height);
-    if (event === 'stir') {
-      this.audio.play('twig');
-      this.ui.toast('A twig snapped. Hold still until their eyes close.', 2100);
-    } else if (event === 'wake') {
-      this.audio.play('twig');
-      this.ui.toast('They woke up!');
+    const event = this.cave.step(dt, x, z, y - this.player.height, descending, swordFacing);
+    if (event === 'attack') {
+      if (this.cave.touchedCrystal >= 0) this.audio.play('crystal');
     } else if (event === 'eaten') {
       this.player.eaten();
       this.input.clear();
@@ -402,24 +409,22 @@ export class Game {
     if (this.ui.modal === 'reward') return;
     if (this.input.take('Key' + shortcuts.pause)) {
       if (this.ui.modal === 'none') this.pause();
-      else if (this.ui.modal === 'pause') this.close();
       return;
     }
     if (this.input.take('Key' + shortcuts.book)) {
       if (this.ui.modal === 'none') this.openBook();
-      else if (this.ui.modal === 'book') this.close();
       return;
     }
     if (this.input.take('Escape')) {
-      if (this.ui.modal === 'none') this.pause();
-      else if (this.ui.modal === 'confirm') this.pause();
-      else this.close();
+      if (this.ui.modal === 'none' || this.ui.modal === 'confirm') this.pause();
       return;
     }
     if (!this.started || this.ui.modal !== 'none') return;
     if (this.fishing.phase === 'reeling') {
       for (const code of slotKeys) this.input.take(code);
       this.input.take('MouseLeft'); this.input.take('Space'); this.input.take('KeyE');
+      this.player.update(dt, 0, 0, this.camera.yaw, false);
+      if (this.drownInRiver()) return;
       this.ui.setPrompt(this.updateFishing(dt, this.heldItem, false));
       return;
     }
@@ -430,9 +435,11 @@ export class Game {
     const jumped = this.input.take('Space');
     const interact = this.input.take('KeyE');
     const previousState = this.player.state;
-    this.player.update(dt, x, z, this.camera.yaw, jumped, sprint, item);
+    const previousAttack = this.player.attackTimer;
+    const caveAttack = this.insideCave && this.cave.attack > 0;
+    this.player.update(dt, caveAttack ? 0 : x, caveAttack ? 0 : z, this.camera.yaw, !caveAttack && jumped, sprint, item);
     const { position, grounded } = this.player;
-    this.world.streamAt(position.x, position.z);
+    this.world.streamAt(position.x, position.z, false);
     if (previousState !== 'jumping' && this.player.state === 'jumping') this.audio.play('jump');
     if (previousState !== 'tripping' && this.player.state === 'tripping') this.ui.toast(text.tripped);
     if (this.player.state === 'drowning' && this.player.transition >= 0.57) {
@@ -456,8 +463,12 @@ export class Game {
       this.ui.toast('Back on solid ground.');
       return;
     }
+    const struck = item === 'sword' && previousAttack > swingContactTime && this.player.attackTimer <= swingContactTime
+      && !this.player.blocked;
+    if (!caveAttack && item === 'sword' && swing) this.player.trySwing();
     if (this.insideCave) {
-      this.tickCave(dt);
+      const descending = previousState === 'falling' || this.player.velocity.y < 0 && !grounded;
+      this.tickCave(dt, descending, struck && !caveAttack ? this.player.facing : undefined);
       return;
     }
     if (this.log.readyToCollapse && position.y - this.player.height >= summit.elevation - 0.16
@@ -474,10 +485,8 @@ export class Game {
       this.refreshHud();
       return;
     }
-    if (this.player.vulnerable && this.world.inWater(position, this.player.height)) {
-      this.player.drown(); this.audio.play('splash'); return;
-    }
-    if (item === 'sword' && swing && this.player.trySwing()) {
+    if (this.drownInRiver()) return;
+    if (struck) {
       this.world.swing(position, position.y - this.player.height, this.player.facing);
     }
     const shield = item === 'shield' ? this.player.facing : undefined;
@@ -513,6 +522,7 @@ export class Game {
       this.camera.reset(this.player.position, 0, 0.2);
       this.input.clear();
       this.refreshHud();
+      this.ui.toast(text.caveRules, 6500);
       return;
     }
     if (!interact || !target) return;
@@ -525,10 +535,18 @@ export class Game {
     }
   }
 
+  private drownInRiver() {
+    if (!this.player.vulnerable || !this.world.inWater(this.player.position, this.player.height)) return false;
+    this.fishing.cancel();
+    this.player.drown();
+    this.audio.play('splash');
+    return true;
+  }
+
   private refreshHud() {
     this.syncInventory();
     const quest = this.log.current;
-    if (this.insideCave) this.ui.setObjective('Reach the light · tread quietly');
+    if (this.insideCave) this.ui.setObjective(text.caveObjective);
     else if (this.log.readyToCollapse) this.ui.setObjective('Reach the center of the summit');
     else if (this.log.pendingReward >= 0) this.ui.setObjective('Choose your gift');
     else if (!quest) this.ui.setObjective(text.wander);
@@ -577,15 +595,20 @@ export class Game {
     this.blob.position.y = floor + 0.017;
     const blobScale = Math.max(0.32, 1 - (this.avatar.root.position.y - floor) * 0.36);
     this.blob.scale.set(0.58 * blobScale, 0.41 * blobScale, 1);
-    this.camera.update(this.player.position, dt, false, !this.started);
+    this.cameraPoint.copy(this.avatar.root.position);
+    this.cameraPoint.y += this.player.height;
+    this.camera.update(this.cameraPoint, dt, false, !this.started);
     this.avatar.root.visible = this.camera.avatarVisible;
+    this.world.renderRiverStones(alpha);
     this.world.update(dt, this.time, this.collapse?.elapsed ?? null, this.cave);
     this.audio.update();
     const { state, transition } = this.player;
-    const fadeOut = state === 'drowning' || state === 'eaten';
-    this.ui.fade(this.collapse ? Math.min(1, Math.max(0, (this.collapse.elapsed - 1.12) * 1.6)) : fadeOut ? Math.min(1, transition / 0.5) : state === 'respawning' ? Math.max(0, 1 - transition / 0.32) : 0);
+    const fade = state === 'drowning' ? MathUtils.smoothstep(transition, 0.12, 0.56)
+      : state === 'eaten' ? Math.min(1, transition / 0.5) : state === 'respawning' ? Math.max(0, 1 - transition / 0.32) : 0;
+    this.ui.fade(this.collapse ? Math.min(1, Math.max(0, (this.collapse.elapsed - 1.12) * 1.6)) : fade);
     this.marker();
     this.world.render(this.renderer, this.camera.camera);
+    this.world.loadNextChunk();
     if (!this.ui.surface.dataset.ready) {
       this.ui.surface.dataset.ready = 'true';
       performance.mark('floral:first-frame');
@@ -612,7 +635,7 @@ export class Game {
     const snapshot = () => ({
       x: this.player.position.x, y: this.player.position.y, z: this.player.position.z, yaw: this.camera.yaw,
       state: this.player.state, grounded: this.player.grounded, listening: this.avatar.listening, progress: structuredClone(this.log.progress),
-      cave: this.insideCave, warning: this.cave.warning, fishing: this.fishing.phase,
+      cave: this.insideCave, caveAttack: this.cave.attack, fishing: this.fishing.phase,
       chunks: this.world.loadedChunks, plants: this.world.plants.map(plant => plant.phase),
       calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, frameMs: this.averageFrame * 1000,
     });

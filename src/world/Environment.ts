@@ -1,8 +1,9 @@
 import {
-  BackSide, BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group,
+  BackSide, Box3, BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group,
   InstancedMesh, LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry,
   ShaderMaterial, SphereGeometry, UniformsLib, UniformsUtils, Vector2, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Point, Zone } from '../content/types';
 import { glade, river, water } from '../content/world';
 import { clearsCedarPeak } from '../content/mountain';
@@ -151,9 +152,11 @@ const grassGeometry = grassTuft();
 const grassTints = [0x86a657, 0x9fb963, 0xb4c674, 0x789e63, 0x85a963];
 const wildflowerTints = [0xf7efcf, 0xffdc83, 0xe4a5b1, 0xc9b4df];
 
-export function vegetation(root: Group, zone: Zone, path: Vector3[], cameraObstacles: Set<Object3D>) {
+type AddTrunk = (x: number, z: number, radius: number, height: number) => void;
+
+export function vegetation(root: Group, zone: Zone, path: Vector3[], cameraObstacles: Set<Object3D>, addTrunk: AddTrunk) {
   const rand = random(4937);
-  for (const mesh of forestTrees(root, zone.trees, rand)) cameraObstacles.add(mesh);
+  for (const mesh of forestTrees(root, zone.trees, rand, false, addTrunk)) cameraObstacles.add(mesh);
   return groundCover(root, zone.bounds, zone.ground, rand, 1.06, path);
 }
 
@@ -183,17 +186,17 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
     const patch = tileNoise((x + z * 0.37) / 775, z / 775, 137, 119);
     if (rand() > 0.12 + 0.78 * smooth(patch, 0.27, 0.67)) continue;
     if (!clearsCedarPeak(x, z, 0) || path.some(point => (point.x - x) ** 2 + (point.z - z) ** 2 < 1.02 ** 2)) continue;
-    const s = 0.38 + rand() * 0.57;
-    blades.push([x, 0.008, z, s, s * (0.81 + rand() * 0.39), s, rand() * 6.28,
+    const s = 0.43 + rand() * 0.62;
+    blades.push([x, 0.008, z, s, s * (1.02 + rand() * 0.47), s, rand() * 6.28,
       grassTints[Math.floor(rand() * grassTints.length)]]);
     if (i % 8 !== 0) continue;
-    const h = 0.17 + rand() * 0.19, bearing = rand() * Math.PI * 2;
+    const h = 0.23 + rand() * 0.24, bearing = rand() * Math.PI * 2;
     const tint = wildflowerTints[Math.floor(rand() * wildflowerTints.length)];
-    stems.push([x, h / 2, z, 0.012, h, 0.012, 0, 0x688b55]);
-    flowerCenters.push([x, h + 0.017, z, 0.028, 0.024, 0.028, 0, 0xeab354]);
+    stems.push([x, h / 2, z, 0.015, h, 0.015, 0, 0x688b55]);
+    flowerCenters.push([x, h + 0.021, z, 0.035, 0.030, 0.035, 0, 0xeab354]);
     for (let j = 0; j < 5; j++) {
       const a = bearing + j * Math.PI * 2 / 5;
-      petals.push([x + Math.cos(a) * 0.045, h, z + Math.sin(a) * 0.045, 0.054, 0.032, 0.032, -a, tint]);
+      petals.push([x + Math.cos(a) * 0.056, h, z + Math.sin(a) * 0.056, 0.067, 0.040, 0.040, -a, tint]);
     }
   }
 
@@ -365,6 +368,7 @@ const stoneFoam = new MeshBasicMaterial({
 export function riverSurface(root: Group, left: number, right: number) {
   waterPlane(root, left, right, water.north, water.south);
   const points: number[] = [], tones: number[] = [], triangles: number[] = [];
+  const rings = new Map<string, { start: number; end: number; opacity: number }>();
   const pearl = new Color(0xffedd6), wash = new Color(0x90d4ce);
   for (const stone of river.obstacles) {
     if (stone.look !== 'stone') continue;
@@ -384,12 +388,24 @@ export function riverSurface(root: Group, left: number, right: number) {
         triangles.push(a, next, a + 1, next, next + 1, a + 1);
       }
     }
+    rings.set(stone.id, { start, end: points.length / 3, opacity: 1 });
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
-  geometry.setAttribute('color', new BufferAttribute(new Float32Array(tones), 4));
+  const ripples = new BufferAttribute(new Float32Array(tones), 4);
+  geometry.setAttribute('color', ripples);
   geometry.setIndex(triangles);
-  root.add(new Mesh(geometry, stoneFoam));
+  const foam = new Mesh(geometry, stoneFoam);
+  foam.name = 'river-stone-ripples';
+  root.add(foam);
+  return (id: string, opacity: number) => {
+    const ring = rings.get(id);
+    if (!ring || ring.opacity === opacity) return;
+    if (opacity > 0 && opacity < 1 && Math.abs(opacity - ring.opacity) < 0.008) return;
+    ring.opacity = opacity;
+    for (let i = ring.start; i < ring.end; i++) ripples.setW(i, tones[i * 4 + 3] * opacity);
+    ripples.needsUpdate = true;
+  };
 }
 
 const treeTrunk = new CylinderGeometry(0.49, 0.72, 1, 7, 2, true);
@@ -400,6 +416,29 @@ for (let i = 0; i < trunkPositions.count; i++) {
   trunkPositions.setX(i, trunkPositions.getX(i) * flare + y * 0.19);
   trunkPositions.setZ(i, trunkPositions.getZ(i) * flare);
 }
+function forkedTrunk(spread: number, rise: number) {
+  const sections = [treeTrunk.toNonIndexed()];
+  for (const [i, angle] of [0, 2.67].entries()) {
+    const branch = new CylinderGeometry(0.10, 0.35, 1, 7, 4, true);
+    const vertices = branch.getAttribute('position');
+    const start = 0.14 + i * 0.045;
+    for (let vertex = 0; vertex < vertices.count; vertex++) {
+      const t = vertices.getY(vertex) + 0.5;
+      const y = start + t * rise;
+      const outward = spread * t ** 1.18;
+      vertices.setXYZ(vertex, vertices.getX(vertex) + y * 0.19 + Math.cos(angle) * outward, y,
+        vertices.getZ(vertex) - Math.sin(angle) * outward);
+    }
+    branch.computeVertexNormals();
+    sections.push(branch.toNonIndexed());
+    branch.dispose();
+  }
+  const geometry = mergeGeometries(sections)!;
+  sections.forEach(section => section.dispose());
+  return geometry;
+}
+const broadleafTrunk = forkedTrunk(3.2, 0.34);
+const birchTrunk = forkedTrunk(3.05, 0.35);
 // Keep the source normals smooth across the UV seams after deforming the silhouettes.
 const treeLeaves = new SphereGeometry(1, 8, 4);
 const leafPositions = treeLeaves.getAttribute('position');
@@ -433,33 +472,29 @@ const crownColors = {
   pine: [0x548466, 0x658f6b, 0x75996b],
 } as const;
 
-export function forestTrees(root: Group, trees: readonly Point[], rand: () => number, wild = false) {
+export function forestTrees(root: Group, trees: readonly Point[], rand: () => number, wild: boolean, addTrunk: AddTrunk) {
   if (!trees.length) return [];
-  const trunks: Instance[] = [], birches: Instance[] = [], crowns: Instance[] = [], conifers: Instance[] = [], bushes: Instance[] = [];
+  const trunks: Instance[] = [], birches: Instance[] = [], pines: Instance[] = [], crowns: Instance[] = [];
+  const conifers: Instance[] = [], bushes: Instance[] = [];
   for (const [x, z] of trees) {
     const kindRoll = rand(), angle = rand() * Math.PI * 2;
     const kind = kindRoll < (wild ? 0.46 : 0.30) ? 'pine' : kindRoll < 0.59 ? 'birch'
       : kindRoll < (wild ? 0.63 : 0.72) ? 'cherry' : 'oak';
-    const scale = wild ? 0.91 + rand() * 0.65 : 0.84 + rand() * 0.38;
-    const height = (kind === 'birch' ? 3.42 : kind === 'pine' ? 2.65 : 2.54) * scale;
+    const scale = (wild ? 0.91 + rand() * 0.65 : 0.84 + rand() * 0.38) * 1.18;
+    const height = (kind === 'birch' ? 4.48 : 3.75) * scale;
     const width = (kind === 'birch' ? 0.225 : 0.34) * scale;
+    addTrunk(x, z, width * 0.93, height);
     const bark = kind === 'birch' ? 0xf5ead7 : kind === 'pine' ? 0x997a60 : 0xa77b5c;
-    const trunkBatch = kind === 'birch' ? birches : trunks;
+    const trunkBatch = kind === 'birch' ? birches : kind === 'pine' ? pines : trunks;
     trunkBatch.push([x, height * 0.5, z, width, height, width, angle, bark]);
     const colors = crownColors[kind];
     if (kind === 'pine') {
       for (let i = 0; i < colors.length; i++) {
         const size = (1.46 - i * 0.33) * scale;
-        conifers.push([x + Math.cos(angle) * 0.16 * i * scale, (1.88 + i * 0.95) * scale, z + Math.sin(angle) * 0.11 * i * scale,
-          size, (1.03 + i * 0.05) * scale, size * 0.96, angle + i * 0.78, colors[i]]);
+        conifers.push([x + Math.cos(angle) * 0.16 * i * scale, (2.81 + i * 1.08) * scale, z + Math.sin(angle) * 0.11 * i * scale,
+          size, (1.16 + i * 0.06) * scale, size * 0.96, angle + i * 0.78, colors[i]]);
       }
     } else {
-      for (let i = 0; i < 2; i++) {
-        const bearing = angle + i * 2.67;
-        const stretch = kind === 'birch' ? 0.34 : 0.46;
-        trunkBatch.push([x + Math.cos(bearing) * stretch * scale, height * 0.77, z - Math.sin(bearing) * stretch * scale,
-          width * 0.59, height * 0.52, width * 0.59, bearing, bark, kind === 'birch' ? -0.43 : -0.74]);
-      }
       const slender = kind === 'birch' ? 0.78 : 1;
       const crownLean = (rand() - 0.5) * 0.23 * scale, crownLift = 0.89 + rand() * 0.24;
       for (let i = 0; i < colors.length; i++) {
@@ -480,10 +515,13 @@ export function forestTrees(root: Group, trees: readonly Point[], rand: () => nu
   const stems = new Group(), canopies = new Group();
   stems.name = 'forest-stems'; canopies.name = 'forest-canopies';
   root.add(stems, canopies);
-  if (trunks.length) instances(stems, treeTrunk, trunks, paint(0xffffff, surfaces.wood)).name = 'tree-trunks';
-  if (birches.length) instances(stems, treeTrunk, birches, paint(0xffffff, surfaces.birch)).name = 'birch-trunks';
+  if (trunks.length) instances(stems, broadleafTrunk, trunks, paint(0xffffff, surfaces.wood)).name = 'tree-trunks';
+  if (pines.length) instances(stems, treeTrunk, pines, paint(0xffffff, surfaces.wood)).name = 'pine-trunks';
+  if (birches.length) instances(stems, birchTrunk, birches, paint(0xffffff, surfaces.birch)).name = 'birch-trunks';
   if (crowns.length) instances(canopies, treeLeaves, crowns).name = 'tree-crowns';
   if (conifers.length) instances(canopies, pineCrown, conifers).name = 'pine-crowns';
   if (bushes.length) instances(root, shrubCrown, bushes);
+  stems.userData.cameraBounds = new Box3().setFromObject(stems);
+  canopies.userData.cameraBounds = new Box3().setFromObject(canopies);
   return [stems, canopies];
 }

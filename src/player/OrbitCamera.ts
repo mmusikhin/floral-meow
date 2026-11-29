@@ -1,4 +1,4 @@
-import { MathUtils, PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { Box3, MathUtils, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import type { Intersection, Object3D } from 'three';
 import { cameraConfig as config } from '../game/GameConfig';
 
@@ -17,6 +17,8 @@ export class OrbitCamera {
   private readonly right = new Vector3();
   private readonly up = new Vector3();
   private readonly rayOrigin = new Vector3();
+  private readonly rayEnd = new Vector3();
+  private readonly sweepBounds = new Box3();
   private readonly ray = new Raycaster();
   private readonly hits: Intersection[] = [];
   private readonly nearby: Object3D[] = [];
@@ -60,8 +62,15 @@ export class OrbitCamera {
   }
 
   private clearDistance(ideal: number) {
+    this.rayEnd.copy(this.focus).addScaledVector(this.direction, ideal + clearance);
+    this.sweepBounds.min.copy(this.focus).min(this.rayEnd);
+    this.sweepBounds.max.copy(this.focus).max(this.rayEnd);
+    this.sweepBounds.expandByScalar(cameraRadius);
     this.nearby.length = 0;
-    for (const obstacle of this.obstacles) this.nearby.push(obstacle);
+    for (const obstacle of this.obstacles) {
+      const bounds = obstacle.userData.cameraBounds as Box3 | undefined;
+      if (!bounds || this.sweepBounds.intersectsBox(bounds)) this.nearby.push(obstacle);
+    }
     let safe = ideal;
     for (const [across, above] of samples) {
       this.rayOrigin.copy(this.focus).addScaledVector(this.right, across).addScaledVector(this.up, above);

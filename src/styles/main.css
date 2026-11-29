@@ -15,7 +15,8 @@ body { margin: 0; overflow: hidden; }
 #view { display: block; outline: 0; touch-action: none; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #d5964b; outline-offset: 4px; }
+#game.restoring-pointer-lock, #game.restoring-pointer-lock button { cursor: none; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: none; }
 [hidden] { display: none !important; }
 .vignette, #hud, #shade { position: absolute; inset: 0; pointer-events: none; }
 .vignette { background: linear-gradient(0deg, #172e2166, transparent 29%), linear-gradient(135deg, #21382931, transparent 38%); }
@@ -196,12 +197,12 @@ kbd {
   background: #f9e9c640; border: 1px solid #b69e744c; border-radius: 8px;
 }
 .fish-slot:empty { border-style: dashed; }
-.fish-slot canvas { width: clamp(38px, 9vw, 72px); height: auto; max-width: 100%; }
+.fish-slot canvas { width: clamp(42px, 10vw, 102px); height: auto; max-width: 100%; }
 .fish-slot strong { font: bold clamp(10px, 1.6vw, 15px)/1.12 Georgia, serif; overflow-wrap: anywhere; }
 .fish-slot small { font-size: clamp(9px, 1.15vw, 11px); }
-:is(.fish-slot, .catch-specimen) small { color: #506942; }
-:is(.fish-slot, .catch-specimen)[data-rarity="rare"] small { color: #556789; }
-:is(.fish-slot, .catch-specimen)[data-rarity="legendary"] small { color: #84526f; }
+:is(.fish-slot, .catch-specimen) small { color: #2f4426; background: #b8c797; border-radius: 12px; padding: 1px 8px; }
+:is(.fish-slot, .catch-specimen)[data-rarity="rare"] small { color: #2b4561; background: #b5cde4; }
+:is(.fish-slot, .catch-specimen)[data-rarity="legendary"] small { color: #5b3a67; background: #d8b8df; }
 .catch-card {
   width: min(340px, 100%); max-height: 100%; overflow: auto;
   display: grid; justify-items: center; gap: 15px; text-align: center;

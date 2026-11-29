@@ -9,46 +9,11 @@ import { surfaces } from './Textures';
 const material = new MeshLambertMaterial({ vertexColors: true, map: surfaces.stone });
 type Ring = { outline: ReturnType<typeof terraceOutline>; y: number };
 
-function rockCollider(physics: PhysicsWorld, camera: Group, rings: Ring[], convex: boolean, cliff: boolean, hole = false) {
-  const count = rings[0].outline.length;
-  const points = rings.flatMap(({ outline, y }) => outline.flatMap(([x, z]) => [x, y, z]));
-  const indices: number[] = [];
-  if (hole) {
-    for (const [x, z] of terraceOutline(summit, false, summitHole)) points.push(x, summit.elevation, z);
-  }
-  for (let layer = 0; layer < rings.length - 1; layer++) {
-    for (let i = 0; i < count; i++) {
-      const lower = layer * count, upper = lower + count, next = (i + 1) % count;
-      indices.push(lower + i, upper + i, lower + next, lower + next, upper + i, upper + next);
-    }
-  }
-  const wallCount = indices.length, top = (rings.length - 1) * count;
-  if (hole) {
-    for (let i = 0; i < count; i++) {
-      const next = (i + 1) % count;
-      indices.push(top + i, top + count + i, top + next, top + next, top + count + i, top + count + next);
-    }
-  } else {
-    for (let i = 1; i < count - 1; i++) indices.push(top, top + i + 1, top + i);
-  }
-  const vertices = new Float32Array(points);
-  if (hole) {
-    physics.terrainBody(vertices, new Uint32Array(indices.slice(0, wallCount)), false, true);
-    physics.terrainBody(vertices, new Uint32Array(indices.slice(wallCount)), false);
-  } else physics.terrainBody(vertices, new Uint32Array(indices), convex, cliff);
-
-  // Orbit rays only need the walkable silhouettes, so they can skip the detailed visible mesh.
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(vertices, 3));
-  geometry.setIndex(indices);
-  camera.add(new Mesh(geometry, material));
-}
-
 const stone = new Color(0xaea899), slate = new Color(0x849497), seam = new Color(0x807c75);
 const moss = new Color(0x83a365), bareTop = new Color(0xcbbd9d);
 const summitTint = 0xc8bd9c;
 
-function mountainSkin(tiers: Ring[], shelves: Ring[][]) {
+function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, camera: Group) {
   const positions: number[] = [], colors: number[] = [], uv: number[] = [], faces: number[] = [];
   const append = (x: number, y: number, z: number, tone: Color) => {
     const vertex = positions.length / 3;
@@ -113,13 +78,16 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][]) {
       z + (nz - z) * j / divisions, bareTop));
   });
   connect(rows[rows.length - 1], rim);
+  const rockFaces = faces.slice();
   const opening = terraceOutline(summit, false, summitHole);
   const inner = opening.flatMap(([x, z], i) => {
     const [nx, nz] = opening[(i + 1) % opening.length];
     return Array.from({ length: divisions }, (_, j) => append(x + (nx - x) * j / divisions,
       outer.y, z + (nz - z) * j / divisions, bareTop));
   });
+  let start = faces.length;
   connect(rim, inner);
+  const topFaces = faces.slice(start);
 
   function cliffInset(x: number, y: number, z: number) {
     const upper = tiers.findIndex(tier => tier.y >= y);
@@ -162,9 +130,22 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][]) {
     const landing = ringAt(top, top.y, bareTop);
     const flatTop = ringAt(top, top.y, bareTop);
     ribs.push(shoulder, landing);
+    start = faces.length;
     for (let band = 1; band < ribs.length; band++) connect(ribs[band - 1], ribs[band]);
+    for (let face = start; face < faces.length; face++) rockFaces.push(faces[face]);
+    start = faces.length;
     triangulate(flatTop);
+    for (let face = start; face < faces.length; face++) topFaces.push(faces[face]);
   }
+
+  const solidVertices = new Float32Array(positions);
+  physics.terrainBody(solidVertices, new Uint32Array(rockFaces), false, true);
+  physics.terrainBody(solidVertices, new Uint32Array(topFaces), false);
+  // The camera uses a coarse copy of the walls and skips decorative cracks.
+  const cameraWall = new BufferGeometry();
+  cameraWall.setAttribute('position', new BufferAttribute(solidVertices, 3));
+  cameraWall.setIndex([...rockFaces, ...topFaces]);
+  camera.add(new Mesh(cameraWall, material));
 
   // Fine cracks follow short runs of the existing rock faces and taper to a point.
   const fissure = new Color(0x6c756e);
@@ -270,8 +251,6 @@ export function cedarPeak(root: Group, physics: PhysicsWorld) {
   const camera = joint(group, 'cedar-peak-camera');
   camera.visible = false;
   const tiers = peakRings.map(ring => ({ outline: terraceOutline(ring), y: ring.elevation }));
-  rockCollider(physics, camera, tiers.slice(0, 2), true, true);
-  rockCollider(physics, camera, tiers.slice(1), false, true, true);
   const shelves = ledges.map(ledge => {
     const inward = ledge.angle ?? 0;
     const foot = { ...ledge, at: [
@@ -282,10 +261,9 @@ export function cedarPeak(root: Group, physics: PhysicsWorld) {
       { outline: terraceOutline(ledge, true, 1.015), y: ledge.elevation - 0.065 },
       { outline: terraceOutline(ledge, true), y: ledge.elevation },
     ];
-    rockCollider(physics, camera, rings, true, false);
     return rings;
   });
-  group.add(mountainSkin(tiers, shelves));
+  group.add(mountainSkin(tiers, shelves, physics, camera));
 
   const trim = joint(root, 'cedar-peak-talus');
   for (const [i, [x, z]] of [[46.9, 8.8], [48.7, 5.65], [50.8, 5.15], [52.05, 6.95],

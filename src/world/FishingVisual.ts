@@ -1,18 +1,17 @@
-import { BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, MathUtils, MeshLambertMaterial, Vector3 } from 'three';
-import type { Fish } from '../content/fish';
+import { BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, MathUtils, Vector3 } from 'three';
+import type { FishId } from '../content/fish';
 import { water } from '../content/world';
 import { castRelease } from '../systems/Fishing';
 import type { Fishing } from '../systems/Fishing';
 import { joint, part } from './Models';
+import { fishModel } from './FishModel';
 
 export class FishingVisual {
   readonly root = new Group();
   private readonly float = joint(this.root, 'fishing-float');
   private readonly hooked = joint(this.root, 'hooked-fish');
-  private readonly tail = joint(this.hooked, 'tail', 0.21);
-  private readonly scales = new MeshLambertMaterial();
-  private readonly fins = new MeshLambertMaterial();
-  private fish?: Fish;
+  private readonly models = new Map<FishId, ReturnType<typeof fishModel>>();
+  private specimen?: ReturnType<typeof fishModel>;
   private readonly release = new Vector3();
   private readonly mouth = new Vector3();
   private showingCast = false;
@@ -21,16 +20,6 @@ export class FishingVisual {
     part(this.float, 'ball', 0xd66776, 0, 0, 0, 0.103, 0.126, 0.103);
     part(this.float, 'ball', 0xffeccb, 0, 0.06, 0, 0.088, 0.07, 0.088);
     part(this.float, 'cylinder', 0xd66776, 0, 0.13, 0, 0.025, 0.165, 0.025);
-    part(this.hooked, 'ball', 0xffffff, 0, 0, 0, 0.25, 0.125, 0.085).material = this.scales;
-    const dorsal = part(this.hooked, 'leaf', 0xffffff, 0.042, 0.105, 0, 0.11, 0.075, 0.021);
-    dorsal.material = this.fins;
-    dorsal.rotation.z = 0.34;
-    for (const side of [-1, 1]) {
-      part(this.hooked, 'ball', 0x29332e, -0.173, 0.027, side * 0.062, 0.032, 0.029, 0.018);
-      const fin = part(this.tail, 'leaf', 0xffffff, 0.107, side * 0.06, 0, 0.15, 0.065, 0.028);
-      fin.material = this.fins;
-      fin.rotation.z = side * 0.52;
-    }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', this.thread);
     const line = new Line(geometry, new LineBasicMaterial({ color: 0xe3dbcc, transparent: true, opacity: 0.86 }));
@@ -68,19 +57,18 @@ export class FishingVisual {
       y = MathUtils.lerp(water.surface + (fish ? -0.13 : 0.045), tip.y - 0.12, flight)
         + Math.sin(reel * Math.PI) * (fish ? 1.42 : 0.67);
       if (fish) {
-        if (this.fish !== fish) {
-          this.fish = fish;
-          this.scales.color.set(fish.tint);
-          this.fins.color.set(fish.fins);
-          this.hooked.scale.set(fish.shape === 3 ? 1.55 : 1, [0.87, 0.72, 1.24, 0.55][fish.shape], 1);
+        if (this.specimen?.root.name !== fish.id) {
+          this.hooked.clear();
+          if (!this.models.has(fish.id)) this.models.set(fish.id, fishModel(fish));
+          this.specimen = this.models.get(fish.id)!;
+          this.hooked.add(this.specimen.root);
         }
         this.hooked.position.set(x, y - 0.17, z);
         this.hooked.rotation.set(Math.sin(reel * 25) * 0.45,
           Math.atan2(fishing.float[1] - fishing.bank[1], fishing.bank[0] - fishing.float[0]) + reel * Math.PI * 1.4,
           0.65 - Math.sin(reel * 13) * 0.57);
-        this.tail.rotation.y = Math.sin(reel * 52) * 0.62;
-        this.mouth.set(-0.233, 0.012, 0);
-        this.hooked.localToWorld(this.mouth);
+        this.specimen.tail.rotation.y = Math.sin(reel * 52) * 0.62;
+        this.hooked.localToWorld(this.mouth.copy(this.specimen.mouth));
       }
     }
     this.float.position.set(x, y, z);

@@ -45,17 +45,17 @@ function shelf(angle: number, elevation: number, width: number, depth: number): 
 
 export const ledges = [
   shelf(-1.88, 1.68, 3.30, 2.85),
-  shelf(-2.056, 3.48, 2.10, 2.30),
-  shelf(-2.23, 4.63, 3.42, 2.15),
-  shelf(-2.454, 6.47, 2.42, 2.87),
-  shelf(-2.69, 7.79, 2.68, 2.16),
-  shelf(-2.93, 9.63, 2.25, 2.62),
-  shelf(-3.19, 10.78, 3.36, 2.98),
-  shelf(-3.465, 12.60, 2.46, 2.26),
-  shelf(-3.747, 13.88, 2.96, 2.45),
-  shelf(-4.055, 15.70, 2.22, 2.94),
-  shelf(-4.386, 16.91, 3.35, 2.28),
-  shelf(-4.714, 18.74, 2.39, 2.33),
+  shelf(-2.018, 3.39, 2.10, 2.30),
+  shelf(-2.254, 4.52, 3.42, 2.15),
+  shelf(-2.478, 6.38, 2.42, 2.87),
+  shelf(-2.636, 7.88, 2.68, 2.16),
+  shelf(-2.93, 9.54, 2.45, 2.62),
+  shelf(-3.22, 10.68, 3.36, 2.98),
+  shelf(-3.48, 12.56, 2.46, 2.26),
+  shelf(-3.70, 14.18, 2.96, 2.45),
+  shelf(-4.067, 15.46, 2.42, 2.94),
+  shelf(-4.35, 17.23, 3.35, 2.28),
+  shelf(-4.741, 18.62, 2.55, 2.33),
   shelf(-5.08, 20.19, 3.11, 2.78),
 ];
 
@@ -77,7 +77,7 @@ export function clearsCedarPeak(x: number, z: number, clearance = 3.2) {
   });
 }
 
-export const mountainLaunch: Point = [32.53, 3.43];
+export const mountainLaunch: Point = [32.10, 3.43];
 export const summitHole = 0.37;
 const opening = terraceOutline(summit, false, summitHole);
 

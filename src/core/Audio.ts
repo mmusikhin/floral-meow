@@ -57,9 +57,9 @@ export class Audio {
     this.beat = (this.beat + 1) % phrase.length;
     this.next += 0.44;
   }
-  play(kind: 'gather' | 'quest' | 'splash' | 'jump' | 'bite' | 'twig' | 'collapse' | 'nibble') {
+  play(kind: 'gather' | 'quest' | 'splash' | 'jump' | 'bite' | 'crystal' | 'collapse' | 'nibble') {
     if (!this.context || !this.effects || !this.settings.effects || this.context.state !== 'running') return;
-    const notes = { gather: [76, 83], quest: [67, 72, 76, 79], splash: [49, 43, 36], jump: [61], bite: [57, 48, 38], twig: [58, 42], collapse: [43, 39, 36, 33, 31], nibble: [76, 71, 80] }[kind];
+    const notes = { gather: [76, 83], quest: [67, 72, 76, 79], splash: [49, 43, 36], jump: [61], bite: [57, 48, 38], crystal: [88, 79], collapse: [43, 39, 36, 33, 31], nibble: [76, 71, 80] }[kind];
     const now = this.context.currentTime;
     notes.forEach((note, i) => this.note(this.effects!, note, now + i * 0.078, 0.28, kind === 'jump' ? 0.045 : 0.11, 'sine'));
   }

@@ -11,18 +11,29 @@ export class Input {
   private drag: number | null = null;
   private lastX = 0; private lastY = 0;
   private dragDistance = 0;
+  private restoringLock = false;
+  private hadPointerLock = false;
   enabled = false;
 
-  constructor(readonly surface: HTMLCanvasElement) {
+  constructor(readonly surface: HTMLCanvasElement, onShortcut: (code: string) => boolean) {
     window.addEventListener('keydown', event => {
       if (!codes.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
       const control = event.target instanceof HTMLElement && !!event.target.closest('input,select,button,textarea,[tabindex="0"]');
       if (control && !this.enabled && !globalCodes.has(event.code)) return;
       event.preventDefault();
-      if (!event.repeat && !this.keys.has(event.code)) this.presses.add(event.code);
+      if (!event.repeat && !this.keys.has(event.code)) {
+        if (this.enabled && this.restoringLock && event.isTrusted && event.code !== 'Escape') this.lock();
+        if (!onShortcut(event.code)) this.presses.add(event.code);
+      }
       this.keys.add(event.code);
     });
     window.addEventListener('keyup', event => this.keys.delete(event.code));
+    document.addEventListener('pointerlockchange', () => {
+      if (!this.locked) return;
+      this.hadPointerLock = true;
+      this.setRestoringLock(false);
+      if (!this.enabled) this.release();
+    });
     surface.addEventListener('pointerdown', event => {
       if (!this.enabled || event.button !== 0) return;
       this.drag = event.pointerId;
@@ -32,7 +43,8 @@ export class Input {
     });
     window.addEventListener('pointermove', event => {
       if (!this.enabled) return;
-      if (this.locked) {
+      const overGame = this.restoringLock && event.target instanceof Node && surface.parentElement?.contains(event.target);
+      if (this.locked || overGame) {
         this.dx += event.movementX; this.dy += event.movementY;
       } else if (event.pointerId === this.drag) {
         const x = event.clientX - this.lastX, y = event.clientY - this.lastY;
@@ -75,12 +87,23 @@ export class Input {
     this.dx = this.dy = this.zoom = 0;
   }
   get locked() { return document.pointerLockElement === this.surface; }
+  get hasMouseLook() { return this.locked || this.restoringLock; }
+  restoreLock() {
+    // Escape may close a modal without granting the activation required for native mouse capture.
+    this.setRestoringLock(this.hadPointerLock && !this.locked);
+    this.lock();
+  }
   lock() {
     if (this.locked) return;
     try { void this.surface.requestPointerLock?.()?.catch(() => undefined); }
     catch { /* Drag remains available when pointer lock is forbidden. */ }
   }
   release() {
+    this.setRestoringLock(false);
     if (this.locked) document.exitPointerLock?.();
+  }
+  private setRestoringLock(value: boolean) {
+    this.restoringLock = value;
+    this.surface.parentElement?.classList.toggle('restoring-pointer-lock', value);
   }
 }

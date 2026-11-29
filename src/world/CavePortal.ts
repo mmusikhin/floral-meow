@@ -1,4 +1,4 @@
-import { Mesh, PerspectiveCamera, Plane, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget } from 'three';
+import { MathUtils, Mesh, PerspectiveCamera, Plane, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget } from 'three';
 import type { Scene, WebGLRenderer } from 'three';
 import { caveOpeningZ, caveX, forestOpening, forestPosition } from '../content/cave';
 
@@ -12,13 +12,16 @@ export class CavePortal {
   private readonly outside = new PerspectiveCamera();
   private readonly direction = new Vector3();
   readonly mesh = new Mesh(new PlaneGeometry(3.14, 3.28), new ShaderMaterial({
-    uniforms: { forest: { value: this.buffer.texture }, viewport: { value: this.viewport } },
+    uniforms: { forest: { value: this.buffer.texture }, viewport: { value: this.viewport }, viewBlend: { value: 0 } },
     vertexShader: `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       uniform sampler2D forest;
       uniform vec2 viewport;
+      uniform float viewBlend;
       void main() {
-        gl_FragColor = texture2D(forest, gl_FragCoord.xy / viewport);
+        vec3 light = vec3(1.8, 1.55, 1.1);
+        if (viewBlend > 0.0) light = mix(light, texture2D(forest, gl_FragCoord.xy / viewport).rgb, viewBlend);
+        gl_FragColor = vec4(light, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -32,10 +35,12 @@ export class CavePortal {
 
   visibleFrom(camera: PerspectiveCamera) {
     const ahead = camera.position.z - caveOpeningZ;
-    if (ahead <= 0 || ahead > 18) return false;
     camera.getWorldDirection(this.direction);
-    return this.direction.x * (caveX - camera.position.x) + this.direction.y * (1.55 - camera.position.y)
+    const facingOpening = this.direction.x * (caveX - camera.position.x) + this.direction.y * (1.55 - camera.position.y)
       - this.direction.z * ahead > 0;
+    const showView = ahead > 0 && ahead < 18 && facingOpening;
+    this.mesh.material.uniforms.viewBlend.value = showView ? 1 - MathUtils.smoothstep(ahead, 12, 18) : 0;
+    return showView;
   }
 
   render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) {

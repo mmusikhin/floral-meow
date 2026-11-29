@@ -14,6 +14,8 @@ export const text = {
   pipUnlocked: 'Pip is farther along this bank', hazelUnlocked: 'Follow the trail to meet Hazel', checkpoint: 'Resting spot saved',
   tripped: 'Oops! I tripped.', splashed: 'Oops! Back to the bank.',
   bitten: 'Snapped up! Back at the glade entrance.',
+  caveRules: 'Step around the crystals and sleepers. A sword and shield can’t protect you here.',
+  caveObjective: 'Reach the light · avoid the crystals',
   lostFlowers: (count: number) => count === 1 ? 'Lost 1 glade flower' : 'Lost ' + count + ' glade flowers',
   complete: 'Adventure complete', wander: 'Wander to your heart’s content.',
   gathered: (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1) + ' flower gathered',

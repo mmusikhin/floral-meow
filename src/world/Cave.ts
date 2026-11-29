@@ -1,24 +1,32 @@
-import { Group, LatheGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, Vector2 } from 'three';
-import type { Object3D } from 'three';
-import { caveCreatures, caveGates, caveX, twigs } from '../content/cave';
+import { Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, PointLight, Vector2 } from 'three';
+import { caveCreatureHeight, caveCreatureRadius, caveCreatures, caveCrystals, caveX } from '../content/cave';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import type { CaveChallenge } from '../systems/CaveChallenge';
 import { CaveBloom } from './CaveBloom';
 import { CavePortal } from './CavePortal';
 import { bake } from './Batch';
-import { joint, paint, part } from './Models';
+import { joint, part } from './Models';
 import { softMask, surfaces } from './Textures';
 
 const crystalShape = new LatheGeometry([
-  new Vector2(0, -1), new Vector2(0.72, -0.94), new Vector2(1, 0.34), new Vector2(0, 1),
+  new Vector2(0, -1), new Vector2(0.64, -1), new Vector2(1, 0.34), new Vector2(0, 1),
 ], 5).toNonIndexed();
 crystalShape.computeVertexNormals();
+const crystalMaterials = [
+  new MeshLambertMaterial({ color: 0xc08ddd, emissive: 0x9259ad, emissiveIntensity: 0.64 }),
+  new MeshLambertMaterial({ color: 0xecd0f7, emissive: 0x9a65b7, emissiveIntensity: 0.58 }),
+];
 
 export class Cave {
   readonly root = new Group();
   readonly portal = new CavePortal();
   private readonly creatures: CaveBloom[] = [];
-  private readonly branches: Group[] = [];
+  private readonly mainCrystals = new InstancedMesh(crystalShape, crystalMaterials[1], caveCrystals.length);
+  private readonly sideCrystals = new InstancedMesh(crystalShape, crystalMaterials[0], caveCrystals.length * 2);
+  private readonly crystalTransform = new Object3D();
+  private readonly shard = new Object3D();
+  private readonly shardMatrix = new Matrix4();
+  private struckCrystal = -1;
 
   constructor(physics: PhysicsWorld, cameraObstacles: Set<Object3D>) {
     this.root.name = 'hush-cave';
@@ -54,19 +62,9 @@ export class Cave {
       .rotation.set(0.16, 0.7, 0.36);
     part(rock, 'rock', 0x829096, caveX + 0.97, 3.03, -29.54, 0.83, 0.67, 0.73, surfaces.stone)
       .rotation.set(0.2, -0.4, -0.47);
-    for (const [i, gate] of caveGates.entries()) {
-      const { z, left, right } = gate;
-      for (const [from, to] of [[-6.3, left], [right, 6.3]]) {
-        const width = to - from, x = caveX + (from + to) / 2;
-        box(x, 1.30, z, width, 2.60, 0.95, rockTint[i]);
-        const shelf = part(rock, 'rock', rockTint[(i + 1) % 4], x, 2.29, z - 0.04,
-          width * 0.51, 0.65, 0.62, surfaces.stone);
-        shelf.rotation.y = (i % 2 ? -1 : 1) * 0.09;
-      }
-    }
     for (let i = 0; i < 21; i++) {
       const z = 7 - i * 1.55;
-      const x = caveX + Math.sin(i * 0.76) * 2;
+      const x = caveX + (i % 2 ? -1 : 1) * (3.05 + Math.sin(i * 0.76) * 0.74);
       part(rock, 'rock', 0x888b8b, x, -0.028, z, 0.62 + (i % 3) * 0.16, 0.039, 0.37, surfaces.stone).rotation.y = i * 1.46;
     }
     bake(rock);
@@ -80,34 +78,12 @@ export class Cave {
     spill.rotation.x = -Math.PI / 2;
     spill.position.set(caveX, 0.027, -28.73);
     this.root.add(spill);
-    const glow = joint(this.root, 'crystals');
-    for (let i = 0; i < 12; i++) {
-      const side = i % 2 ? 1 : -1, x = caveX + side * (4.24 + (i % 3) * 0.2);
-      const z = 5 - i * 3.0;
-      for (let j = 0; j < 3; j++) {
-        const tint = i % 4 === 1 ? (j % 2 ? 0xc6b0e1 : 0xa792ce) : (j % 2 ? 0xb1e2d8 : 0x79c4c6);
-        const crystal = new Mesh(crystalShape, paint(tint));
-        crystal.position.set(x + j * 0.14, 0.27 + j * 0.09, z + j * 0.20);
-        crystal.scale.set(0.15 + j * 0.02, 0.33 + j * 0.1, 0.16);
-        glow.add(crystal);
-        crystal.rotation.set(0.2 + j * 0.19, i * 0.92, side * 0.3);
-      }
-    }
-    bake(glow);
-
-    twigs.forEach(([x, z], i) => {
-      const twig = joint(this.root, 'dry-twig-' + i, x, 0.04, z);
-      twig.rotation.y = i * 1.787;
-      part(twig, 'cylinder', 0xb59369, 0, 0, 0, 0.035, 1.05, 0.038, surfaces.wood).rotation.z = Math.PI / 2;
-      part(twig, 'cylinder', 0xe0bc89, -0.20, 0, 0.13, 0.022, 0.46, 0.022, surfaces.wood)
-        .rotation.set(0.71, 0, Math.PI / 2);
-      part(twig, 'cylinder', 0x937556, 0.24, 0.009, -0.095, 0.027, 0.45, 0.027, surfaces.wood)
-        .rotation.set(-0.63, 0, Math.PI / 2);
-      bake(twig);
-      this.branches.push(twig);
-    });
+    this.mainCrystals.name = 'crystal-traps';
+    this.sideCrystals.name = 'crystal-shards';
+    caveCrystals.forEach((_, i) => this.setCrystal(i, 0));
+    this.root.add(this.mainCrystals, this.sideCrystals);
     caveCreatures.forEach((at, index) => {
-      physics.characterBody(at[0], at[1], 0.45, 0.96);
+      physics.characterBody(at[0], at[1], caveCreatureRadius, caveCreatureHeight);
       this.creatures.push(new CaveBloom(this.root, at, index, Math.atan2(caveX - at[0], 1.4)));
     });
     this.update(0);
@@ -115,8 +91,28 @@ export class Cave {
 
   update(time: number, challenge?: CaveChallenge) {
     this.creatures.forEach(creature => creature.update(time, challenge));
-    this.branches.forEach((branch, i) => {
-      branch.rotation.x = challenge?.touching.has(i) ? -0.1 + Math.sin(time * 18) * 0.035 : 0;
-    });
+    const hit = challenge?.touchedCrystal ?? -1;
+    if (this.struckCrystal !== hit && this.struckCrystal !== -1) this.setCrystal(this.struckCrystal, 0);
+    this.struckCrystal = hit;
+    if (hit !== -1) this.setCrystal(hit, Math.sin(time * 38) * 0.13 * (1 - challenge!.lungeAmount));
+  }
+
+  private setCrystal(i: number, tilt: number) {
+    const { at: [x, z], radius, height } = caveCrystals[i];
+    this.crystalTransform.position.set(x, 0, z);
+    this.crystalTransform.rotation.set(tilt, i * 1.787, 0);
+    this.crystalTransform.updateMatrix();
+    for (const side of [-1, 0, 1]) {
+      const main = side === 0, size = height * (main ? 1 : 0.54), width = radius * (main ? 0.50 : 0.33);
+      this.shard.position.set(side * radius * 0.49, size * 0.48, Math.abs(side) * radius * 0.22);
+      this.shard.scale.set(width, size * 0.5, width);
+      this.shard.rotation.set(side * 0.10, side * 1.2, -side * 0.23);
+      this.shard.updateMatrix();
+      this.shardMatrix.multiplyMatrices(this.crystalTransform.matrix, this.shard.matrix);
+      if (main) this.mainCrystals.setMatrixAt(i, this.shardMatrix);
+      else this.sideCrystals.setMatrixAt(i * 2 + Number(side > 0), this.shardMatrix);
+    }
+    this.mainCrystals.instanceMatrix.needsUpdate = true;
+    this.sideCrystals.instanceMatrix.needsUpdate = true;
   }
 }

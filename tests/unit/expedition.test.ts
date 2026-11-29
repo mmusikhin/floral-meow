@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caveEntry, caveExit, caveOpeningZ, caveX, forestOpening, forestPosition, twigs } from '../../src/content/cave';
+import { caveCreatures, caveCrystals, caveEntry, caveExit, caveOpeningZ, caveX, forestOpening, forestPosition } from '../../src/content/cave';
 import { fish } from '../../src/content/fish';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
 import { Fishing, castDuration, findCastTarget, reelDuration } from '../../src/systems/Fishing';
@@ -25,23 +25,32 @@ describe('Hush Cave', () => {
     expect(forestPosition(caveX + 1.08, caveOpeningZ - 0.02)[0]).toBeCloseTo(forestOpening[0] - 1.08);
     expect(forestPosition(caveX + 1.08, caveOpeningZ - 0.02)[1]).toBeCloseTo(forestOpening[1] + 0.02);
   });
-  it('waits for a second noise while the same creatures are still stirring, then permits a reset', () => {
+  it('attacks on the first crystal contact and lets the player jump clear of it', () => {
     const cave = new CaveChallenge();
     const at = (point: readonly [number, number], feet = 0, dt = 1 / 60) => cave.step(dt, ...point, feet);
-    expect(at(twigs[0], 0.4)).toBeUndefined();
-    expect(at(twigs[0])).toBe('stir');
-    expect(cave.listeners.has(0)).toBe(true);
-    expect(at(twigs[0])).toBeUndefined();
-    expect(at(twigs[1])).toBe('wake');
+    const crystal = caveCrystals[0];
+    expect(at(crystal.at, crystal.height + 0.12)).toBeUndefined();
+    expect(at([crystal.at[0] + crystal.radius + 0.15, crystal.at[1]])).toBeUndefined();
+    expect(at(crystal.at, crystal.height)).toBe('attack');
+    expect(cave.attacker).toBe(0);
+    expect(cave.touchedCrystal).toBe(0);
     expect(at(caveExit, 0, 0.51)).toBe('eaten');
     cave.reset();
-    expect(cave.warning).toBe(0);
-    expect(cave.listeners.size).toBe(0);
-    expect(at(twigs[0])).toBe('stir');
+    expect(cave.attacker).toBe(-1);
     expect(at(caveEntry.at, 0, 3.15)).toBeUndefined();
-    expect(at(twigs[1])).toBe('stir');
     expect(cave.attack).toBe(0);
     expect(at(caveExit)).toBe('exit');
+  });
+
+  it('retaliates against a sword strike and a landing but allows a quiet approach', () => {
+    const cave = new CaveChallenge(), [x, z] = caveCreatures[0];
+    expect(cave.step(1 / 60, x, z + 0.74, 0)).toBeUndefined();
+    expect(cave.step(1 / 60, x, z + 0.74, 0, false, 0)).toBeUndefined();
+    expect(cave.step(1 / 60, x, z + 1.2, 0, false, Math.PI)).toBe('attack');
+    expect(cave.touchedCrystal).toBe(-1);
+    cave.reset();
+    expect(cave.step(1 / 60, x, z, 1.55, true)).toBeUndefined();
+    expect(cave.step(1 / 60, x, z, 1.02, true)).toBe('attack');
   });
 });
 

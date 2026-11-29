@@ -1,9 +1,29 @@
-import { ExtrudeGeometry, MathUtils, Mesh, Shape, Vector3 } from 'three';
+import { ExtrudeGeometry, MathUtils, Mesh, Quaternion, Shape, Vector3 } from 'three';
 import type { Group } from 'three';
 import type { Equipment } from '../content/equipment';
 import { bake } from '../world/Batch';
 import { branch, joint, paint, part } from '../world/Models';
 import { surfaces } from '../world/Textures';
+
+const bladeAxis = new Vector3(0, 1, 0);
+const swordPose = [
+  { at: 0, armPitch: -0.70, armRoll: -0.57, bladeYaw: -0.66, bladePitch: 0.37 },
+  { at: 0.27, armPitch: -0.91, armRoll: -0.98, bladeYaw: -1.33, bladePitch: 0.70 },
+  { at: 0.44, armPitch: -1.50, armRoll: -0.32, bladeYaw: 0, bladePitch: 0.13 },
+  { at: 0.65, armPitch: -1.52, armRoll: 0.22, bladeYaw: 0.88, bladePitch: -0.29 },
+  { at: 1, armPitch: -0.70, armRoll: -0.57, bladeYaw: -0.66, bladePitch: 0.37 },
+] as const;
+
+export function swordMotion(progress: number) {
+  const next = swordPose.findIndex(pose => pose.at > progress);
+  if (next < 1) return swordPose[0];
+  const from = swordPose[next - 1], to = swordPose[next];
+  const blend = MathUtils.smoothstep(progress, from.at, to.at);
+  return { armPitch: MathUtils.lerp(from.armPitch, to.armPitch, blend),
+    armRoll: MathUtils.lerp(from.armRoll, to.armRoll, blend),
+    bladeYaw: MathUtils.lerp(from.bladeYaw, to.bladeYaw, blend),
+    bladePitch: MathUtils.lerp(from.bladePitch, to.bladePitch, blend) };
+}
 
 function carvedWood(root: Group, outline: readonly (readonly [number, number])[], color: number, z: number,
   depth: number, bevel: number, scale = 1) {
@@ -34,15 +54,17 @@ export class EquipmentVisual {
   private readonly models: Record<Equipment, Group>;
   private readonly hindLegs: Group[] = [];
   private readonly frontLegs: Group[] = [];
+  private readonly swordDirection = new Vector3();
+  private readonly swordRotation = new Quaternion();
   readonly rodTip: Group;
 
-  constructor(body: Group, mounts: Group) {
-    const sword = joint(body, 'sword', -0.35, 0.47, 0.34);
-    part(sword, 'box', 0x8f583c, 0, 0, 0, 0.090, 0.25, 0.08, surfaces.wood);
-    part(sword, 'box', 0xb88453, 0, 0.145, 0, 0.31, 0.067, 0.117, surfaces.wood);
+  constructor(body: Group, mounts: Group, private readonly swordGrip: Group) {
+    const sword = joint(swordGrip, 'sword');
+    part(sword, 'cylinder', 0x8f583c, 0, 0, 0, 0.034, 0.25, 0.034, surfaces.wood);
+    part(sword, 'box', 0xb88453, 0, 0.145, 0, 0.235, 0.055, 0.087, surfaces.wood);
     carvedWood(sword, [[-0.067, 0.14], [0.067, 0.14], [0.068, 0.75], [0, 0.87], [-0.068, 0.75]],
-      0xdab27c, -0.033, 0.066, 0.01);
-    part(sword, 'box', 0xa27352, 0, -0.131, 0, 0.105, 0.034, 0.08, surfaces.wood);
+      0xdab27c, -0.028, 0.056, 0.014);
+    part(sword, 'cylinder', 0xa27352, 0, -0.129, 0, 0.048, 0.029, 0.045, surfaces.wood);
 
     const shield = joint(body, 'shield', 0.43, 0.53, 0.34);
     shield.rotation.set(-0.08, 0.52, -0.14);
@@ -100,9 +122,16 @@ export class EquipmentVisual {
     for (const model of Object.values(this.models)) { bake(model); model.visible = false; }
   }
 
-  update(item: Equipment | null | undefined, swing: number, hop: number, landing: number, step: number, rise: number, castAngle: number) {
+  update(item: Equipment | null | undefined, sword: ReturnType<typeof swordMotion> | undefined,
+    hop: number, landing: number, step: number, rise: number, castAngle: number) {
     for (const key of Object.keys(this.models) as Equipment[]) this.models[key].visible = key === item;
-    this.models.sword.rotation.set(0.48 + 0.95 * swing, -0.07 + swing * 0.54, 0.91 - 1.64 * swing);
+    if (sword) {
+      const horizontal = Math.cos(sword.bladePitch);
+      this.swordDirection.set(Math.sin(sword.bladeYaw) * horizontal, Math.sin(sword.bladePitch),
+        Math.cos(sword.bladeYaw) * horizontal);
+      this.swordRotation.setFromUnitVectors(bladeAxis, this.swordDirection);
+      this.models.sword.quaternion.copy(this.swordGrip.parent!.quaternion).invert().multiply(this.swordRotation);
+    }
     this.models.rod.rotation.set(castAngle, castAngle * 0.13, -castAngle * 0.12);
     if (item !== 'frog') return;
     const frog = this.models.frog;

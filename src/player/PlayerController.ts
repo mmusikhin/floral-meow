@@ -1,16 +1,21 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { Collider } from '@dimforge/rapier3d-compat';
-import { MathUtils, Vector3 } from 'three';
+import type { ColliderShapeCastHit, Shape, Vector } from '@dimforge/rapier3d-compat';
+import { MathUtils, Quaternion, Vector3 } from 'three';
 import { movement as config, tripDuration, tripTiming } from '../game/GameConfig';
 import type { Equipment } from '../content/equipment';
-import { peakRings, summit } from '../content/mountain';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 
-export const swingDuration = 0.28;
+export const swingDuration = 0.38;
+export const swingContactTime = swingDuration * (1 - 0.44);
 const groundSnap = 0.11;
-const [peakWidth, peakDepth] = peakRings[0].size;
+const contactGap = 0.012;
+const headCenter = 1.045;
+const frogSeat = 0.43;
+const landingAdvance = 0.012;
+const up = new Vector3(0, 1, 0);
 
 export type PlayerState = 'idle' | 'moving' | 'jumping' | 'falling' | 'interacting' | 'tripping' | 'drowning' | 'eaten' | 'respawning';
+type AdvancePlatforms = (dt: number, position: Vector3, feet: number, grounded: boolean, drowning: boolean) => number;
 
 export class PlayerController {
   readonly body;
@@ -22,23 +27,29 @@ export class PlayerController {
   readonly height = config.halfSegment + config.radius;
   private readonly desired = new Vector3();
   private readonly slide = new Vector3();
-  private readonly rejectedEdges = new Set<number>();
-  private readonly approachingEdges = new Set<number>();
-  private readonly supportedColliders = (collider: Collider) => !this.rejectedEdges.has(collider.handle);
+  private readonly travel = new Vector3();
+  private readonly sweepOrigin = new Vector3();
+  private readonly separation = new Vector3();
+  private readonly sweepRotation = new Quaternion();
+  private readonly head = new RAPIER.Capsule(0.055, 0.51);
+  private readonly frog = frogShape();
   private readonly collision = new RAPIER.CharacterCollision();
   facing = 0;
   grounded = false;
   state: PlayerState = 'idle';
   transition = 0;
   landing = 0;
+  riderLift = 0;
   attackTimer = 0;
   private airborneJump = false;
+  private mounted = false;
+  private mountShifting = false;
   private buffer = 0;
   private coyote = 0;
   private tripCooldown = 0;
   private tripContact: number | undefined;
   private immunity = 0;
-  constructor(private readonly physics: PhysicsWorld) {
+  constructor(private readonly physics: PhysicsWorld, private readonly advancePlatforms?: AdvancePlatforms) {
     this.body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 3, 0));
     this.collider = physics.world.createCollider(RAPIER.ColliderDesc.capsule(config.halfSegment, config.radius), this.body);
     this.controller = physics.world.createCharacterController(config.skin);
@@ -54,6 +65,8 @@ export class PlayerController {
     this.physics.world.step();
     this.velocity.set(0, 0, 0); this.buffer = this.coyote = this.landing = this.attackTimer = 0;
     this.tripCooldown = 0; this.tripContact = undefined;
+    this.mounted = this.mountShifting = false;
+    this.riderLift = 0;
     this.grounded = this.airborneJump = false; this.facing = facing; this.state = 'idle'; this.transition = 0;
     this.immunity = 0.65;
   }
@@ -83,14 +96,15 @@ export class PlayerController {
     this.immunity = Math.max(0, this.immunity - dt);
     this.landing = Math.max(0, this.landing - dt);
     this.attackTimer = Math.max(0, this.attackTimer - dt);
-    if (this.state === 'drowning' || this.state === 'eaten') return;
+    if (this.state === 'eaten') return;
+    const sinking = this.state === 'drowning';
     if (this.state === 'respawning') {
       if (this.transition >= 0.32) this.state = 'idle';
       return;
     }
     if (this.state === 'tripping' && this.transition >= tripDuration) this.state = 'idle';
     if (this.state === 'interacting' && this.transition >= 0.27) this.state = 'idle';
-    const locked = this.state === 'tripping' || this.state === 'interacting';
+    const locked = sinking || this.state === 'tripping' || this.state === 'interacting';
     if (locked) { x = 0; z = 0; jump = false; }
     const length = Math.hypot(x, z) || 1;
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -103,6 +117,7 @@ export class PlayerController {
     const change = 1 - Math.exp(-rate * dt);
     this.velocity.x += (targetX - this.velocity.x) * change;
     this.velocity.z += (targetZ - this.velocity.z) * change;
+    const previousFacing = this.facing;
     if (x || z) {
       const delta = MathUtils.euclideanModulo(Math.atan2(targetX, targetZ) - this.facing + Math.PI, 2 * Math.PI) - Math.PI;
       this.facing += delta * (1 - Math.exp(-14 * dt));
@@ -118,69 +133,86 @@ export class PlayerController {
       jumped = this.airborneJump = true;
     }
     const wasGrounded = this.grounded;
-    this.velocity.y = Math.max(-19, this.velocity.y - config.gravity * dt);
+    this.velocity.y = sinking ? -1.57 : Math.max(-19, this.velocity.y - config.gravity * dt);
     this.desired.copy(this.velocity).multiplyScalar(dt);
-    this.controller.computeColliderMovement(this.collider, this.desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
-    let result = this.controller.computedMovement();
-    this.rejectedEdges.clear();
-    this.approachingEdges.clear();
-    if (!jumped && this.velocity.y <= 0) {
-      const feet = this.position.y + result.y - this.height;
-      for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
-        const contact = this.controller.computedCollision(i, this.collision);
-        if (!contact?.collider || contact.normal1.y <= 0.05) continue;
-        const edge = this.physics.edgeContact(contact.collider, feet, this.position.x, this.position.z,
-          this.desired, this.airborneJump ? result : null);
-        if (edge === 'omit') this.rejectedEdges.add(contact.collider.handle);
-        else if (edge === 'approach') this.approachingEdges.add(contact.collider.handle);
+    const mounted = item === 'frog';
+    this.updateRiderLift(mounted);
+    const turning = Math.abs(this.facing - previousFacing) > 0.001;
+    if (mounted && (!this.mounted || this.mountShifting || turning)) {
+      this.mountShifting = this.frogOverlap();
+      if (this.mountShifting && this.mounted && turning) {
+        this.facing = previousFacing;
+        this.mountShifting = this.frogOverlap();
       }
-      if (this.rejectedEdges.size) {
-        this.controller.disableSnapToGround();
-        this.controller.computeColliderMovement(this.collider, this.desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-          undefined, this.supportedColliders);
-        result = this.controller.computedMovement();
-        this.controller.enableSnapToGround(groundSnap);
-      }
-    }
+      this.desired.add(this.separation);
+    } else if (!mounted) this.mountShifting = false;
+    this.mounted = mounted;
+    this.moveCapsule(this.desired, !sinking);
+    const result = this.travel;
     this.slide.set(0, 0, 0);
     let floorContact = false;
+    let unstableContact = false;
+    let approachingLanding = false;
+    let landingX = 0, landingZ = 0;
+    let clearBarrier = false;
     let tripHit: number | undefined;
+    const feet = this.position.y + result.y - this.height;
     for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
       const contact = this.controller.computedCollision(i, this.collision);
-      if (!contact?.collider) continue;
-      const id = contact.collider.handle, normal = contact.normal1;
-      if (this.physics.cliffFaces.has(id)) { this.slide.x += normal.x; this.slide.z += normal.z; }
-      else if (normal.y >= 0.71 && !this.approachingEdges.has(id)) floorContact = true;
+      const collider = contact?.collider;
+      if (!collider || !contact) continue;
+      const id = collider.handle, normal = contact.normal1;
+      const cliff = this.physics.cliffFaces.has(id);
+      const barrier = this.physics.isBarrier(collider);
+      const edge = normal.y > 0.05 && this.physics.needsEdgeFooting(collider);
+      const supported = edge && !barrier && this.physics.edgeFooting(collider,
+        this.position.x + result.x, feet, this.position.z + result.z);
+      const acrossEdge = Math.hypot(normal.x, normal.z) || 1;
+      const nx = -normal.x / acrossEdge, nz = -normal.z / acrossEdge;
+      if (edge && !barrier && !supported && this.airborneJump && this.velocity.y <= 0
+        && result.x * nx + result.z * nz > landingAdvance && this.physics.edgeFooting(collider,
+        this.position.x + this.desired.x * 6, feet, this.position.z + this.desired.z * 6)) {
+        approachingLanding = true;
+        landingX = nx; landingZ = nz;
+      } else if (cliff || edge && !supported) {
+        unstableContact = true;
+        clearBarrier ||= barrier;
+        this.slide.x += normal.x; this.slide.z += normal.z;
+        if (barrier && Math.hypot(normal.x, normal.z) < 0.15) {
+          const centre = collider.translation();
+          this.slide.x += this.position.x - centre.x;
+          this.slide.z += this.position.z - centre.z;
+        }
+      } else if (normal.y >= 0.71) floorContact = true;
       if (this.physics.tripHazards.has(id) && Math.abs(normal.y) < 0.65) tripHit ??= id;
     }
-    const touchingCliff = this.slide.lengthSq() > 0.001;
-    const feet = this.position.y + result.y - this.height;
-    const nearPeak = feet > 0.17 && Math.abs(this.position.x - summit.at[0]) < peakWidth * 0.5 + 2.5
-      && Math.abs(this.position.z - summit.at[1]) < peakDepth * 0.5 + 2.5;
-    const reportsGround = this.controller.computedGrounded() && !jumped && this.velocity.y <= 0
-      && (floorContact || !this.approachingEdges.size);
-    const validFooting = floorContact || !(touchingCliff || nearPeak && reportsGround)
-      || this.physics.hasFooting(this.position.x + result.x, feet, this.position.z + result.z, this.collider);
+    const reportsGround = this.controller.computedGrounded() && !jumped && this.velocity.y <= 0 && !sinking
+      && (floorContact || !approachingLanding);
+    // Ground snap can report a nearby edge without a collision under the feet.
+    const validFooting = floorContact || reportsGround && !unstableContact
+      && this.physics.hasFooting(this.position.x + result.x, feet, this.position.z + result.z, this.collider);
     let grounded = reportsGround && validFooting;
-    // A cliff contact can be reported as ground by the character controller.
-    // Recast down and away from that face if the sweep tried to lift or pin the capsule.
-    if (touchingCliff && !validFooting && (result.y > this.desired.y + 0.006 || reportsGround)) {
-      this.slide.normalize().multiplyScalar(Math.max(0.024, Math.max(0, -this.desired.y) * 0.79));
+    if (this.velocity.y <= 0 && unstableContact && !validFooting && result.y > this.desired.y + 0.006) {
+      // Move out of an unsupported contact while keeping the same solid obstacles in the sweep.
+      if (this.slide.lengthSq() < 0.001) this.slide.set(-Math.sin(this.facing), 0, -Math.cos(this.facing));
+      this.slide.normalize().multiplyScalar(Math.max(clearBarrier ? 0.057 : 0.038, -this.desired.y * 0.79));
       this.slide.y = this.desired.y;
-      this.controller.disableSnapToGround();
-      this.controller.computeColliderMovement(this.collider, this.slide, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-        undefined, this.supportedColliders);
-      result = this.controller.computedMovement();
-      this.controller.enableSnapToGround(groundSnap);
-      grounded = !jumped && this.velocity.y <= 0 && this.controller.computedGrounded() && this.physics.hasFooting(
+      this.moveCapsule(this.slide, false);
+      grounded = !sinking && this.controller.computedGrounded() && this.physics.hasFooting(
         this.position.x + result.x, this.position.y + result.y - this.height, this.position.z + result.z, this.collider);
     }
+    const movedY = result.y;
+    const movedX = result.x, movedZ = result.z;
+    this.limitUpperBody(result, mounted, this.state === 'tripping');
+    if (Math.hypot(result.x - movedX, result.y - movedY, result.z - movedZ) > 0.002) grounded = !sinking && !jumped && this.velocity.y <= 0
+      && this.physics.hasFooting(this.position.x + result.x, this.position.y + result.y - this.height, this.position.z + result.z, this.collider);
     if (grounded) {
       this.airborneJump = false;
       if (!wasGrounded) this.landing = 0.18;
     }
-    const caughtEdge = this.approachingEdges.size > 0 && result.y > this.desired.y + 0.006;
-    if (grounded || caughtEdge || (this.velocity.y > 0 && result.y < this.desired.y * 0.55)) this.velocity.y = 0;
+    if (grounded || approachingLanding && result.y > this.desired.y + 0.006
+      && result.x * landingX + result.z * landingZ > landingAdvance
+      || (this.velocity.y > 0 && result.y < this.desired.y * 0.55)) this.velocity.y = 0;
     this.grounded = grounded;
     this.tripCooldown = Math.max(0, this.tripCooldown - dt);
     if (!locked && wasGrounded && grounded && tripHit !== undefined && tripHit !== this.tripContact
@@ -189,12 +221,116 @@ export class PlayerController {
       this.velocity.x *= 0.2; this.velocity.z *= 0.2;
       this.tripContact = tripHit;
     } else if (!locked) {
-      if (tripHit === undefined && (!x && !z || Math.hypot(result.x, result.z) > 0.02)) this.tripContact = undefined;
+      if (tripHit === undefined && this.tripContact !== undefined) {
+        const hazard = this.physics.world.getCollider(this.tripContact);
+        if (!hazard || !this.collider.contactCollider(hazard, 0.09)) this.tripContact = undefined;
+      }
       this.state = grounded ? (Math.hypot(result.x, result.z) > 0.007 ? 'moving' : 'idle')
         : this.velocity.y > 0 ? 'jumping' : 'falling';
     }
     this.position.x += result.x; this.position.y += result.y; this.position.z += result.z;
+    if (this.advancePlatforms) {
+      this.position.y += this.advancePlatforms(dt, this.position, this.position.y - this.height, grounded, sinking);
+    }
     this.body.setNextKinematicTranslation(this.position);
     this.physics.world.step();
   }
+
+  private moveCapsule(motion: Vector, snap: boolean) {
+    if (!snap) this.controller.disableSnapToGround();
+    this.controller.computeColliderMovement(this.collider, motion, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
+    this.travel.copy(this.controller.computedMovement());
+    if (!snap) this.controller.enableSnapToGround(groundSnap);
+  }
+
+  private limitUpperBody(motion: Vector3, mounted: boolean, tripping: boolean) {
+    if (motion.lengthSq() < 1e-10) return;
+    for (let i = 0; i < 3; i++) {
+      const hit = this.upperHit(motion, mounted, tripping);
+      if (!hit) return;
+      const normal = hit.normal1;
+      const clipped = (1 - hit.time_of_impact) * motion.dot(normal);
+      motion.x -= normal.x * clipped;
+      motion.y -= normal.y * clipped;
+      motion.z -= normal.z * clipped;
+      // The corrected direction also has to clear ground-level and neighbouring colliders.
+      this.moveCapsule(motion, false);
+    }
+    // At corners, resolving the capsule can redirect it back towards the head or the mount.
+    // Stop the remaining straight motion where the first part of the player makes contact.
+    const hit = this.upperHit(motion, mounted, tripping);
+    if (!hit) return;
+    const feetHit = this.physics.world.castShape(this.position, this.sweepRotation.identity(), motion, this.collider.shape,
+      config.skin, hit.time_of_impact, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, this.body);
+    motion.multiplyScalar(feetHit?.time_of_impact ?? hit.time_of_impact);
+  }
+
+  private upperHit(motion: Vector3, mounted: boolean, tripping: boolean): ColliderShapeCastHit | null {
+    this.sweepRotation.identity();
+    const head = this.castUpper(this.head, tripping ? 0.63 : headCenter + this.riderLift, 0, motion);
+    if (!mounted) return head;
+    this.sweepRotation.setFromAxisAngle(up, this.facing);
+    const frog = this.castUpper(this.frog, 0.31, 0.06, motion);
+    return frog && (!head || frog.time_of_impact < head.time_of_impact) ? frog : head;
+  }
+
+  private updateRiderLift(mounted: boolean) {
+    if (!mounted) { this.riderLift = 0; return; }
+    const rise = Math.min(0.065, frogSeat - this.riderLift);
+    if (rise < 1e-5) return;
+    this.sweepRotation.identity();
+    const hit = this.castUpper(this.head, headCenter + this.riderLift, 0, this.slide.set(0, rise, 0), config.skin + contactGap);
+    this.riderLift += rise * (hit?.time_of_impact ?? 1);
+  }
+
+  tripSurface(x: number, feet: number, z: number) {
+    const dx = Math.sin(this.facing), dz = Math.cos(this.facing);
+    const torso = this.physics.restSurface(x + dx * 0.56, feet, z + dz * 0.56, this.collider);
+    const head = this.physics.restSurface(x + dx, feet, z + dz, this.collider);
+    return torso === undefined ? head ?? feet : Math.max(torso, head ?? torso);
+  }
+
+  private frogOverlap() {
+    this.sweepRotation.setFromAxisAngle(up, this.facing);
+    const position = this.shapeOrigin(0.31, 0.06);
+    this.separation.set(0, 0, 0);
+    this.physics.world.intersectionsWithShape(position, this.sweepRotation, this.frog, collider => {
+      const hit = collider.contactShape(this.frog, position, this.sweepRotation, 0);
+      if (hit && hit.distance < -0.012) {
+        const length = Math.hypot(hit.normal1.x, hit.normal1.z);
+        if (length > 0.15) {
+          const push = (-hit.distance + contactGap) / length ** 2;
+          this.separation.x += hit.normal1.x * push;
+          this.separation.z += hit.normal1.z * push;
+        }
+      }
+      return true;
+    }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, this.body);
+    this.separation.clampLength(0, 0.32);
+    return this.separation.lengthSq() > 0;
+  }
+
+  private shapeOrigin(y: number, forward: number) {
+    return this.sweepOrigin.set(this.position.x + Math.sin(this.facing) * forward,
+      this.position.y - this.height + y, this.position.z + Math.cos(this.facing) * forward);
+  }
+
+  private castUpper(shape: Shape, y: number, forward: number, motion: Vector3, gap = contactGap): ColliderShapeCastHit | null {
+    const hit = this.physics.world.castShape(this.shapeOrigin(y, forward), this.sweepRotation, motion, shape, gap, 1, false,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, this.body);
+    return hit && motion.dot(hit.normal1) < -1e-6 ? hit : null;
+  }
+}
+
+// A low, elongated hull keeps the frog's body solid while leaving its feet and the rider's grounding to the capsule.
+function frogShape() {
+  const vertices = [0, 0.245, 0, 0, -0.245, 0];
+  for (const y of [-0.172, 0, 0.172]) {
+    const radius = y === 0 ? 1 : 0.72;
+    for (let side = 0; side < 12; side++) {
+      const angle = side * Math.PI / 6;
+      vertices.push(Math.cos(angle) * 0.45 * radius, y, Math.sin(angle) * 0.67 * radius);
+    }
+  }
+  return new RAPIER.ConvexPolyhedron(new Float32Array(vertices));
 }

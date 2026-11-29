@@ -1,6 +1,6 @@
 import type { FlowerKind, Point } from '../content/types';
 import { stoneOutline } from '../content/stoneShapes';
-import { caveExit, caveGates, caveX } from '../content/cave';
+import { caveCrystals, caveExit, caveX } from '../content/cave';
 import { ledges, peakRings, terraceOutline } from '../content/mountain';
 import { glade, mountain, water, worldBounds, zones } from '../content/world';
 
@@ -79,11 +79,12 @@ export class Minimap {
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = '#445260'; ctx.fillRect(0, 0, size, size);
     ctx.fillStyle = '#707b7a'; ctx.fillRect(half - 5.5 * ratio, 17, 11 * ratio, 157);
-    ctx.fillStyle = '#4c5b62';
-    for (const { z: gate, left, right } of caveGates) {
-      const row = 22 + (gate - caveExit[1]) * ratio;
-      ctx.fillRect(half - 5.5 * ratio, row, (left + 5.5) * ratio, 3);
-      ctx.fillRect(half + right * ratio, row, (5.5 - right) * ratio, 3);
+    ctx.fillStyle = '#e1b0e6';
+    for (const { at: [cx, cz] } of caveCrystals) {
+      const col = half + (cx - caveX) * ratio, row = 22 + (cz - caveExit[1]) * ratio;
+      ctx.beginPath();
+      ctx.moveTo(col, row - 2.7); ctx.lineTo(col + 2, row); ctx.lineTo(col, row + 2.7); ctx.lineTo(col - 2, row);
+      ctx.closePath(); ctx.fill();
     }
     ctx.fillStyle = '#efd99c'; ctx.fillRect(half - 6, 18, 12, 5);
     const px = half + (x - caveX) * ratio, py = 22 + (z - caveExit[1]) * ratio;
