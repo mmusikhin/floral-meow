@@ -7,16 +7,15 @@ import { surfaces } from '../world/Textures';
 
 const bladeAxis = new Vector3(0, 1, 0);
 const swordPose = [
-  { at: 0, armPitch: -0.70, armRoll: -0.57, bladeYaw: -0.66, bladePitch: 0.37 },
-  { at: 0.27, armPitch: -0.91, armRoll: -0.98, bladeYaw: -1.33, bladePitch: 0.70 },
-  { at: 0.44, armPitch: -1.50, armRoll: -0.32, bladeYaw: 0, bladePitch: 0.13 },
-  { at: 0.65, armPitch: -1.52, armRoll: 0.22, bladeYaw: 0.88, bladePitch: -0.29 },
-  { at: 1, armPitch: -0.70, armRoll: -0.57, bladeYaw: -0.66, bladePitch: 0.37 },
+  { at: 0, armPitch: -1.28, armRoll: -0.71, bladeYaw: -0.84, bladePitch: 0.36 },
+  { at: 0.12, armPitch: -1.50, armRoll: -0.32, bladeYaw: 0, bladePitch: 0.13 },
+  { at: 0.33, armPitch: -1.52, armRoll: 0.22, bladeYaw: 0.88, bladePitch: -0.29 },
+  { at: 1, armPitch: -0.92, armRoll: -0.47, bladeYaw: -0.24, bladePitch: 0.88 },
 ] as const;
 
 export function swordMotion(progress: number) {
   const next = swordPose.findIndex(pose => pose.at > progress);
-  if (next < 1) return swordPose[0];
+  if (next < 1) return swordPose.at(-1)!;
   const from = swordPose[next - 1], to = swordPose[next];
   const blend = MathUtils.smoothstep(progress, from.at, to.at);
   return { armPitch: MathUtils.lerp(from.armPitch, to.armPitch, blend),

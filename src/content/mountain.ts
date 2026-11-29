@@ -26,6 +26,15 @@ export function terraceOutline({ at, size, angle = 0 }: Terrace, shelf = false, 
   });
 }
 
+export const mountainFaceDivisions = 5;
+const mouthFace = 7, mouthSegment = 4;
+export const mouthColumn = mouthFace * mountainFaceDivisions + mouthSegment;
+const mouthRim = terraceOutline(peakRings[0]);
+const [mouthX, mouthZ] = mouthRim[mouthFace], [nextX, nextZ] = mouthRim[mouthFace + 1];
+const mouthT = (mouthSegment + 0.5) / mountainFaceDivisions;
+export const mountainCaveOpening: Point = [mouthX + (nextX - mouthX) * mouthT, mouthZ + (nextZ - mouthZ) * mouthT];
+export const mountainCaveFacing = Math.atan2(nextZ - mouthZ, mouthX - nextX);
+
 function shelf(angle: number, elevation: number, width: number, depth: number): Terrace {
   const upper = peakRings.findIndex(ring => ring.elevation >= elevation);
   const low = peakRings[upper - 1], high = peakRings[upper];
@@ -49,14 +58,16 @@ export const ledges = [
   shelf(-2.254, 4.52, 3.42, 2.15),
   shelf(-2.478, 6.38, 2.42, 2.87),
   shelf(-2.636, 7.88, 2.68, 2.16),
-  shelf(-2.93, 9.54, 2.45, 2.62),
-  shelf(-3.22, 10.68, 3.36, 2.98),
-  shelf(-3.48, 12.56, 2.46, 2.26),
-  shelf(-3.70, 14.18, 2.96, 2.45),
-  shelf(-4.067, 15.46, 2.42, 2.94),
-  shelf(-4.35, 17.23, 3.35, 2.28),
-  shelf(-4.741, 18.62, 2.55, 2.33),
-  shelf(-5.08, 20.19, 3.11, 2.78),
+  shelf(-2.925, 9.36, 3.22, 2.88),
+  shelf(-2.728, 10.65, 2.50, 1.94),
+  shelf(-2.487, 11.96, 2.81, 2.30),
+  shelf(-2.766, 13.23, 2.58, 2.52),
+  shelf(-3.069, 14.36, 2.34, 2.67),
+  shelf(-3.446, 15.62, 2.86, 2.58),
+  shelf(-3.747, 17.07, 2.61, 2.15),
+  shelf(-3.506, 18.26, 2.65, 2.55),
+  shelf(-3.909, 19.28, 2.84, 2.29),
+  shelf(-4.308, 20.25, 3.08, 2.60),
 ];
 
 // Include the lowest ledges, which extend beyond the main rock, in the tree clearance.
@@ -79,6 +90,7 @@ export function clearsCedarPeak(x: number, z: number, clearance = 3.2) {
 
 export const mountainLaunch: Point = [32.10, 3.43];
 export const summitHole = 0.37;
+export const summitDropAt = 0.43;
 const opening = terraceOutline(summit, false, summitHole);
 
 export function insideSummitOpening(x: number, z: number) {

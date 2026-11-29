@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PhysicsWorld } from '../../src/core/PhysicsWorld';
 import { OrbitCamera } from '../../src/player/OrbitCamera';
@@ -9,13 +9,13 @@ import { World } from '../../src/world/World';
 import { QuestLog, fresh } from '../../src/systems/Progress';
 import type { Point } from '../../src/content/types';
 import { stoneOutline, stoneTopScale } from '../../src/content/stoneShapes';
-import { caveCreatures, caveEntry, caveMouth, forestPosition } from '../../src/content/cave';
+import { caveCreatures, caveEntry, caveMouth, caveRoomHeight, caveX, forestOpening, forestOutward, forestPosition, forestRecessDepth } from '../../src/content/cave';
 import { Fishing, castDuration, reelDuration } from '../../src/systems/Fishing';
 import { FishingVisual } from '../../src/world/FishingVisual';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
 import { clearsCedarPeak, insideSummitOpening, ledges, mountainLaunch, summit } from '../../src/content/mountain';
 import { nearestTarget } from '../../src/systems/Interaction';
-import { glade, gladeEntry, mountain, npcs, quests, river, water, worldBounds } from '../../src/content/world';
+import { checkpoints, flowers as questFlowers, glade, gladeEntry, mountain, npcs, quests, river, water, worldBounds } from '../../src/content/world';
 import { cameraConfig, movement, STEP, tripDuration, tripTiming } from '../../src/game/GameConfig';
 import { caveRoute } from '../shared/caveRoute';
 
@@ -108,6 +108,46 @@ describe('world collision and platforming', () => {
     expect(crowns).toBeGreaterThan(50);
   });
 
+  it('keeps the rendered trails, resting stones and flowers clear of ground vegetation', () => {
+    world.setQuality('high');
+    try {
+      const root = world.scene.getObjectByName('trail')!.parent!;
+      const matrix = new Matrix4();
+      const center = new Vector3(), scale = new Vector3();
+      const kinds = ['grass-tufts', 'wildflower-stems', 'wildflower-petals', 'wildflower-centers', 'forest-shrubs'];
+      const cover = root.children.flatMap(mesh => {
+        if (!(mesh instanceof InstancedMesh) || !kinds.includes(mesh.name)) return [];
+        const vertices = mesh.geometry.getAttribute('position');
+        const spread = Math.max(...Array.from({ length: vertices.count }, (_, i) => Math.hypot(vertices.getX(i), vertices.getZ(i))));
+        return Array.from({ length: mesh.count }, (_, i) => {
+          mesh.getMatrixAt(i, matrix);
+          center.setFromMatrixPosition(matrix); scale.setFromMatrixScale(matrix);
+          return { x: center.x, z: center.z, reach: spread * Math.max(scale.x, scale.z), kind: mesh.name };
+        });
+      });
+      const overlaps = (plant: typeof cover[number], x: number, z: number, radius: number) =>
+        (plant.x - x) ** 2 + (plant.z - z) ** 2 < (plant.reach + radius - 0.0001) ** 2;
+      expect(cover.length).toBeGreaterThan(500);
+      for (const { at: [x, z], elevation, radius } of checkpoints) {
+        if (!elevation && radius > 0) expect(cover.find(plant => overlaps(plant, x, z, 0.74))).toBeUndefined();
+      }
+      for (const { at: [x, z], elevation } of questFlowers) {
+        if (!elevation) expect(cover.find(plant => overlaps(plant, x, z, 0.53))).toBeUndefined();
+      }
+      const grass = cover.filter(plant => plant.kind === 'grass-tufts');
+      const wildflowers = cover.filter(plant => plant.kind === 'wildflower-stems');
+      expect(wildflowers.length).toBeGreaterThan(20);
+      expect(wildflowers.find(flower => grass.some(plant => overlaps(plant, flower.x, flower.z, 0.123)))).toBeUndefined();
+      for (const trail of root.children) {
+        if (!(trail instanceof Mesh) || trail.name !== 'trail') continue;
+        const points = trail.geometry.getAttribute('position');
+        for (let i = 0; i < points.count; i++) {
+          expect(cover.find(plant => overlaps(plant, points.getX(i), points.getZ(i), 0)), `trail at ${points.getX(i)},${points.getZ(i)}`).toBeUndefined();
+        }
+      }
+    } finally { world.setQuality('medium'); }
+  });
+
   it('walks across the southern edge of the authored meadow without falling into a seam', () => {
     spawn(0, worldBounds[3] - 0.8);
     for (let tick = 0; tick < 50; tick++) {
@@ -164,15 +204,17 @@ describe('world collision and platforming', () => {
     const plant = world.plants[0];
     const [x, z] = plant.at;
     const position = new Vector3(x, 0.60, z + 1.55);
-    world.swing(position, 0, Math.PI);
+    expect(world.swing(position, 0, Math.PI)).toBe(true);
     expect(plant.phase).toBe('stunned');
-    const stepPlants = (facing?: number) => world.updatePlants(STEP, position, player.height, true, facing);
+    const sounds: string[] = [];
+    const stepPlants = (facing?: number) => world.updatePlants(STEP, position, player.height, true, facing, sound => sounds.push(sound));
     for (let i = 0; i < 479; i++) expect(stepPlants()).toBe(false);
     expect(plant.phase).toBe('stunned');
     expect(stepPlants()).toBe(false);
     expect(plant.phase).toBe('idle');
     for (let i = 0; i < 72; i++) expect(stepPlants(Math.PI)).toBe(false);
     expect(plant.phase).toBe('recover');
+    expect(sounds.slice(0, 3)).toEqual(['warning', 'lunge', 'shield']);
     world.resetPlants();
     let bitten = false;
     for (let i = 0; i < 72 && !bitten; i++) bitten = stepPlants(0);
@@ -226,6 +268,14 @@ describe('world collision and platforming', () => {
     const garden = world.scene.getObjectByName('pip-garden')!;
     const [first, second] = garden.children.filter(child => child.name === 'raised-bed');
     const can = garden.getObjectByName('watering-can')!;
+    for (const bed of [first, second]) {
+      const soil = bed.getObjectByName('bed-soil') as Mesh;
+      soil.geometry.computeBoundingBox();
+      const bounds = soil.geometry.boundingBox!;
+      expect(bounds.max.x).toBeCloseTo(2.08);
+      expect(bounds.max.z).toBeCloseTo(0.68);
+      expect(bounds.max.y - bounds.min.y).toBeCloseTo(0);
+    }
     for (const object of [first, second, can]) {
       const { x, z } = object.getWorldPosition(new Vector3());
       spawn(x, z + 1.55);
@@ -374,13 +424,22 @@ describe('world collision and platforming', () => {
     const sword = visual.root.getObjectByName('sword')!;
     const cat = visual.root.getObjectByName('cat')!, head = cat.getObjectByName('head')!;
     const point = new Vector3();
+    const bladeTip = () => cat.worldToLocal(sword.localToWorld(point.set(0, 0.87, 0)));
+    visual.update(player, STEP, 0, 1, true, false, 'sword', 'bow');
+    const restingTip = bladeTip().clone();
+    expect(restingTip.y).toBeGreaterThan(0.94);
+    expect(player.trySwing()).toBe(true);
+    expect(player.trySwing()).toBe(false);
+    visual.update(player, 0, 0, 1, true, false, 'sword', 'bow');
+    expect(bladeTip().distanceTo(restingTip)).toBeGreaterThan(0.14);
+    expect(bladeTip().z).toBeGreaterThan(0.70);
     let forward = 0, left = 0, right = 0;
     for (let i = 0; i <= 18; i++) {
       player.attackTimer = swingDuration * (1 - i / 18);
       visual.update(player, STEP, i * STEP, 1, true, false, 'sword', 'bow');
       visual.root.updateWorldMatrix(true, true);
       expect(sword.parent?.name).toBe('sword-grip');
-      const tip = cat.worldToLocal(sword.localToWorld(point.set(0, 0.87, 0)));
+      const tip = bladeTip();
       forward = Math.max(forward, tip.z); left = Math.min(left, tip.x); right = Math.max(right, tip.x);
       sword.traverse(object => {
         if (!(object instanceof Mesh)) return;
@@ -451,6 +510,19 @@ describe('world collision and platforming', () => {
     expect(player.velocity.z).toBeCloseTo(-movement.speed * movement.sprintMultiplier, 2);
     for (let i = 0; i < 36; i++) step(0, 1);
     expect(player.velocity.z).toBeCloseTo(-movement.speed, 2);
+  });
+
+  it('keeps walking and sprinting continuously on the flat meadow', () => {
+    for (const sprint of [false, true]) {
+      spawn(0, 4);
+      const speed = movement.speed * (sprint ? movement.sprintMultiplier : 1);
+      for (let i = 0; i < Math.ceil(16 / (speed * STEP)); i++) {
+        const before = player.position.z;
+        step(0, 1, 0, false, sprint);
+        expect(player.grounded).toBe(true);
+        if (i > 22) expect(before - player.position.z).toBeGreaterThan(speed * STEP * 0.85);
+      }
+    }
   });
 
   it('rests on the ground for one second after tripping before standing up', () => {
@@ -739,21 +811,27 @@ describe('world collision and platforming', () => {
 
     land();
     let ticks = 1;
+    let beforeSurface = model.position.y;
     while (!riverWorld.inWater(kitten.position, kitten.height) && ticks < 130) {
+      beforeSurface = model.position.y;
       advance();
       ticks++;
     }
-    expect(ticks).toBe(90);
+    expect(ticks).toBe(60);
     expect(stone.size[1] + model.position.y).toBeLessThan(water.surface);
     expect(alpha.getW(index)).toBe(0);
     kitten.drown();
-    const submerged = model.position.y, kittenAtWater = kitten.position.y;
-    for (let i = 0; i < 10; i++) advance();
-    expect(model.position.y).toBeLessThan(submerged - 0.42);
-    expect(kitten.position.y).toBeLessThan(kittenAtWater - 0.42);
+    const surfaceStep = beforeSurface - model.position.y;
+    const heightAboveStone = kitten.position.y - model.position.y;
+    for (let i = 0; i < 10; i++) {
+      const previousStoneY = model.position.y;
+      advance();
+      expect(Math.abs(previousStoneY - model.position.y - surfaceStep)).toBeLessThan(0.00012);
+      expect(kitten.position.y - model.position.y).toBeCloseTo(heightAboveStone, 4);
+    }
     expect(alpha.getW(index)).toBe(0);
     kitten.teleport(0, 8, 0);
-    for (let i = 0; i < 80; i++) advance();
+    for (let i = 0; i < 90; i++) advance();
     expect(model.position.y).toBeCloseTo(0);
     expect(alpha.getW(index)).toBeCloseTo(visibleRipple);
 
@@ -853,10 +931,15 @@ describe('world collision and platforming', () => {
         const previous = ledges[index - 1];
         if (previous) {
           const dx = at[0] - previous.at[0], dz = at[1] - previous.at[1], distance = Math.hypot(dx, dz);
-          const launch = [previous.at[0] + dx / distance * 0.20, previous.at[1] + dz / distance * 0.20] as const;
+          // Move to the outer edge where the climb doubles back under a higher ledge.
+          const aroundOverhang = index === 5 || index === 7 || index === 11;
+          const lead = aroundOverhang ? 0.55 : 0.20, outward = aroundOverhang ? 0.53 : 0;
+          const angle = previous.angle ?? 0;
+          const launch = [previous.at[0] + dx / distance * lead + Math.sin(angle) * outward,
+            previous.at[1] + dz / distance * lead + Math.cos(angle) * outward] as const;
           for (let tick = 0; tick < 85; tick++) {
             const x = launch[0] - player.position.x, z = launch[1] - player.position.z;
-            if (Math.hypot(x, z) < 0.21) break;
+            if (Math.hypot(x, z) < (aroundOverhang ? 0.10 : 0.21)) break;
             step(0, 1, Math.atan2(x, -z));
           }
           idle(13);
@@ -881,7 +964,9 @@ describe('world collision and platforming', () => {
         expect(landed, `${item} shelf ${index + 1}: from ${from}, ended ${atEnd}`).toBe(true);
       }
     }
-    expect(ledges.length).toBe(13);
+    expect(ledges.length).toBe(15);
+    const turns = ledges.slice(1).map((ledge, i) => Math.sign(ledge.angle! - ledges[i].angle!));
+    expect(turns.filter((turn, i) => i > 0 && turns[i - 1] !== turn)).toHaveLength(4);
     const gaps = ledges.slice(1).map(({ at }, i) => Math.hypot(at[0] - ledges[i].at[0], at[1] - ledges[i].at[1]));
     expect(Math.min(...gaps)).toBeLessThan(2.4);
     expect(Math.max(...gaps)).toBeGreaterThan(4);
@@ -949,7 +1034,7 @@ describe('world collision and platforming', () => {
     }
   });
 
-  it('leaves the corridor open and lets the kitten walk around the crystal traps to the exit', () => {
+  it('leaves the corridor open and lets the kitten weave and jump to the cave exit', () => {
     world.setCave(true, true);
     player.teleport(...caveEntry.at, caveEntry.facing);
     const challenge = new CaveChallenge();
@@ -957,12 +1042,14 @@ describe('world collision and platforming', () => {
     expect(player.position.z).toBeLessThan(-12);
     player.teleport(...caveEntry.at, caveEntry.facing);
     let escaped = false;
-    for (const [x, z] of caveRoute) {
+    for (const { at: [x, z], jump } of caveRoute) {
       const remaining = () => Math.hypot(x - player.position.x, z - player.position.z);
       for (let tick = 0; tick < 740 && remaining() > 0.13 && !escaped; tick++) {
         const heading = Math.atan2(x - player.position.x, player.position.z - z);
-        step(0, 1, heading);
-        const event = challenge.step(STEP, player.position.x, player.position.z, player.position.y - player.height);
+        const before = player.state;
+        step(0, 1, heading, jump && tick === 0);
+        const descending = before === 'falling' || player.velocity.y < 0 && !player.grounded;
+        const event = challenge.step(STEP, player.position.x, player.position.z, player.position.y - player.height, descending);
         expect(event, `near ${x},${z} at ${player.position.toArray()}`).not.toBe('attack');
         escaped = event === 'exit';
       }
@@ -973,29 +1060,84 @@ describe('world collision and platforming', () => {
     world.setCave(false, true);
     spawn(...landing);
     expect(player.grounded).toBe(true);
-    for (let tick = 0; tick < 60; tick++) step(0, 1, Math.PI);
+    const [outX, outZ] = forestOutward;
+    for (let tick = 0; tick < 60; tick++) step(0, 1, Math.atan2(outX, -outZ));
     expect(player.grounded).toBe(true);
-    expect(player.position.z).toBeGreaterThan(caveMouth.at[1] + 2);
+    expect((player.position.x - caveMouth.at[0]) * outX + (player.position.z - caveMouth.at[1]) * outZ).toBeGreaterThan(2);
     spawn(...caveMouth.at);
     expect(player.grounded).toBe(true);
     world.setCave(false, false);
   });
 
-  it('moves collision with the rocks framing the exterior cave doorway', () => {
+  it('makes a jump necessary across each crystal band in the extended cave', () => {
+    for (const z of [-5.24, -16.31, -23.43, -33.90, -41.10]) {
+      for (let dx = -5.18; dx <= 5.18; dx += 0.04) {
+        const cave = new CaveChallenge();
+        expect(cave.step(STEP, caveX + dx, z, 0), `band at ${dx},${z}`).toBe('attack');
+      }
+    }
+  });
+
+  it('keeps solid rock at the sides of the carved doorway and removes the seal when the cave opens', () => {
     const [x, z] = caveMouth.at;
-    const approach = (atX: number) => {
-      spawn(atX, z + 1.30);
-      for (let tick = 0; tick < 48; tick++) step(0, 1);
-      return player.position.z;
+    const [outX, outZ] = forestOutward;
+    const approach = (side: number) => {
+      spawn(x + outX * 1.30 + outZ * side, z + outZ * 1.30 - outX * side);
+      for (let tick = 0; tick < 48; tick++) step(0, 1, Math.atan2(-outX, outZ));
+      return (player.position.x - x) * outX + (player.position.z - z) * outZ;
     };
     try {
       world.setCave(false, false);
-      expect(approach(x)).toBeGreaterThan(z - 0.85);
+      expect(approach(0)).toBeGreaterThan(-0.85);
       world.setCave(false, true);
-      expect(approach(x - 1.76)).toBeGreaterThan(z - 0.85);
-      expect(approach(x)).toBeLessThan(z - 1.2);
+      expect(approach(1.76)).toBeGreaterThan(-0.85);
+      expect(approach(0)).toBeLessThan(-1.2);
       expect(player.grounded).toBe(true);
     } finally { world.setCave(false, false); }
+  });
+
+  it('uses the mountain itself to hide the cave aperture from Hazel and leaves the opening visible from the slope', () => {
+    world.setCave(false, true);
+    try {
+      const rock = world.scene.getObjectByName('layered-cedar-peak')!;
+      const aperture = world.scene.getObjectByName('cave-aperture')!;
+      const target = aperture.getWorldPosition(new Vector3());
+      target.y = 1.13;
+      const [x, z] = mountain.npcs[0].at;
+      const nearest = (from: Vector3) => new Raycaster(from, target.clone().sub(from).normalize(), 0, from.distanceTo(target) + 0.02)
+        .intersectObjects([rock, aperture], false)[0]?.object;
+      for (const [dx, dz] of [[0, 0], [4, 0], [0, 5], [-5, 1], [3, -4]]) {
+        expect(nearest(new Vector3(x + dx, 2.65, z + dz))).toBe(rock);
+      }
+      const [outX, outZ] = forestOutward;
+      expect(nearest(new Vector3(caveMouth.at[0] + outX * 3, 1.13, caveMouth.at[1] + outZ * 3))).toBe(aperture);
+    } finally { world.setCave(false, false); }
+  });
+
+  it('keeps the orbit camera in front of the cave recess when looking back from the doorway', () => {
+    world.setCave(false, true);
+    const camera = new OrbitCamera(world.cameraObstacles);
+    const [x, z] = forestOpening, [dx, dz] = forestOutward;
+    try {
+      for (const depth of [0.75, -0.7, -1.5]) {
+        const playerPoint = new Vector3(x + dx * depth, 0.58, z + dz * depth);
+        camera.reset(playerPoint, 0, 0.05);
+        const yaw = Math.atan2(dx, -dz);
+        for (const turn of [-0.24, 0, 0.24]) {
+          camera.yaw = yaw + turn;
+          camera.update(playerPoint, STEP, true);
+          const cameraAt = camera.camera.position;
+          expect((cameraAt.x - x) * dx + (cameraAt.z - z) * dz).toBeGreaterThan(-forestRecessDepth + 0.09);
+        }
+      }
+    } finally { world.setCave(false, false); }
+  });
+
+  it('has clear headroom up to the raised cave ceiling', () => {
+    const [x, z] = caveEntry.at;
+    const ray = new RAPIER.Ray({ x, y: 2, z }, { x: 0, y: 1, z: 0 });
+    const hit = physics.world.castRay(ray, 9, false);
+    expect(hit?.timeOfImpact).toBeCloseTo(caveRoomHeight - 2, 2);
   });
 
   it('detects water on either side of the crossing only after the player falls', () => {

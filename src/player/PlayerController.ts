@@ -1,12 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { ColliderShapeCastHit, Shape, Vector } from '@dimforge/rapier3d-compat';
+import type { Collider, ColliderShapeCastHit, Shape, Vector } from '@dimforge/rapier3d-compat';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { movement as config, tripDuration, tripTiming } from '../game/GameConfig';
 import type { Equipment } from '../content/equipment';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 
 export const swingDuration = 0.38;
-export const swingContactTime = swingDuration * (1 - 0.44);
 const groundSnap = 0.11;
 const contactGap = 0.012;
 const headCenter = 1.045;
@@ -35,6 +34,7 @@ export class PlayerController {
   private readonly frog = frogShape();
   private readonly collision = new RAPIER.CharacterCollision();
   facing = 0;
+  previousFacing = 0;
   grounded = false;
   state: PlayerState = 'idle';
   transition = 0;
@@ -49,6 +49,8 @@ export class PlayerController {
   private tripCooldown = 0;
   private tripContact: number | undefined;
   private immunity = 0;
+  private carriedByPlatform = false;
+  private proneDrop = false;
   constructor(private readonly physics: PhysicsWorld, private readonly advancePlatforms?: AdvancePlatforms) {
     this.body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 3, 0));
     this.collider = physics.world.createCollider(RAPIER.ColliderDesc.capsule(config.halfSegment, config.radius), this.body);
@@ -67,10 +69,12 @@ export class PlayerController {
     this.tripCooldown = 0; this.tripContact = undefined;
     this.mounted = this.mountShifting = false;
     this.riderLift = 0;
-    this.grounded = this.airborneJump = false; this.facing = facing; this.state = 'idle'; this.transition = 0;
+    this.grounded = this.airborneJump = this.carriedByPlatform = this.proneDrop = false;
+    this.previousFacing = this.facing = facing; this.state = 'idle'; this.transition = 0;
     this.immunity = 0.65;
   }
-  get blocked() { return this.state === 'drowning' || this.state === 'respawning' || this.state === 'tripping' || this.state === 'eaten'; }
+  get fallingProne() { return this.proneDrop; }
+  get blocked() { return this.proneDrop || this.state === 'drowning' || this.state === 'respawning' || this.state === 'tripping' || this.state === 'eaten'; }
   get vulnerable() {
     return this.immunity === 0 && this.state !== 'drowning' && this.state !== 'respawning' && this.state !== 'eaten';
   }
@@ -78,10 +82,16 @@ export class PlayerController {
   eaten() { this.state = 'eaten'; this.transition = 0; this.velocity.set(0, 0, 0); }
   respawn() { this.state = 'respawning'; this.transition = 0; }
   interact() { this.state = 'interacting'; this.transition = 0; }
+  dropFaceFirst(speed: number) {
+    this.halt();
+    this.proneDrop = true;
+    this.state = 'falling'; this.transition = 0; this.velocity.y = -speed;
+  }
 
   halt() {
     this.velocity.x = this.velocity.z = this.buffer = this.attackTimer = 0;
     this.previous.copy(this.position);
+    this.previousFacing = this.facing;
     if (this.state === 'moving') this.state = 'idle';
   }
   trySwing() {
@@ -92,6 +102,7 @@ export class PlayerController {
 
   update(dt: number, x: number, z: number, yaw: number, jump: boolean, sprint = false, item?: Equipment | null) {
     this.previous.copy(this.position);
+    this.previousFacing = this.facing;
     this.transition += dt;
     this.immunity = Math.max(0, this.immunity - dt);
     this.landing = Math.max(0, this.landing - dt);
@@ -104,7 +115,7 @@ export class PlayerController {
     }
     if (this.state === 'tripping' && this.transition >= tripDuration) this.state = 'idle';
     if (this.state === 'interacting' && this.transition >= 0.27) this.state = 'idle';
-    const locked = sinking || this.state === 'tripping' || this.state === 'interacting';
+    const locked = this.proneDrop || sinking || this.state === 'tripping' || this.state === 'interacting';
     if (locked) { x = 0; z = 0; jump = false; }
     const length = Math.hypot(x, z) || 1;
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -117,7 +128,6 @@ export class PlayerController {
     const change = 1 - Math.exp(-rate * dt);
     this.velocity.x += (targetX - this.velocity.x) * change;
     this.velocity.z += (targetZ - this.velocity.z) * change;
-    const previousFacing = this.facing;
     if (x || z) {
       const delta = MathUtils.euclideanModulo(Math.atan2(targetX, targetZ) - this.facing + Math.PI, 2 * Math.PI) - Math.PI;
       this.facing += delta * (1 - Math.exp(-14 * dt));
@@ -133,15 +143,15 @@ export class PlayerController {
       jumped = this.airborneJump = true;
     }
     const wasGrounded = this.grounded;
-    this.velocity.y = sinking ? -1.57 : Math.max(-19, this.velocity.y - config.gravity * dt);
+    this.velocity.y = sinking ? (this.carriedByPlatform ? 0 : -1.57) : Math.max(-19, this.velocity.y - config.gravity * dt);
     this.desired.copy(this.velocity).multiplyScalar(dt);
     const mounted = item === 'frog';
     this.updateRiderLift(mounted);
-    const turning = Math.abs(this.facing - previousFacing) > 0.001;
+    const turning = Math.abs(this.facing - this.previousFacing) > 0.001;
     if (mounted && (!this.mounted || this.mountShifting || turning)) {
       this.mountShifting = this.frogOverlap();
       if (this.mountShifting && this.mounted && turning) {
-        this.facing = previousFacing;
+        this.facing = this.previousFacing;
         this.mountShifting = this.frogOverlap();
       }
       this.desired.add(this.separation);
@@ -149,8 +159,9 @@ export class PlayerController {
     this.mounted = mounted;
     this.moveCapsule(this.desired, !sinking);
     const result = this.travel;
+    const recoveredFloorMotion = wasGrounded && !jumped && !sinking && this.retryAlongFloor();
+    let floorContact = recoveredFloorMotion;
     this.slide.set(0, 0, 0);
-    let floorContact = false;
     let unstableContact = false;
     let approachingLanding = false;
     let landingX = 0, landingZ = 0;
@@ -186,7 +197,7 @@ export class PlayerController {
       } else if (normal.y >= 0.71) floorContact = true;
       if (this.physics.tripHazards.has(id) && Math.abs(normal.y) < 0.65) tripHit ??= id;
     }
-    const reportsGround = this.controller.computedGrounded() && !jumped && this.velocity.y <= 0 && !sinking
+    const reportsGround = (recoveredFloorMotion || this.controller.computedGrounded()) && !jumped && this.velocity.y <= 0 && !sinking
       && (floorContact || !approachingLanding);
     // Ground snap can report a nearby edge without a collision under the feet.
     const validFooting = floorContact || reportsGround && !unstableContact
@@ -203,7 +214,7 @@ export class PlayerController {
     }
     const movedY = result.y;
     const movedX = result.x, movedZ = result.z;
-    this.limitUpperBody(result, mounted, this.state === 'tripping');
+    this.limitUpperBody(result, mounted, this.proneDrop || this.state === 'tripping');
     if (Math.hypot(result.x - movedX, result.y - movedY, result.z - movedZ) > 0.002) grounded = !sinking && !jumped && this.velocity.y <= 0
       && this.physics.hasFooting(this.position.x + result.x, this.position.y + result.y - this.height, this.position.z + result.z, this.collider);
     if (grounded) {
@@ -215,7 +226,10 @@ export class PlayerController {
       || (this.velocity.y > 0 && result.y < this.desired.y * 0.55)) this.velocity.y = 0;
     this.grounded = grounded;
     this.tripCooldown = Math.max(0, this.tripCooldown - dt);
-    if (!locked && wasGrounded && grounded && tripHit !== undefined && tripHit !== this.tripContact
+    if (this.proneDrop && grounded) {
+      this.proneDrop = false;
+      this.state = 'tripping'; this.transition = tripTiming.fall;
+    } else if (!locked && wasGrounded && grounded && tripHit !== undefined && tripHit !== this.tripContact
       && this.tripCooldown === 0 && Math.hypot(this.velocity.x, this.velocity.z) > 2.5) {
       this.state = 'tripping'; this.transition = 0; this.tripCooldown = tripDuration + tripTiming.cooldown;
       this.velocity.x *= 0.2; this.velocity.z *= 0.2;
@@ -230,15 +244,39 @@ export class PlayerController {
     }
     this.position.x += result.x; this.position.y += result.y; this.position.z += result.z;
     if (this.advancePlatforms) {
-      this.position.y += this.advancePlatforms(dt, this.position, this.position.y - this.height, grounded, sinking);
+      const carried = this.advancePlatforms(dt, this.position, this.position.y - this.height, grounded, sinking);
+      this.position.y += carried;
+      this.carriedByPlatform = carried !== 0;
     }
     this.body.setNextKinematicTranslation(this.position);
     this.physics.world.step();
   }
 
-  private moveCapsule(motion: Vector, snap: boolean) {
+  private retryAlongFloor() {
+    const wanted = Math.hypot(this.desired.x, this.desired.z);
+    if (wanted < 0.015 || Math.hypot(this.travel.x, this.travel.z) > wanted * 0.92) return false;
+    let top: number | undefined;
+    for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+      const contact = this.controller.computedCollision(i, this.collision);
+      if (!contact?.collider || contact.normal1.y < 0.995) return false;
+      const height = this.physics.flatGroundHeight(contact.collider);
+      if (height === undefined || top !== undefined && height !== top) return false;
+      top = height;
+    }
+    const floorY = this.travel.y;
+    const feet = this.position.y + floorY - this.height;
+    if (top === undefined || feet < top - 0.004 || feet > top + config.skin + 0.015) return false;
+    // Ground contact can discard the tangential part of a diagonal sweep. Retry parallel to that floor;
+    // obstacles and floors at other heights still constrain the movement.
+    this.slide.copy(this.desired).setY(0);
+    this.moveCapsule(this.slide, false, collider => this.physics.flatGroundHeight(collider) !== top);
+    this.travel.y = floorY;
+    return this.physics.hasFooting(this.position.x + this.travel.x, feet, this.position.z + this.travel.z, this.collider);
+  }
+
+  private moveCapsule(motion: Vector, snap: boolean, filter?: (collider: Collider) => boolean) {
     if (!snap) this.controller.disableSnapToGround();
-    this.controller.computeColliderMovement(this.collider, motion, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
+    this.controller.computeColliderMovement(this.collider, motion, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, filter);
     this.travel.copy(this.controller.computedMovement());
     if (!snap) this.controller.enableSnapToGround(groundSnap);
   }

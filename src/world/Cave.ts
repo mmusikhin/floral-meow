@@ -1,9 +1,10 @@
 import { Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, PointLight, Vector2 } from 'three';
-import { caveCreatureHeight, caveCreatureRadius, caveCreatures, caveCrystals, caveX } from '../content/cave';
+import { caveBackZ, caveCreatureHeight, caveCreatureRadius, caveCreatures, caveCrystals, caveOpeningWidth, caveOpeningX, caveOpeningZ, caveRoomHeight, caveWallX, caveX } from '../content/cave';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import type { CaveChallenge } from '../systems/CaveChallenge';
 import { CaveBloom } from './CaveBloom';
 import { CavePortal } from './CavePortal';
+import { cavePassageWalls } from './CavePassage';
 import { bake } from './Batch';
 import { joint, part } from './Models';
 import { softMask, surfaces } from './Textures';
@@ -37,46 +38,47 @@ export class Cave {
       part(rock, 'box', tint, x, y, z, w, h, d, surfaces.stone);
       physics.box(x, y, z, w, h, d);
     };
-    box(caveX, -0.28, -10.6, 13.5, 0.56, 43.2, 0x7d8182);
-    box(caveX, 5.37, -10.6, 14.6, 0.75, 43.2, 0x4d5a70);
-    box(caveX, 2.62, 10.7, 15, 5.3, 1.2, 0x647389);
+    const front = 10.7, length = front - caveBackZ + 1.3, middle = (front + caveBackZ) / 2;
+    const westFloor = caveOpeningX - 0.65, eastFloor = caveX + 6.75, wallHeight = caveRoomHeight + 0.14;
+    box((westFloor + eastFloor) / 2, -0.28, middle, eastFloor - westFloor, 0.56, length, 0x7d8182);
+    box(caveX, caveRoomHeight + 0.37, middle, 17.0, 0.74, length, 0x4d5a70);
+    box(caveX, wallHeight / 2, front, 15, wallHeight, 1.2, 0x647389);
+    box(caveX, wallHeight / 2, caveBackZ, 14.6, wallHeight, 1.2, 0x617083);
     for (const side of [-1, 1]) {
-      for (let row = 0; row < 8; row++) {
-        const z = 7.45 - row * 5.3;
-        const x = caveX + side * (6.45 + Math.sin(row * 2.8 + side) * 0.32);
-        box(x, 2.45, z, 2.1, 5.01, 5.38, rockTint[row % 4]);
-        const bulge = part(rock, 'leaf', rockTint[(row + 2) % 4], x - side * 0.55, 2.26, z + 0.24,
-          1.46, 2.8, 3.2, surfaces.stone);
-        bulge.rotation.set(row * 0.13, row * 0.81, side * 0.15);
-        part(rock, 'rock', 0x68758a, caveX + side * (2.1 + 0.23 * (row % 4)),
-          4.64, z - 0.45, 0.6 + row % 3 * 0.22, 1.08, 0.52, surfaces.stone).rotation.y = row * 1.07;
-      }
-      box(caveX + side * 4.12, 2.5, -30.15, 5.30, 5, 1.4, 0x6d7984);
-      for (let i = 0; i < 3; i++) {
-        part(rock, 'rock', rockTint[i], caveX + side * (1.75 + i * 0.23), 0.6 + i * 0.83, -29.7,
-          0.88, 0.81, 0.83, surfaces.stone).rotation.y = side * (0.2 + i);
+      for (let row = 0, high = front; high > caveBackZ; row++, high -= 5.3) {
+        const low = Math.max(caveBackZ, high - 5.3);
+        const atDoor = side < 0 && low < caveOpeningZ + 3 && high > caveOpeningZ - 3;
+        const x = caveX + side * (6.45 + (atDoor ? 0 : Math.sin(row * 2.8 + side) * 0.32));
+        const ranges = side < 0 ? [[low, Math.min(high, caveOpeningZ - caveOpeningWidth / 2)],
+          [Math.max(low, caveOpeningZ + caveOpeningWidth / 2), high]] : [[low, high]];
+        for (const [from, to] of ranges) {
+          if (to <= from) continue;
+          const z = (from + to) / 2;
+          box(x, wallHeight / 2, z, 2.1, wallHeight, to - from + 0.06, rockTint[row % 4]);
+          if (atDoor) continue;
+          const bulge = part(rock, 'leaf', rockTint[(row + 2) % 4], x - side * 0.55, 2.26, z + 0.24,
+            1.46, 2.8, 3.2, surfaces.stone);
+          bulge.rotation.set(row * 0.13, row * 0.81, side * 0.15);
+        }
       }
     }
-    box(caveX, 4.1, -30.12, 3.01, 1.82, 1.4, 0x778491);
-    part(rock, 'rock', 0x7e8891, caveX - 1.13, 2.93, -29.43, 0.84, 0.69, 0.71, surfaces.stone)
-      .rotation.set(0.16, 0.7, 0.36);
-    part(rock, 'rock', 0x829096, caveX + 0.97, 3.03, -29.54, 0.83, 0.67, 0.73, surfaces.stone)
-      .rotation.set(0.2, -0.4, -0.47);
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 36; i++) {
       const z = 7 - i * 1.55;
       const x = caveX + (i % 2 ? -1 : 1) * (3.05 + Math.sin(i * 0.76) * 0.74);
       part(rock, 'rock', 0x888b8b, x, -0.028, z, 0.62 + (i % 3) * 0.16, 0.039, 0.37, surfaces.stone).rotation.y = i * 1.46;
     }
     bake(rock);
-    cameraObstacles.add(rock);
+    const passage = cavePassageWalls(physics);
+    this.root.add(passage);
+    for (const obstacle of [rock, passage, this.portal.mesh]) cameraObstacles.add(obstacle);
 
     const daylight = new PointLight(0xffe8c6, 16, 13.5, 1.8);
-    daylight.position.set(caveX, 2.3, -30.5);
+    daylight.position.set(caveOpeningX - 0.2, 2.3, caveOpeningZ);
     this.root.add(this.portal.mesh, daylight);
-    const spill = new Mesh(new PlaneGeometry(4.3, 6.2),
+    const spill = new Mesh(new PlaneGeometry(6.2, 4.3),
       new MeshBasicMaterial({ color: 0xffe5ae, alphaMap: softMask, transparent: true, opacity: 0.30, depthWrite: false }));
     spill.rotation.x = -Math.PI / 2;
-    spill.position.set(caveX, 0.027, -28.73);
+    spill.position.set(caveWallX + 0.8, 0.027, caveOpeningZ);
     this.root.add(spill);
     this.mainCrystals.name = 'crystal-traps';
     this.sideCrystals.name = 'crystal-shards';

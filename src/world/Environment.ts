@@ -72,15 +72,18 @@ const trailMaterial = new MeshLambertMaterial({
   vertexColors: true, transparent: true, depthWrite: false, map: surfaces.path,
 });
 const trailSand = new Color(0xe7bf8a), trailEdge = new Color(0xcda679);
+export type VegetationExclusion = (x: number, z: number, footprint: number, elevation?: number) => boolean;
 
 export function trail(root: Group, points: readonly Point[]) {
   const curve = new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0.013, z)));
   const segments = Math.max(16, points.length * 10);
   const vertices: number[] = [], indices: number[] = [], tones: number[] = [], uv: number[] = [];
+  const stations: { x: number; z: number; width: number }[] = [];
   const across = [-1, -0.71, 0, 0.71, 1];
   for (let i = 0; i <= segments; i++) {
     const t = i / segments, point = curve.getPoint(t), tangent = curve.getTangent(t);
     const width = 0.88 + Math.sin(i * 0.36) * 0.08 + Math.sin(i * 0.21) * 0.11;
+    stations.push({ x: point.x, z: point.z, width });
     for (let k = 0; k < across.length; k++) {
       const side = across[k] * width;
       const x = point.x + tangent.z * side, z = point.z - tangent.x * side;
@@ -100,6 +103,7 @@ export function trail(root: Group, points: readonly Point[]) {
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(tones), 4));
   geometry.setIndex(indices); geometry.computeVertexNormals();
   const ribbon = new Mesh(geometry, trailMaterial);
+  ribbon.name = 'trail';
   ribbon.renderOrder = -1;
   root.add(ribbon);
   const samples = curve.getSpacedPoints(45);
@@ -114,7 +118,25 @@ export function trail(root: Group, points: readonly Point[]) {
       size, size * 0.42, size * 0.74, rand() * 6.28, rand() > 0.5 ? 0xc3bbaa : 0xbdaa92]);
   }
   instances(root, shapes.rock, pebbles, paint(0xffffff, surfaces.stone));
-  return samples;
+  // Each rendered strip sits within this distance of its center segment, including the bends and fades at its edges.
+  const strips = stations.slice(1).map(({ x, z, width }, i) => {
+    const start = stations[i], dx = x - start.x, dz = z - start.z;
+    const reach = Math.max(width, start.width) + 0.035;
+    return { start, dx, dz, lengthSquared: dx * dx + dz * dz, reach,
+      west: Math.min(x, start.x) - reach, east: Math.max(x, start.x) + reach,
+      north: Math.min(z, start.z) - reach, south: Math.max(z, start.z) + reach };
+  });
+  const west = Math.min(...strips.map(strip => strip.west)), east = Math.max(...strips.map(strip => strip.east));
+  const north = Math.min(...strips.map(strip => strip.north)), south = Math.max(...strips.map(strip => strip.south));
+  return (x: number, z: number, footprint: number) => {
+    if (x < west - footprint || x > east + footprint || z < north - footprint || z > south + footprint) return false;
+    return strips.some(strip => {
+      if (x < strip.west - footprint || x > strip.east + footprint || z < strip.north - footprint || z > strip.south + footprint) return false;
+      const dx = x - strip.start.x, dz = z - strip.start.z;
+      const along = strip.lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, (dx * strip.dx + dz * strip.dz) / strip.lengthSquared));
+      return (dx - along * strip.dx) ** 2 + (dz - along * strip.dz) ** 2 <= (strip.reach + footprint) ** 2;
+    });
+  };
 }
 
 const blossom = new CircleGeometry(1, 8);
@@ -149,15 +171,25 @@ function grassTuft() {
   return geometry;
 }
 const grassGeometry = grassTuft();
+function horizontalRadius(geometry: BufferGeometry) {
+  const vertices = geometry.getAttribute('position');
+  let radius = 0;
+  for (let i = 0; i < vertices.count; i++) radius = Math.max(radius, Math.hypot(vertices.getX(i), vertices.getZ(i)));
+  return radius;
+}
+const grassRadius = horizontalRadius(grassGeometry);
+const maxGrassScale = 1.05;
+const flowerRadius = 0.056 + 0.067;
+const flowerClearance = 0.03;
 const grassTints = [0x86a657, 0x9fb963, 0xb4c674, 0x789e63, 0x85a963];
 const wildflowerTints = [0xf7efcf, 0xffdc83, 0xe4a5b1, 0xc9b4df];
 
 type AddTrunk = (x: number, z: number, radius: number, height: number) => void;
 
-export function vegetation(root: Group, zone: Zone, path: Vector3[], cameraObstacles: Set<Object3D>, addTrunk: AddTrunk) {
+export function vegetation(root: Group, zone: Zone, excluded: VegetationExclusion, cameraObstacles: Set<Object3D>, addTrunk: AddTrunk) {
   const rand = random(4937);
-  for (const mesh of forestTrees(root, zone.trees, rand, false, addTrunk)) cameraObstacles.add(mesh);
-  return groundCover(root, zone.bounds, zone.ground, rand, 1.06, path);
+  for (const mesh of forestTrees(root, zone.trees, rand, false, addTrunk, excluded)) cameraObstacles.add(mesh);
+  return groundCover(root, zone.bounds, zone.ground, rand, 1.06, excluded);
 }
 
 export type GroundCoverBatch = { mesh: InstancedMesh; capacity: number; partsPerPlant: number };
@@ -168,11 +200,26 @@ export function setGroundCoverDensity(batches: readonly GroundCoverBatch[], dens
 }
 
 export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['ground'],
-  rand: () => number, density: number, path: readonly Vector3[] = []): GroundCoverBatch[] {
-  const [left, right] = bounds;
+  rand: () => number, density: number, excluded: VegetationExclusion): GroundCoverBatch[] {
+  const [left, right, north, south] = bounds;
   const length = dry.reduce((total, [north, south]) => total + south - north, 0);
   if (length === 0) return [];
   const blades: Instance[] = [], stems: Instance[] = [], petals: Instance[] = [], flowerCenters: Instance[] = [];
+  const cellSize = 0.5, columns = Math.ceil((right - left) / cellSize) + 3;
+  const flowerCells = new Map<number, Point[]>();
+  const column = (x: number) => Math.floor((x - left) / cellSize);
+  const row = (z: number) => Math.floor((z - north) / cellSize);
+  const nearFlower = (x: number, z: number, footprint: number) => {
+    const reach = footprint + flowerRadius + flowerClearance;
+    const first = column(x - reach), last = column(x + reach), lastRow = row(z + reach), squared = reach * reach;
+    for (let j = row(z - reach); j <= lastRow; j++) for (let i = first; i <= last; i++) {
+      const cell = flowerCells.get(j * columns + i);
+      if (cell?.some(([fx, fz]) => (x - fx) ** 2 + (z - fz) ** 2 < squared)) return true;
+    }
+    return false;
+  };
+  // Give flowers a margin from chunk edges so that neighboring chunks cannot grow grass into them.
+  const boundaryMargin = maxGrassScale * grassRadius + flowerRadius + flowerClearance;
   const positionZ = (offset: number) => {
     for (const [north, south] of dry) {
       if (offset < south - north) return north + offset;
@@ -185,13 +232,20 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
     const x = left + rand() * (right - left), z = positionZ(rand() * length);
     const patch = tileNoise((x + z * 0.37) / 775, z / 775, 137, 119);
     if (rand() > 0.12 + 0.78 * smooth(patch, 0.27, 0.67)) continue;
-    if (!clearsCedarPeak(x, z, 0) || path.some(point => (point.x - x) ** 2 + (point.z - z) ** 2 < 1.02 ** 2)) continue;
-    const s = 0.43 + rand() * 0.62;
-    blades.push([x, 0.008, z, s, s * (1.02 + rand() * 0.47), s, rand() * 6.28,
-      grassTints[Math.floor(rand() * grassTints.length)]]);
+    if (!clearsCedarPeak(x, z, 0)) continue;
+    const s = 0.43 + rand() * (maxGrassScale - 0.43);
+    const tuft: Instance = [x, 0.008, z, s, s * (1.02 + rand() * 0.47), s, rand() * 6.28,
+      grassTints[Math.floor(rand() * grassTints.length)]];
+    if (!excluded(x, z, s * grassRadius)) blades.push(tuft);
     if (i % 8 !== 0) continue;
     const h = 0.23 + rand() * 0.24, bearing = rand() * Math.PI * 2;
     const tint = wildflowerTints[Math.floor(rand() * wildflowerTints.length)];
+    if (Math.min(x - left, right - x, z - north, south - z) < boundaryMargin
+      || excluded(x, z, flowerRadius) || nearFlower(x, z, flowerRadius)) continue;
+    const key = row(z) * columns + column(x);
+    const cell = flowerCells.get(key);
+    if (cell) cell.push([x, z]);
+    else flowerCells.set(key, [[x, z]]);
     stems.push([x, h / 2, z, 0.015, h, 0.015, 0, 0x688b55]);
     flowerCenters.push([x, h + 0.021, z, 0.035, 0.030, 0.035, 0, 0xeab354]);
     for (let j = 0; j < 5; j++) {
@@ -201,7 +255,7 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
   }
 
   const batches = [
-    instances(root, grassGeometry, blades, grassMaterial),
+    instances(root, grassGeometry, blades.filter(([x, , z, scale]) => !nearFlower(x, z, scale * grassRadius)), grassMaterial),
     instances(root, flowerStem, stems),
     instances(root, blossom, flowerCenters),
     instances(root, blossom, petals),
@@ -465,6 +519,7 @@ for (let i = 0; i < shrubPositions.count; i++) {
   const x = shrubPositions.getX(i), y = shrubPositions.getY(i), z = shrubPositions.getZ(i);
   shrubPositions.setXYZ(i, x + y * 0.25, Math.max(y, -0.5) + 0.16 * x, z * (1 + x * 0.21));
 }
+const shrubRadius = horizontalRadius(shrubCrown);
 const crownColors = {
   oak: [0x83a653, 0x779953, 0x95b061, 0x749c59],
   birch: [0xa4ba68, 0x8ea75c, 0x9cb662, 0x85a45b],
@@ -472,7 +527,8 @@ const crownColors = {
   pine: [0x548466, 0x658f6b, 0x75996b],
 } as const;
 
-export function forestTrees(root: Group, trees: readonly Point[], rand: () => number, wild: boolean, addTrunk: AddTrunk) {
+export function forestTrees(root: Group, trees: readonly Point[], rand: () => number, wild: boolean, addTrunk: AddTrunk,
+  excluded: VegetationExclusion) {
   if (!trees.length) return [];
   const trunks: Instance[] = [], birches: Instance[] = [], pines: Instance[] = [], crowns: Instance[] = [];
   const conifers: Instance[] = [], bushes: Instance[] = [];
@@ -483,15 +539,16 @@ export function forestTrees(root: Group, trees: readonly Point[], rand: () => nu
     const scale = (wild ? 0.91 + rand() * 0.65 : 0.84 + rand() * 0.38) * 1.18;
     const height = (kind === 'birch' ? 4.48 : 3.75) * scale;
     const width = (kind === 'birch' ? 0.225 : 0.34) * scale;
-    addTrunk(x, z, width * 0.93, height);
+    const trunkClear = !excluded(x, z, width * 1.10);
+    if (trunkClear) addTrunk(x, z, width * 0.93, height);
     const bark = kind === 'birch' ? 0xf5ead7 : kind === 'pine' ? 0x997a60 : 0xa77b5c;
     const trunkBatch = kind === 'birch' ? birches : kind === 'pine' ? pines : trunks;
-    trunkBatch.push([x, height * 0.5, z, width, height, width, angle, bark]);
+    if (trunkClear) trunkBatch.push([x, height * 0.5, z, width, height, width, angle, bark]);
     const colors = crownColors[kind];
     if (kind === 'pine') {
       for (let i = 0; i < colors.length; i++) {
         const size = (1.46 - i * 0.33) * scale;
-        conifers.push([x + Math.cos(angle) * 0.16 * i * scale, (2.81 + i * 1.08) * scale, z + Math.sin(angle) * 0.11 * i * scale,
+        if (trunkClear) conifers.push([x + Math.cos(angle) * 0.16 * i * scale, (2.81 + i * 1.08) * scale, z + Math.sin(angle) * 0.11 * i * scale,
           size, (1.16 + i * 0.06) * scale, size * 0.96, angle + i * 0.78, colors[i]]);
       }
     } else {
@@ -502,14 +559,15 @@ export function forestTrees(root: Group, trees: readonly Point[], rand: () => nu
         const spread = i === 0 ? 0 : (0.74 + rand() * 0.48) * scale * slender;
         const lift = i === 0 ? crownLift : 0.17 + rand() * 0.65;
         const size = (i === 0 ? 1.48 : 1.12 + i * 0.047) * scale;
-        crowns.push([x + Math.cos(bearing) * (spread + crownLean), height + lift * scale, z + Math.sin(bearing) * spread,
+        if (trunkClear) crowns.push([x + Math.cos(bearing) * (spread + crownLean), height + lift * scale, z + Math.sin(bearing) * spread,
           size * slender, size * (kind === 'birch' ? 0.96 : 0.82), size * slender * 0.93, bearing, colors[i]]);
       }
     }
     if (rand() > 0.25) {
       const dx = Math.sin(angle) * 0.87, dz = Math.cos(angle) * 0.87;
-      bushes.push([x + dx, 0.23, z + dz, 0.59, 0.43, 0.51, angle, 0x769e60],
-        [x + dx * 1.2 + dz * 0.42, 0.16, z + dz * 1.2 - dx * 0.42, 0.43, 0.31, 0.36, angle + 1, 0x8aaa68]);
+      const cluster: Instance[] = [[x + dx, 0.23, z + dz, 0.59, 0.43, 0.51, angle, 0x769e60],
+        [x + dx * 1.2 + dz * 0.42, 0.16, z + dz * 1.2 - dx * 0.42, 0.43, 0.31, 0.36, angle + 1, 0x8aaa68]];
+      for (const shrub of cluster) if (!excluded(shrub[0], shrub[2], shrubRadius * Math.max(shrub[3], shrub[5]))) bushes.push(shrub);
     }
   }
   const stems = new Group(), canopies = new Group();
@@ -520,7 +578,7 @@ export function forestTrees(root: Group, trees: readonly Point[], rand: () => nu
   if (birches.length) instances(stems, birchTrunk, birches, paint(0xffffff, surfaces.birch)).name = 'birch-trunks';
   if (crowns.length) instances(canopies, treeLeaves, crowns).name = 'tree-crowns';
   if (conifers.length) instances(canopies, pineCrown, conifers).name = 'pine-crowns';
-  if (bushes.length) instances(root, shrubCrown, bushes);
+  if (bushes.length) instances(root, shrubCrown, bushes).name = 'forest-shrubs';
   stems.userData.cameraBounds = new Box3().setFromObject(stems);
   canopies.userData.cameraBounds = new Box3().setFromObject(canopies);
   return [stems, canopies];

@@ -39,8 +39,8 @@ export class OrbitCamera {
     this.currentDistance = this.distance;
     this.update(point, 0, true);
   }
-  turnThroughOpening(point: Vector3) {
-    this.yaw += Math.PI;
+  turnThroughOpening(point: Vector3, rotation: number) {
+    this.yaw -= rotation;
     this.update(point, 0, true);
   }
 

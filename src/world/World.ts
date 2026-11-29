@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight,
-  LineBasicMaterial, LineSegments, MathUtils, Mesh, Scene, Vector3,
+  LineBasicMaterial, LineSegments, MathUtils, Mesh, PlaneGeometry, Scene, Vector3,
 } from 'three';
 import { Cave } from './Cave';
 import { AnimalVisual } from './AnimalVisual';
@@ -16,9 +16,9 @@ import type { Resources } from '../core/Resources';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
-import { flowerModel, joint, part } from './Models';
+import { flowerModel, joint, paint, part } from './Models';
 import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, updateWater, vegetation } from './Environment';
-import type { GroundCoverBatch } from './Environment';
+import type { GroundCoverBatch, VegetationExclusion } from './Environment';
 import { bake } from './Batch';
 import { surfaces } from './Textures';
 import { Wilderness } from './Wilderness';
@@ -30,13 +30,15 @@ import { stoneFootprintArea } from '../content/stoneShapes';
 
 const daylight = { sky: 0xfff3df, bounce: 0xc4cdd1, ambient: 1.66, sun: 1.76, near: 25, far: 72 };
 const wildflowerScale = 1.18;
-const stoneSinkDuration = 1.5;
+const markerRadius = 0.74;
+const gardenAt: Point = [glade.npcs[0].at[0] - 2.4, glade.npcs[0].at[1]];
+const bedWidth = 4.4, bedDepth = 1.6, bedOffsets = [3.0, 5.6];
+const stoneSinkDuration = 1;
 const stoneRiseDuration = 1.20;
-const submergedDepth = 1.52;
+const stoneSinkCurve = 1.45;
 
 type PlacedFlower = { id: string; root: Group; picked: number | null; elevation: number };
-type SinkingStone = { model: Group; collider: Collider; height: number; level: number; previous: number; progress: number;
-  submergence: number };
+type SinkingStone = { model: Group; collider: Collider; depthToWater: number; height: number; level: number; previous: number; progress: number };
 const riverStones = river.obstacles.filter(stone => stone.look === 'stone');
 const sinksBySize = new Set(riverStones.map(stone => ({ id: stone.id, area: stoneFootprintArea(stone) }))
   .sort((a, b) => a.area - b.area).slice(0, 11).map(stone => stone.id));
@@ -67,21 +69,41 @@ export class World {
   constructor(private readonly physics: PhysicsWorld, private readonly resources?: Resources) {
     this.scene.background = new Color(horizonColor);
     this.scene.fog = new Fog(horizonColor, daylight.near, daylight.far);
-    this.wilderness = new Wilderness(this.root, physics, this.cameraObstacles);
     this.sun.position.set(-16, 29, 16);
     this.scene.add(this.ambient, this.sun, this.root);
     this.physicsLines.visible = false; this.physicsLines.frustumCulled = false;
     this.scene.add(this.physicsLines);
     scenery(this.root);
+    const paths = zones.flatMap(zone => zone.paths.map(points => trail(this.root, points)));
+    const clearings = zones.flatMap(zone => [
+      ...zone.flowers.map(({ at, elevation = 0 }) => ({ at, elevation, radius: 0.56 })),
+      ...zone.checkpoints.filter(checkpoint => checkpoint.radius > 0).map(({ at, elevation = 0 }) => ({ at, elevation, radius: markerRadius })),
+    ]);
+    clearings.push(...hungryPlants.map(({ at }) => ({ at, elevation: 0, radius: 0.98 })));
+    const [west, east, north, south] = worldBounds;
+    const excludesVegetation: VegetationExclusion = (x, z, footprint, elevation = 0) => {
+      const reach = footprint + 0.035;
+      const buffer = reach + 1;
+      if (x < west - buffer || x > east + buffer || z < north - buffer || z > south + buffer) return false;
+      if (clearings.some(spot => Math.abs(spot.elevation - elevation) < 0.15
+        && (x - spot.at[0]) ** 2 + (z - spot.at[1]) ** 2 <= (spot.radius + reach) ** 2)) return true;
+      if (elevation !== 0) return false;
+      if (paths.some(path => path(x, z, footprint))) return true;
+      const dx = Math.max(0, Math.abs(x - gardenAt[0]) - bedWidth / 2);
+      return dx <= reach && bedOffsets.some(offset => {
+        const dz = Math.max(0, Math.abs(z - gardenAt[1] - offset) - bedDepth / 2);
+        return dx * dx + dz * dz <= reach * reach;
+      });
+    };
+    this.wilderness = new Wilderness(this.root, physics, this.cameraObstacles, excludesVegetation);
     for (const zone of zones) {
       const [left, right] = zone.bounds;
       for (const [north, south] of zone.ground) {
         ground(this.root, zone, north, south);
         this.physics.box((left + right) / 2, -0.6, (north + south) / 2, right - left, 1.2, south - north, 'ground');
       }
-      const path = zone.paths.flatMap(points => trail(this.root, points));
       const trees = zone.trees.filter(([x, z]) => clearsCedarPeak(x, z));
-      this.foliage.push(...vegetation(this.root, { ...zone, trees }, path, this.cameraObstacles, (x, z, radius, height) => {
+      this.foliage.push(...vegetation(this.root, { ...zone, trees }, excludesVegetation, this.cameraObstacles, (x, z, radius, height) => {
         this.physics.characterBody(x, z, radius, height);
         this.root.add(shadow(x, z, 1.18, 0.86));
       }));
@@ -106,7 +128,7 @@ export class World {
     }
 
     this.garden();
-    this.peak = cedarPeak(this.root, this.physics);
+    this.peak = cedarPeak(this.root, this.physics, excludesVegetation);
     for (const obstacle of this.peak.cameraObstacles) this.cameraObstacles.add(obstacle);
     this.cavern = new Cave(this.physics, this.cameraObstacles);
     this.scene.add(this.cavern.root);
@@ -159,8 +181,9 @@ export class World {
       this.syncPlantHead(plant, this.plantHeads[i]);
     });
   }
-  swing(position: Vector3, feet: number, facing: number) {
-    if (feet > 1.04) return;
+  swing(position: Vector3, feet: number, facing: number, player?: Collider) {
+    const contact = player && this.physics.bladeContact(position, feet, facing, player);
+    if (this.inside || feet > 1.04) return !!contact;
     const { x, z } = position;
     let nearest = Infinity;
     let strike: (() => void) | undefined;
@@ -179,14 +202,25 @@ export class World {
       }
     }
     strike?.();
+    return strike !== undefined || !!contact;
   }
 
-  updatePlants(dt: number, position: Vector3, halfHeight: number, vulnerable: boolean, shieldFacing?: number) {
+  updatePlants(dt: number, position: Vector3, halfHeight: number, vulnerable: boolean, shieldFacing?: number,
+    sound?: (kind: 'warning' | 'lunge' | 'snap' | 'shield') => void) {
     let caught = false;
     for (const [i, plant] of this.plants.entries()) {
+      const phase = plant.phase;
       const bite = plant.step(dt, position.x, position.y - halfHeight, position.z, vulnerable && !caught);
+      if (phase !== plant.phase) {
+        if (plant.phase === 'windup') sound?.('warning');
+        if (plant.phase === 'bite' && distance(position.x, position.z, plant.at) < 8) sound?.('lunge');
+        if (phase === 'bite' && !bite && distance(position.x, position.z, plant.at) < 8) sound?.('snap');
+      }
       if (bite) {
-        if (shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)) plant.deflect();
+        if (shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)) {
+          plant.deflect();
+          sound?.('shield');
+        }
         else caught = true;
       }
       this.syncPlantHead(plant, this.plantHeads[i]);
@@ -209,12 +243,17 @@ export class World {
   }
 
   private garden() {
-    const [x, z] = glade.npcs[0].at;
-    const garden = joint(this.root, 'pip-garden', x - 2.4, 0, z);
-    const width = 4.4, depth = 1.6, height = 0.34, plank = 0.12;
-    for (const [row, offset] of [3.0, 5.6].entries()) {
+    const [x, z] = gardenAt;
+    const garden = joint(this.root, 'pip-garden', x, 0, z);
+    const width = bedWidth, depth = bedDepth, height = 0.34, plank = 0.12, soilHeight = 0.28;
+    const soilGeometry = new PlaneGeometry(width - 2 * plank, depth - 2 * plank).rotateX(-Math.PI / 2);
+    const soilMaterial = paint(0x9f7b5e, surfaces.path);
+    for (const [row, offset] of bedOffsets.entries()) {
       const bed = joint(garden, 'raised-bed', 0, 0, offset);
-      part(bed, 'box', 0x9f7b5e, 0, 0.14, 0, width, 0.28, depth, surfaces.path);
+      const soil = new Mesh(soilGeometry, soilMaterial);
+      soil.name = 'bed-soil';
+      soil.position.y = soilHeight;
+      bed.add(soil);
       for (const side of [-1, 1]) {
         part(bed, 'box', 0xc8a581, 0, height / 2, side * (depth - plank) / 2, width, height, plank, surfaces.wood);
         part(bed, 'box', 0xb8926e, side * (width - plank) / 2, height / 2, 0, plank, height, depth - 2 * plank, surfaces.wood);
@@ -225,7 +264,7 @@ export class World {
         const plant = flowerModel((i + row) % 3 ? 'blue' : 'yellow');
         plant.scale.setScalar(0.43 + (i % 3) * 0.065);
         plant.rotation.y = i * 1.4;
-        plant.position.set(-1.68 + i % 5 * 0.83 + 0.045 * Math.sin(i * 3), 0.28, i < 5 ? -0.32 : 0.32);
+        plant.position.set(-1.68 + i % 5 * 0.83 + 0.045 * Math.sin(i * 3), soilHeight, i < 5 ? -0.32 : 0.32);
         bed.add(plant);
       }
     }
@@ -250,7 +289,7 @@ export class World {
   }
   private restPoint([x, z]: Point, elevation = 0) {
     const marker = joint(this.root, 'resting-spot', x, elevation, z);
-    part(marker, 'cylinder', 0x8d9681, 0, 0.021, 0, 0.74, 0.058, 0.74);
+    part(marker, 'cylinder', 0x8d9681, 0, 0.021, 0, markerRadius, 0.058, markerRadius);
     part(marker, 'cylinder', 0xbac3a7, 0, 0.053, 0, 0.63, 0.02, 0.63);
     for (let i = 0; i < 6; i++) {
       const a = i * Math.PI / 3;
@@ -269,7 +308,7 @@ export class World {
       const collider = this.physics.propBody(x, z, stone.vertices);
       model.add(stone.model);
       if (sinks) {
-        this.sinkingStones.push({ model, collider, height: h, level: 0, previous: 0, progress: 0, submergence: 0 });
+        this.sinkingStones.push({ model, collider, depthToWater: h - water.surface + 0.001, height: h, level: 0, previous: 0, progress: 0 });
       }
       return;
     }
@@ -300,8 +339,12 @@ export class World {
   }
 
   inWater(position: Vector3, halfHeight: number) {
-    return position.y - halfHeight < water.surface + 0.035 && position.z > water.north && position.z < water.south;
+    if (position.z <= water.north || position.z >= water.south) return false;
+    if (this.riddenStone) return this.riddenStone.progress >= 1 - 1e-7;
+    return position.y - halfHeight < water.surface + 0.035;
   }
+
+  get onSinkingStone() { return this.riddenStone !== undefined; }
 
   moveRiverStones(dt: number, position: Vector3, feet: number, grounded: boolean, drowning: boolean) {
     let carried = 0;
@@ -313,12 +356,11 @@ export class World {
       const near = Math.abs(x - stone.model.position.x) < 1.55 && Math.abs(z - stone.model.position.z) < 1.55;
       const sinkingTogether = near && stone === drowningStone;
       const aboard = sinkingTogether || near && grounded && !drowning && this.physics.edgeFooting(stone.collider, x, feet, z);
-      if (!aboard && stone.progress === 0 && stone.submergence === 0) continue;
-      stone.progress = MathUtils.clamp(stone.progress + dt * (aboard ? 1 / stoneSinkDuration : -1 / stoneRiseDuration), 0, 1);
-      stone.submergence = MathUtils.clamp(stone.submergence + dt * (sinkingTogether ? 1 / 0.48 : -1 / stoneRiseDuration), 0, 1);
-      const depth = stone.height - water.surface - 0.024;
-      stone.level = -depth * stone.progress ** 1.45 - 0.046 * MathUtils.smoothstep(stone.progress, 0.987, 1)
-        - submergedDepth * stone.submergence;
+      if (!aboard && stone.progress === 0) continue;
+      stone.progress = Math.max(0, stone.progress + dt * (aboard ? 1 / stoneSinkDuration : -1 / stoneRiseDuration));
+      // Below the surface, continue at the speed at which the top entered the water.
+      const depth = stone.progress <= 1 ? stone.progress ** stoneSinkCurve : 1 + stoneSinkCurve * (stone.progress - 1);
+      stone.level = -stone.depthToWater * depth;
       // The controller has finished its sweep. Move the collider and its rider before the physics step.
       stone.collider.setTranslation({ x: stone.model.position.x, y: stone.level, z: stone.model.position.z });
       if (aboard) {
@@ -363,7 +405,7 @@ export class World {
     for (const animal of this.animals) animal.update(dt, time);
     this.flowers.forEach(({ root, picked, elevation }, i) => {
       if (!root.visible) return;
-      root.rotation.y = Math.sin(time * 1.3 + i) * 0.17;
+      if (elevation === 0) root.rotation.y = Math.sin(time * 1.3 + i) * 0.17;
       if (picked !== null) {
         const progress = Math.min(1, (time - picked) / 0.29);
         root.position.y = elevation + progress * 0.45;

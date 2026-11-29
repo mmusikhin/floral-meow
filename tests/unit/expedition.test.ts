@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { caveCreatures, caveCrystals, caveEntry, caveExit, caveOpeningZ, caveX, forestOpening, forestPosition } from '../../src/content/cave';
+import { caveCreatures, caveCrystals, caveEntry, caveExit, caveOpeningX, caveOpeningZ, forestOpening, forestOutward, forestPosition } from '../../src/content/cave';
 import { fish } from '../../src/content/fish';
+import { water } from '../../src/content/world';
+import { riverAmbience } from '../../src/core/Audio';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
 import { Fishing, castDuration, findCastTarget, reelDuration } from '../../src/systems/Fishing';
+
+it('plays the river loudest above the water, quieter on both banks and silently in the cave', () => {
+  const overWater = (water.north + water.south) / 2;
+  expect(riverAmbience(overWater, false)).toBe(1);
+  expect(riverAmbience(overWater, true)).toBe(0);
+  for (const [edge, outward] of [[water.north, -1], [water.south, 1]]) {
+    const near = riverAmbience(edge + outward * 2, false);
+    const far = riverAmbience(edge + outward * 10, false);
+    expect(near).toBeLessThan(1);
+    expect(near).toBeGreaterThan(far);
+    expect(far).toBeGreaterThan(0);
+    expect(riverAmbience(edge + outward * 25, false)).toBe(0);
+  }
+});
 
 it('aims a cast along the kitten’s heading on stones and from the bank', () => {
   expect(findCastTarget([0.75, -37.82], 0)).toEqual([0.75, -35.42]);
@@ -20,10 +36,12 @@ it('aims a cast along the kitten’s heading on stones and from the bank', () =>
 describe('Hush Cave', () => {
   it('recognizes the full doorway even during a jump and maps it to the forest', () => {
     const cave = new CaveChallenge();
-    expect(cave.step(1 / 60, caveX + 1.08, caveOpeningZ + 0.02, 0)).toBeUndefined();
-    expect(cave.step(1 / 60, caveX + 1.08, caveOpeningZ - 0.02, 1.82)).toBe('exit');
-    expect(forestPosition(caveX + 1.08, caveOpeningZ - 0.02)[0]).toBeCloseTo(forestOpening[0] - 1.08);
-    expect(forestPosition(caveX + 1.08, caveOpeningZ - 0.02)[1]).toBeCloseTo(forestOpening[1] + 0.02);
+    expect(cave.step(1 / 60, caveOpeningX + 0.02, caveOpeningZ + 1.08, 0)).toBeUndefined();
+    expect(cave.step(1 / 60, caveOpeningX - 0.02, caveOpeningZ + 1.08, 1.82)).toBe('exit');
+    const [x, z] = forestPosition(caveOpeningX - 0.02, caveOpeningZ + 1.08);
+    const dx = x - forestOpening[0], dz = z - forestOpening[1];
+    expect(dx * forestOutward[0] + dz * forestOutward[1]).toBeCloseTo(0.02);
+    expect(dx * forestOutward[1] - dz * forestOutward[0]).toBeCloseTo(1.08);
   });
   it('attacks on the first crystal contact and lets the player jump clear of it', () => {
     const cave = new CaveChallenge();

@@ -1,17 +1,19 @@
-import { MathUtils, Mesh, PerspectiveCamera, Plane, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget } from 'three';
+import { MathUtils, Mesh, PerspectiveCamera, Plane, Quaternion, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget } from 'three';
 import type { Scene, WebGLRenderer } from 'three';
-import { caveOpeningZ, caveX, forestOpening, forestPosition } from '../content/cave';
+import { caveExitTurn, caveOpeningX, caveOpeningZ, forestOpening, forestOutward, forestPosition } from '../content/cave';
+import { cavePassagePane } from './CavePassage';
 
-const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
+const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), caveExitTurn);
 // Keep the part of the outdoor scene on the forest side of the opening.
-const clipping = [new Plane(new Vector3(0, 0, 1), -forestOpening[1])];
+const clipping = [new Plane(new Vector3(forestOutward[0], 0, forestOutward[1]),
+  -forestOpening[0] * forestOutward[0] - forestOpening[1] * forestOutward[1])];
 
 export class CavePortal {
   private readonly buffer = new WebGLRenderTarget(1, 1);
   private readonly viewport = new Vector2();
   private readonly outside = new PerspectiveCamera();
   private readonly direction = new Vector3();
-  readonly mesh = new Mesh(new PlaneGeometry(3.14, 3.28), new ShaderMaterial({
+  readonly mesh = new Mesh(cavePassagePane(true), new ShaderMaterial({
     uniforms: { forest: { value: this.buffer.texture }, viewport: { value: this.viewport }, viewBlend: { value: 0 } },
     vertexShader: `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
@@ -30,16 +32,18 @@ export class CavePortal {
 
   constructor() {
     this.mesh.name = 'forest-opening';
-    this.mesh.position.set(caveX, 1.62, caveOpeningZ);
+    this.mesh.position.set(caveOpeningX, 0, caveOpeningZ);
+    this.mesh.rotation.y = Math.PI / 2;
   }
 
   visibleFrom(camera: PerspectiveCamera) {
-    const ahead = camera.position.z - caveOpeningZ;
+    const ahead = camera.position.x - caveOpeningX;
     camera.getWorldDirection(this.direction);
-    const facingOpening = this.direction.x * (caveX - camera.position.x) + this.direction.y * (1.55 - camera.position.y)
-      - this.direction.z * ahead > 0;
-    const showView = ahead > 0 && ahead < 18 && facingOpening;
-    this.mesh.material.uniforms.viewBlend.value = showView ? 1 - MathUtils.smoothstep(ahead, 12, 18) : 0;
+    const offsetZ = caveOpeningZ - camera.position.z;
+    const facingOpening = -this.direction.x * ahead + this.direction.y * (1.16 - camera.position.y) + this.direction.z * offsetZ > 0;
+    const distance = Math.hypot(ahead, offsetZ);
+    const showView = ahead > 0 && distance < 18 && facingOpening;
+    this.mesh.material.uniforms.viewBlend.value = showView ? 1 - MathUtils.smoothstep(distance, 12, 18) : 0;
     return showView;
   }
 

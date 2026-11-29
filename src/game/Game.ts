@@ -1,10 +1,10 @@
 import { ACESFilmicToneMapping, MathUtils, Vector3, WebGLRenderer } from 'three';
 import { Resources } from '../core/Resources';
-import { Audio } from '../core/Audio';
+import { Audio, riverAmbience } from '../core/Audio';
 import { GameLoop } from '../core/GameLoop';
 import { Input } from '../core/Input';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
-import { PlayerController, swingContactTime } from '../player/PlayerController';
+import { PlayerController } from '../player/PlayerController';
 import { PlayerVisual } from '../player/PlayerVisual';
 import { OrbitCamera } from '../player/OrbitCamera';
 import { World, distance } from '../world/World';
@@ -12,8 +12,8 @@ import { shadow } from '../world/Environment';
 import { checkpoints, flowers, glade, gladeEntry, npcs, quests, nearBank, reachedCheckpoint, riverBankAt, start, water } from '../content/world';
 import type { NPC, Point } from '../content/types';
 import { accessoryChoices, rewardGroups, slotKeys } from '../content/equipment';
-import { caveEntry, caveExit, caveMouth, forestPosition } from '../content/cave';
-import { insideSummitOpening, summit } from '../content/mountain';
+import { atCaveEntrance, caveEntry, caveExitTurn, caveMouth, caveOpeningZ, caveReturn, forestPosition } from '../content/cave';
+import { insideSummitOpening, summit, summitDropAt } from '../content/mountain';
 import { CaveChallenge } from '../systems/CaveChallenge';
 import { findCastTarget, Fishing } from '../systems/Fishing';
 import { FishingVisual } from '../world/FishingVisual';
@@ -24,8 +24,12 @@ import type { Settings } from '../systems/Progress';
 import { nearestPoint, nearestTarget } from '../systems/Interaction';
 import { UI } from '../ui/UI';
 import type { Marker } from '../ui/Minimap';
-import { playerModel, profiles, shortcuts } from './GameConfig';
+import { playerModel, profiles, shortcuts, STEP, tripTiming } from './GameConfig';
 import type { Quality } from './GameConfig';
+
+const riverDrowning = { fadeStart: 0.12, duration: 0.57 };
+const stoneDrowning = { fadeStart: 0, duration: 0.38 };
+const caveArrivalFadeTime = 0.22;
 
 export class Game {
   private readonly ui: UI;
@@ -40,8 +44,10 @@ export class Game {
   private readonly rodTip = new Vector3();
   private readonly cameraPoint = new Vector3();
   private collapse: { elapsed: number; y: number } | null = null;
+  private caveArrivalFade = 0;
   private insideCave = false;
   private riverBank = nearBank;
+  private drowning = riverDrowning;
   private readonly camera: OrbitCamera;
   private readonly world: World;
   private readonly audio: Audio;
@@ -55,6 +61,7 @@ export class Game {
   private time = 0;
   private mapTime = 1;
   private averageFrame = 0;
+  private footTravel = 0;
   private debugVisible = false;
   private readonly debugAllowed = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
 
@@ -63,8 +70,8 @@ export class Game {
     this.settings = save.settings; this.log = new QuestLog(save.progress);
     this.audio = new Audio(this.settings);
     this.ui = new UI(root, action => this.action(action), (key, value) => this.setting(key, value),
-      index => { if (this.started && this.ui.modal === 'none') this.selectSlot(index); });
-    this.input = new Input(this.ui.surface, code => this.closeFromShortcut(code));
+      index => { if (this.started && this.ui.modal === 'none') this.selectSlot(index, true); }, () => this.audio.play('ui'));
+    this.input = new Input(this.ui.surface, code => this.closeFromShortcut(code), () => this.heldItem === 'sword');
     this.renderer = new WebGLRenderer({ canvas: this.ui.surface, antialias: this.settings.quality !== 'low', powerPreference: 'low-power' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.93;
@@ -87,17 +94,17 @@ export class Game {
     };
     window.addEventListener('blur', () => {
       onFocus();
-      if (this.started && this.ui.modal === 'none') this.pause();
+      if (this.started && this.ui.modal === 'none') this.pause(false);
     });
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', () => {
       onFocus(); this.audio.apply(document.hidden);
-      if (document.hidden && this.started && this.ui.modal === 'none') this.pause();
+      if (document.hidden && this.started && this.ui.modal === 'none') this.pause(false);
     });
     window.addEventListener('resize', this.resize);
     this.ui.surface.addEventListener('webglcontextlost', event => {
       event.preventDefault(); onFocus();
-      if (this.ui.modal === 'none') this.pause();
+      if (this.ui.modal === 'none') this.pause(false);
     });
     this.configureDebug();
     this.loop.start();
@@ -135,8 +142,9 @@ export class Game {
     this.ui.setInventory([...this.log.progress.rewards, this.log.hasRod ? 'rod' : null],
       this.selectedSlot, this.log.inventory.flowers, this.log.hasRod);
   }
-  private selectSlot(index: number) {
-    if (this.fishing.phase === 'reeling') return;
+  private selectSlot(index: number, fromControl = false) {
+    if (this.fishing.phase === 'reeling' || fromControl && this.insideCave && this.player.blocked) return;
+    if (fromControl) this.audio.play('equip');
     if (this.selectedSlot !== index) this.player.attackTimer = 0;
     this.selectedSlot = index;
     if (this.heldItem !== 'rod') this.fishing.cancel();
@@ -151,9 +159,12 @@ export class Game {
     this.teleport(this.log.progress.checkpoint);
     this.refreshHud();
   }
-  private teleport(id: string, exit?: { at: Point; facing: number }) {
+  private teleport(id: string, exit?: { at: Point; facing: number }, feet?: number) {
     const point = checkpoints.find(point => point.id === id) ?? start;
+    this.caveArrivalFade = 0;
+    this.footTravel = 0;
     this.insideCave = id === caveEntry.id;
+    this.audio.setCave(this.insideCave);
     this.cave.reset();
     this.ui.setPrompt();
     this.fishing.cancel();
@@ -161,9 +172,9 @@ export class Game {
     const at = exit?.at ?? point.at;
     if (!this.insideCave) this.riverBank = riverBankAt(at[1]) ?? this.riverBank;
     this.world.streamAt(...at);
-    this.player.teleport(at[0], at[1], exit?.facing ?? point.facing,
-      point.elevation === undefined ? undefined : point.elevation + this.player.height + 0.065);
-    if (exit) this.camera.turnThroughOpening(this.player.position);
+    const height = feet ?? point.elevation;
+    this.player.teleport(at[0], at[1], exit?.facing ?? point.facing, height === undefined ? undefined : height + this.player.height + 0.065);
+    if (exit) this.camera.turnThroughOpening(this.player.position, caveExitTurn);
     else this.camera.reset(this.player.position, point.facing, point.cameraPitch);
   }
 
@@ -172,6 +183,7 @@ export class Game {
     if (action === 'begin') {
       this.started = true; this.input.enabled = true; this.ui.started(true);
       this.audio.unlock();
+      this.audio.play('begin');
       if (this.log.pendingReward >= 0 || this.log.hazelComplete && !this.log.hasRod) {
         this.freeze();
         this.restorePointerLock = true;
@@ -180,15 +192,17 @@ export class Game {
       } else this.input.lock();
     } else if (action === 'music') {
       this.setting('music', !this.settings.music);
+      this.audio.play('ui');
       if (this.ui.modal === 'pause') this.ui.pause(this.settings);
     } else if (action === 'pause') this.pause();
     else if (action === 'book') this.openBook();
     else if (action === 'close' || action === 'resume') this.close(true);
-    else if (action === 'newGame') this.ui.confirm();
+    else if (action === 'newGame') { this.audio.play('menu'); this.ui.confirm(); }
     else if (action === 'cancel') this.pause();
     else if (action === 'reset') {
       this.log = new QuestLog(fresh()); this.applySave(); this.save();
       this.ui.clearToast(); this.ui.fade(0); this.close();
+      this.audio.play('begin');
     }
   }
   private freeze() {
@@ -200,13 +214,15 @@ export class Game {
     this.input.clear();
     this.ui.setPrompt();
   }
-  private pause() {
+  private pause(audible = true) {
     if (this.collapse) return;
+    if (audible) this.audio.play('menu');
     this.freeze();
     this.ui.pause(this.settings);
   }
   private openBook() {
     if (!this.log.hasRod || !this.started || this.collapse) return;
+    this.audio.play('book');
     this.freeze();
     this.ui.book(this.log.progress.fish);
   }
@@ -221,6 +237,7 @@ export class Game {
   private close(fromGesture = false) {
     const relock = fromGesture && this.restorePointerLock;
     this.restorePointerLock = false;
+    if (fromGesture && this.ui.modal !== 'none') this.audio.play(this.ui.modal === 'book' ? 'book' : 'close');
     this.ui.close();
     this.input.clear();
     this.input.enabled = this.started;
@@ -235,6 +252,7 @@ export class Game {
       ?? quests.find(entry => entry.receiver === npc.id || entry.giver === npc.id);
     if (!quest) return;
     const state = this.log.state(quest);
+    this.audio.play('dialogue');
     this.freeze();
     const dialogue = quest.dialogue;
     if (state === 'available') {
@@ -269,6 +287,7 @@ export class Game {
     if (!this.log.progress.accessory) {
       this.ui.reward('Hazel', quests[2].dialogue.thanks, accessoryChoices, accessory => {
         if (!this.log.chooseAccessory(accessory)) return;
+        this.audio.play('reward');
         this.save();
         this.showHazelReward();
       }, 'Choose an accessory');
@@ -276,6 +295,7 @@ export class Game {
     }
     this.ui.fishingKit(() => {
       if (!this.log.claimFishingKit()) return;
+      this.audio.play('reward');
       this.selectSlot(2);
       this.save();
       this.refreshHud();
@@ -290,6 +310,7 @@ export class Game {
     const npc = npcs.find(entry => entry.id === quest.receiver)!;
     this.ui.reward(npc.name, quest.dialogue.thanks, group.items, item => {
       if (!this.log.chooseReward(item)) return;
+      this.audio.play('reward');
       this.selectSlot(slot);
       this.save();
       this.refreshHud();
@@ -308,24 +329,38 @@ export class Game {
     this.player.halt();
     this.input.clear();
     this.ui.setPrompt();
-    this.ui.toast('The summit is crumbling!');
     this.world.setCave(false, true);
     this.save();
-    this.audio.play('collapse');
+    this.audio.play('crack');
   }
 
   private advanceCollapse(dt: number) {
     const sequence = this.collapse!;
+    const wasHolding = sequence.elapsed < summitDropAt;
     sequence.elapsed += dt;
     this.player.previous.copy(this.player.position);
-    const drop = Math.max(0, sequence.elapsed - 0.63);
-    this.player.position.y = sequence.y - drop * drop * 9;
-    if (drop > 0) this.player.state = 'falling';
-    if (sequence.elapsed < 2.25) return;
+    const drop = Math.max(0, sequence.elapsed - summitDropAt);
+    if (drop > 0 && wasHolding) {
+      this.ui.toast('The summit is crumbling!');
+      this.audio.play('collapse');
+    }
+    this.player.position.y = sequence.y - drop * (0.66 + drop * 8.7);
+    if (drop > 0) {
+      this.player.state = 'falling';
+      this.player.grounded = false;
+      this.player.velocity.y = -0.66 - drop * 17.4;
+    }
+    if (sequence.elapsed < 2.0) return;
     this.collapse = null;
-    this.teleport(caveEntry.id);
+    this.arriveFromSummit();
+  }
+
+  private arriveFromSummit() {
+    this.teleport(caveEntry.id, undefined, 2.35);
     this.selectSlot(3);
-    this.player.respawn();
+    this.player.dropFaceFirst(5.6);
+    this.audio.play('portal');
+    this.caveArrivalFade = caveArrivalFadeTime;
     this.input.clear();
     this.refreshHud();
     this.ui.toast(text.caveRules, 6500);
@@ -335,8 +370,11 @@ export class Game {
     if (this.player.blocked && !this.cave.attack) return;
     const { x, y, z } = this.player.position;
     const event = this.cave.step(dt, x, z, y - this.player.height, descending, swordFacing);
+    if (swordFacing !== undefined && (event === 'attack' && this.cave.touchedCrystal < 0
+      || this.world.swing(this.player.position, y - this.player.height, swordFacing, this.player.collider))) this.audio.play('strike');
     if (event === 'attack') {
       if (this.cave.touchedCrystal >= 0) this.audio.play('crystal');
+      this.audio.play('lunge');
     } else if (event === 'eaten') {
       this.player.eaten();
       this.input.clear();
@@ -344,7 +382,9 @@ export class Game {
       this.ui.toast('Caught! Back at the start of the cave.');
     } else if (event === 'exit') {
       const firstExit = this.log.escapeCave();
-      this.teleport(caveMouth.id, { at: forestPosition(x, z), facing: this.player.facing + Math.PI });
+      const out = forestPosition(x - 0.56, MathUtils.clamp(z, caveOpeningZ - 0.80, caveOpeningZ + 0.80));
+      this.teleport(caveMouth.id, { at: out, facing: this.player.facing + caveExitTurn });
+      this.audio.play('portal');
       if (firstExit) this.save();
       this.refreshHud();
       if (firstExit) this.ui.toast('You found the way out. Return to Hazel.');
@@ -358,7 +398,7 @@ export class Game {
       if (this.fishing.step(dt) !== 'retrieved') return 'Reeling in…';
       if (caught) {
         this.ui.clearToast();
-        this.audio.play('gather');
+        this.audio.play('reward');
         this.freeze();
         this.ui.catchFish(caught);
       }
@@ -373,6 +413,7 @@ export class Game {
       if (click && this.fishing.phase !== 'casting') {
         this.player.halt();
         const caught = this.fishing.reel();
+        this.audio.play('reel');
         if (caught) {
           this.log.recordFish(caught.id);
           this.save();
@@ -382,12 +423,13 @@ export class Game {
         return 'Reeling in…';
       }
       const event = this.fishing.step(dt);
-      if (event === 'landed') this.audio.play('splash');
+      if (event === 'landed') this.audio.play('floatLand');
       else if (event === 'bite') {
-        this.audio.play('nibble');
+        this.audio.play('floatBite');
         this.ui.toast('A bite! Left-click now.');
       } else if (event === 'missed') {
         this.player.halt();
+        this.audio.play('miss');
         this.ui.toast('The fish slipped away.');
         return 'Reeling in…';
       }
@@ -397,6 +439,7 @@ export class Game {
       if (!click) return 'Cast the line';
       this.player.facing = Math.atan2(target[0] - x, target[1] - z);
       this.fishing.cast([x, z], target);
+      this.audio.play('cast');
     }
     if (this.fishing.phase === 'casting') return 'Casting…';
     if (this.fishing.phase === 'waiting') return 'Wait for a bite';
@@ -428,22 +471,45 @@ export class Game {
       this.ui.setPrompt(this.updateFishing(dt, this.heldItem, false));
       return;
     }
-    for (const [index, code] of slotKeys.entries()) if (this.input.take(code)) this.selectSlot(index);
+    for (const [index, code] of slotKeys.entries()) if (this.input.take(code)) this.selectSlot(index, true);
     const item = this.heldItem;
     const swing = this.input.take('MouseLeft');
     const { x, z, sprint } = this.input.axis();
     const jumped = this.input.take('Space');
     const interact = this.input.take('KeyE');
     const previousState = this.player.state;
-    const previousAttack = this.player.attackTimer;
+    const previousTransition = this.player.transition;
+    const wasGrounded = this.player.grounded;
+    const verticalSpeed = this.player.velocity.y;
+    const fallingProne = this.player.fallingProne;
+    const wasOnSinkingStone = this.world.onSinkingStone;
     const caveAttack = this.insideCave && this.cave.attack > 0;
     this.player.update(dt, caveAttack ? 0 : x, caveAttack ? 0 : z, this.camera.yaw, !caveAttack && jumped, sprint, item);
     const { position, grounded } = this.player;
     this.world.streamAt(position.x, position.z, false);
-    if (previousState !== 'jumping' && this.player.state === 'jumping') this.audio.play('jump');
-    if (previousState !== 'tripping' && this.player.state === 'tripping') this.ui.toast(text.tripped);
-    if (this.player.state === 'drowning' && this.player.transition >= 0.57) {
+    if (previousState !== 'jumping' && this.player.state === 'jumping') this.audio.play(item === 'frog' || item === 'pogo' ? item : 'jump');
+    if (previousState !== 'tripping' && this.player.state === 'tripping') {
+      this.audio.play('trip', fallingProne ? 1.22 : 1);
+      if (!fallingProne) this.ui.toast(text.tripped);
+    } else if (!wasGrounded && grounded && verticalSpeed < -1.9) {
+      this.audio.play('land', MathUtils.clamp(-verticalSpeed / 7, 0.34, 1.12));
+    }
+    if (this.player.state === 'tripping' && previousTransition < tripTiming.fall + tripTiming.rest
+      && this.player.transition >= tripTiming.fall + tripTiming.rest) this.audio.play('rise');
+    if (!wasOnSinkingStone && this.world.onSinkingStone) this.audio.play('sink');
+    if (grounded && this.player.state === 'moving') {
+      this.footTravel += Math.hypot(position.x - this.player.previous.x, position.z - this.player.previous.z);
+      const stride = sprint ? 1.16 : 0.98;
+      if (this.footTravel >= stride) {
+        this.footTravel -= stride;
+        const stone = this.insideCave || position.z > water.north && position.z < water.south
+          || position.y - this.player.height > 1.4;
+        this.audio.play(stone ? 'stone' : 'turf', sprint ? 1 : 0.77);
+      }
+    } else if (grounded && previousState === 'moving' && this.player.state === 'idle' && (x || z)) this.audio.play('land', 0.42);
+    if (this.player.state === 'drowning' && this.player.transition >= this.drowning.duration) {
       this.teleport(this.riverBank.id); this.player.respawn();
+      this.audio.play('checkpoint', 0.8);
       this.input.clear();
       this.ui.toast(text.splashed);
       return;
@@ -453,19 +519,20 @@ export class Game {
         this.world.resetPlants();
         this.teleport(this.insideCave ? caveEntry.id : gladeEntry.id);
         this.player.respawn();
+        this.audio.play('checkpoint', 0.8);
       }
       return;
     }
     if (position.y < -7) {
       this.teleport(this.insideCave ? caveEntry.id : this.log.progress.checkpoint);
       this.player.respawn();
+      this.audio.play('checkpoint', 0.8);
       this.input.clear();
       this.ui.toast('Back on solid ground.');
       return;
     }
-    const struck = item === 'sword' && previousAttack > swingContactTime && this.player.attackTimer <= swingContactTime
-      && !this.player.blocked;
-    if (!caveAttack && item === 'sword' && swing) this.player.trySwing();
+    const struck = !caveAttack && item === 'sword' && swing && this.player.trySwing();
+    if (struck) this.audio.play('sword');
     if (this.insideCave) {
       const descending = previousState === 'falling' || this.player.velocity.y < 0 && !grounded;
       this.tickCave(dt, descending, struck && !caveAttack ? this.player.facing : undefined);
@@ -479,18 +546,13 @@ export class Game {
     if (this.log.progress.expedition === 'escaped' && previousState === 'falling'
       && this.player.previous.y - this.player.height >= summit.elevation - 0.60
       && position.y - this.player.height < summit.elevation - 0.60 && insideSummitOpening(position.x, position.z)) {
-      this.teleport(caveEntry.id);
-      this.player.respawn();
-      this.input.clear();
-      this.refreshHud();
+      this.arriveFromSummit();
       return;
     }
     if (this.drownInRiver()) return;
-    if (struck) {
-      this.world.swing(position, position.y - this.player.height, this.player.facing);
-    }
+    if (struck && this.world.swing(position, position.y - this.player.height, this.player.facing, this.player.collider)) this.audio.play('strike');
     const shield = item === 'shield' ? this.player.facing : undefined;
-    if (this.world.updatePlants(dt, position, this.player.height, this.player.vulnerable, shield)) {
+    if (this.world.updatePlants(dt, position, this.player.height, this.player.vulnerable, shield, kind => this.audio.play(kind))) {
       const lost = this.log.dropFrom(glade.flowers);
       this.log.progress.checkpoint = gladeEntry.id;
       this.player.eaten();
@@ -507,19 +569,21 @@ export class Game {
       const reached = reachedCheckpoint(position.x, position.z, this.log.progress.checkpoint, position.y - this.player.height);
       if (reached && reached.id !== this.log.progress.checkpoint) {
         this.log.progress.checkpoint = reached.id; this.save(); this.ui.toast(text.checkpoint);
+        this.audio.play('checkpoint');
       }
     }
     const canReach = grounded || item === 'pogo';
     const target = canReach ? nearestTarget(position.x, position.z, position.y - this.player.height, this.player.facing, this.log) : undefined;
     const fishing = this.updateFishing(dt, item, swing);
     const atMouth = this.log.progress.expedition === 'escaped' && grounded
-      && Math.hypot(position.x - caveMouth.at[0], position.z - (caveMouth.at[1] - 0.8)) < 1.6;
+      && atCaveEntrance(position.x, position.z, position.y - this.player.height);
     this.ui.setPrompt(target?.type === 'npc' ? text.talk + ' · ' + target.data.name : target ? text.collect
       : atMouth ? 'Enter Hush Cave' : fishing, target || atMouth ? 'E' : fishing === 'Cast the line' || fishing === 'Reel in!' ? 'LMB' : '');
     if (interact && atMouth && !target) {
       this.teleport(caveEntry.id);
-      this.player.teleport(caveExit[0], caveExit[1] + 2.3, 0);
-      this.camera.reset(this.player.position, 0, 0.2);
+      this.audio.play('portal');
+      this.player.teleport(...caveReturn, Math.PI / 2);
+      this.camera.reset(this.player.position, Math.PI / 2, 0.2);
       this.input.clear();
       this.refreshHud();
       this.ui.toast(text.caveRules, 6500);
@@ -538,6 +602,7 @@ export class Game {
   private drownInRiver() {
     if (!this.player.vulnerable || !this.world.inWater(this.player.position, this.player.height)) return false;
     this.fishing.cancel();
+    this.drowning = this.world.onSinkingStone ? stoneDrowning : riverDrowning;
     this.player.drown();
     this.audio.play('splash');
     return true;
@@ -589,23 +654,30 @@ export class Game {
     this.avatar.update(this.player, dt, this.time, alpha, this.settings.music, !this.started, this.started ? this.heldItem : null, this.log.progress.accessory,
       this.started && this.selectedSlot === 3 ? this.log.inventory.flowers?.kind : undefined, this.fishing.castProgress, this.fishing.reelProgress);
     this.fishingVisual.update(this.fishing, this.fishing.phase === 'idle' ? this.rodTip : this.avatar.rodTip(this.rodTip), this.time);
-    this.blob.position.x = this.avatar.root.position.x; this.blob.position.z = this.avatar.root.position.z;
+    const tripping = this.player.state === 'tripping';
+    if (tripping) this.avatar.bodyCenter(this.blob.position);
+    else this.blob.position.copy(this.avatar.root.position);
     this.blob.visible = this.player.state !== 'drowning' && this.player.state !== 'eaten' && (this.player.position.z >= water.south || this.player.position.z <= water.north);
-    const floor = this.world.groundBelow(this.player.position, this.player.collider);
+    const floor = this.world.groundBelow(tripping ? this.blob.position : this.player.position, this.player.collider);
     this.blob.position.y = floor + 0.017;
     const blobScale = Math.max(0.32, 1 - (this.avatar.root.position.y - floor) * 0.36);
     this.blob.scale.set(0.58 * blobScale, 0.41 * blobScale, 1);
     this.cameraPoint.copy(this.avatar.root.position);
     this.cameraPoint.y += this.player.height;
+    const collapsing = this.collapse ? this.collapse.elapsed + alpha * STEP : 0;
+    const crackShake = MathUtils.smoothstep(collapsing, 0.03, 0.17) * (1 - MathUtils.smoothstep(collapsing, 0.47, 1.14));
+    this.cameraPoint.y += Math.sin(collapsing * 61) * 0.07 * crackShake;
     this.camera.update(this.cameraPoint, dt, false, !this.started);
+    if (crackShake) this.camera.camera.rotateZ((Math.sin(collapsing * 39) + Math.sin(collapsing * 75) * 0.31) * 0.015 * crackShake);
     this.avatar.root.visible = this.camera.avatarVisible;
     this.world.renderRiverStones(alpha);
     this.world.update(dt, this.time, this.collapse?.elapsed ?? null, this.cave);
-    this.audio.update();
+    this.audio.update(riverAmbience(this.avatar.root.position.z, this.insideCave));
     const { state, transition } = this.player;
-    const fade = state === 'drowning' ? MathUtils.smoothstep(transition, 0.12, 0.56)
+    const fade = state === 'drowning' ? MathUtils.smoothstep(transition, this.drowning.fadeStart, this.drowning.duration - 0.01)
       : state === 'eaten' ? Math.min(1, transition / 0.5) : state === 'respawning' ? Math.max(0, 1 - transition / 0.32) : 0;
-    this.ui.fade(this.collapse ? Math.min(1, Math.max(0, (this.collapse.elapsed - 1.12) * 1.6)) : fade);
+    this.caveArrivalFade = Math.max(0, this.caveArrivalFade - dt);
+    this.ui.fade(this.collapse ? MathUtils.smoothstep(collapsing, 1.38, 1.98) : Math.max(fade, this.caveArrivalFade / caveArrivalFadeTime));
     this.marker();
     this.world.render(this.renderer, this.camera.camera);
     this.world.loadNextChunk();

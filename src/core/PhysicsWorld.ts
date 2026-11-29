@@ -7,6 +7,7 @@ const footSamples = [[0, 0], [0.17, 0], [-0.17, 0], [0, 0.17], [0, -0.17]] as co
 
 export class PhysicsWorld {
   readonly world = new RAPIER.World({ x: 0, y: -18, z: 0 });
+  private readonly flatGround = new Map<number, number>();
   private readonly surfaceSolids = new Set<number>();
   private readonly edgeSupports = new Map<number, boolean>();
   readonly cliffFaces = new Set<number>();
@@ -18,6 +19,7 @@ export class PhysicsWorld {
     type: 'ground' | 'solid' | 'trip' | 'barrier' | 'water' = 'solid') {
     const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
       .setTranslation(x, y, z).setSensor(type === 'water').setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL));
+    if (type === 'ground') this.flatGround.set(collider.handle, y + height / 2);
     if (type === 'solid') this.surfaceSolids.add(collider.handle);
     if (type === 'solid' || type === 'trip' || type === 'barrier') this.edgeSupports.set(collider.handle, type !== 'barrier');
     if (type === 'trip') this.tripHazards.add(collider.handle);
@@ -42,6 +44,16 @@ export class PhysicsWorld {
     return collider;
   }
   isBarrier(collider: Collider) { return this.edgeSupports.get(collider.handle) === false; }
+  flatGroundHeight(collider: Collider) { return this.flatGround.get(collider.handle); }
+
+  bladeContact(position: Vector, feet: number, facing: number, exclude: Collider) {
+    const origin = { x: position.x, y: feet + 0.64, z: position.z };
+    return [-0.48, 0, 0.48].some(offset => {
+      const angle = facing + offset;
+      const ray = new RAPIER.Ray(origin, { x: Math.sin(angle), y: -0.1, z: Math.cos(angle) });
+      return !!this.world.castRay(ray, 1.23, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, exclude);
+    });
+  }
 
   edgeFooting(collider: Collider, x: number, feet: number, z: number) {
     const hit = collider.castRayAndGetNormal(new RAPIER.Ray({ x, y: feet + 0.14, z }, down), 0.23, false);
@@ -94,6 +106,7 @@ export class PhysicsWorld {
   }
 
   remove(collider: Collider) {
+    this.flatGround.delete(collider.handle);
     this.surfaceSolids.delete(collider.handle);
     this.edgeSupports.delete(collider.handle);
     this.tripHazards.delete(collider.handle);

@@ -36,7 +36,7 @@ export class UI {
 
   constructor(root: HTMLElement, private readonly action: (action: Action) => void,
     private readonly setting: (key: keyof Settings, value: boolean | number | string) => void,
-    selectSlot: (index: number) => void) {
+    selectSlot: (index: number) => void, controlSound: () => void) {
     root.innerHTML = `
       <canvas id="view" aria-label="${TITLE}" tabindex="-1"></canvas>
       <div class="vignette" aria-hidden="true"></div>
@@ -93,8 +93,15 @@ export class UI {
     this.bookButton = get<HTMLButtonElement>('[data-action="book"]');
     this.slots.forEach((button, index) => { button.onclick = () => selectSlot(index); });
     root.addEventListener('click', event => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null;
+      if (button && !button.disabled && !button.matches('[data-action], .gear-slot')) controlSound();
+    }, { capture: true });
+    root.addEventListener('click', event => {
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-action]') : null;
       if (button?.dataset.action) this.action(button.dataset.action as Action);
+    });
+    root.addEventListener('change', event => {
+      if (event.target instanceof HTMLElement && event.target.matches('[data-setting]')) controlSound();
     });
     this.modalRoot.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;

@@ -11,11 +11,12 @@ export class Input {
   private drag: number | null = null;
   private lastX = 0; private lastY = 0;
   private dragDistance = 0;
+  private clickedOnPress = false;
   private restoringLock = false;
   private hadPointerLock = false;
   enabled = false;
 
-  constructor(readonly surface: HTMLCanvasElement, onShortcut: (code: string) => boolean) {
+  constructor(readonly surface: HTMLCanvasElement, onShortcut: (code: string) => boolean, immediateClick: () => boolean) {
     window.addEventListener('keydown', event => {
       if (!codes.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
       const control = event.target instanceof HTMLElement && !!event.target.closest('input,select,button,textarea,[tabindex="0"]');
@@ -38,6 +39,8 @@ export class Input {
       if (!this.enabled || event.button !== 0) return;
       this.drag = event.pointerId;
       this.dragDistance = 0;
+      this.clickedOnPress = this.locked && immediateClick();
+      if (this.clickedOnPress) this.presses.add('MouseLeft');
       this.lastX = event.clientX; this.lastY = event.clientY;
       try { surface.setPointerCapture(event.pointerId); } catch { /* Old or restricted browser. */ }
     });
@@ -55,7 +58,7 @@ export class Input {
     });
     window.addEventListener('pointerup', event => {
       if (event.pointerId !== this.drag || event.button !== 0) return;
-      if (this.enabled && (this.locked || this.dragDistance < 5)) this.presses.add('MouseLeft');
+      if (this.enabled && !this.clickedOnPress && (this.locked || this.dragDistance < 5)) this.presses.add('MouseLeft');
       this.drag = null;
     });
     for (const name of ['pointercancel', 'lostpointercapture']) {

@@ -6,7 +6,7 @@ import { clearsCedarPeak } from '../content/mountain';
 import type { Point } from '../content/types';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { forestTrees, ground, groundCover, random, setGroundCoverDensity, waterPlane } from './Environment';
-import type { GroundCoverBatch } from './Environment';
+import type { GroundCoverBatch, VegetationExclusion } from './Environment';
 
 const span = 32, radius = 2;
 const [originX, authoredRight, originZ, authoredSouth] = worldBounds;
@@ -24,7 +24,7 @@ export class Wilderness {
   private density = 1;
 
   constructor(private readonly root: Group, private readonly physics: PhysicsWorld,
-    private readonly cameraObstacles: Set<Object3D>) {}
+    private readonly cameraObstacles: Set<Object3D>, private readonly excludesVegetation: VegetationExclusion) {}
 
   get loaded() { return this.chunks.size; }
 
@@ -98,8 +98,8 @@ export class Wilderness {
     if (wetFrom < wetTo) waterPlane(root, left, right, wetFrom, wetTo);
     const treeMeshes = forestTrees(root, trees, rand, true, (x, z, radius, height) => {
       colliders.push(this.physics.characterBody(x, z, radius, height));
-    });
-    const cover = groundCover(root, bounds, dry, random(seed ^ 0x29a246), 0.91);
+    }, this.excludesVegetation);
+    const cover = groundCover(root, bounds, dry, random(seed ^ 0x29a246), 0.91, this.excludesVegetation);
     setGroundCoverDensity(cover, this.density);
     this.root.add(root);
     root.updateWorldMatrix(true, true);
