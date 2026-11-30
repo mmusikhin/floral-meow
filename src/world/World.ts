@@ -145,6 +145,10 @@ export class World {
   groundBelow(position: Vector3, body: Collider) {
     return contains(mountain.bounds, position.x, position.z) ? this.physics.surfaceHeight(position, body) : 0;
   }
+
+  footstepSurface(position: Vector3, height: number, body: Collider) {
+    return this.inside ? 'stone' : this.physics.footstepSurface(position.x, position.y - height, position.z, body);
+  }
   setCave(inside: boolean, open: boolean) {
     this.inside = inside; this.open = open;
     if (inside) this.wilderness.around(...caveMouth.at);
@@ -206,20 +210,20 @@ export class World {
   }
 
   updatePlants(dt: number, position: Vector3, halfHeight: number, vulnerable: boolean, shieldFacing?: number,
-    sound?: (kind: 'warning' | 'lunge' | 'snap' | 'shield') => void) {
+    sound?: (kind: 'warning' | 'lunge' | 'snap' | 'shield', at: Point) => void) {
     let caught = false;
     for (const [i, plant] of this.plants.entries()) {
       const phase = plant.phase;
       const bite = plant.step(dt, position.x, position.y - halfHeight, position.z, vulnerable && !caught);
       if (phase !== plant.phase) {
-        if (plant.phase === 'windup') sound?.('warning');
-        if (plant.phase === 'bite' && distance(position.x, position.z, plant.at) < 8) sound?.('lunge');
-        if (phase === 'bite' && !bite && distance(position.x, position.z, plant.at) < 8) sound?.('snap');
+        if (plant.phase === 'windup') sound?.('warning', plant.at);
+        if (plant.phase === 'bite') sound?.('lunge', plant.at);
+        if (phase === 'bite' && !bite) sound?.('snap', plant.at);
       }
       if (bite) {
         if (shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)) {
           plant.deflect();
-          sound?.('shield');
+          sound?.('shield', plant.at);
         }
         else caught = true;
       }
@@ -317,7 +321,7 @@ export class World {
       const trunk = part(model, 'cylinder', root ? 0x9a785e : 0xad825d,
         0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood);
       trunk.rotation.z = Math.PI / 2;
-      this.addPropCollider(x, z, trunk, obstacle.kind === 'trip');
+      this.addPropCollider(x, z, trunk, obstacle.kind === 'trip', 'wood');
       const end = part(model, 'cylinder', 0xcfab83, 0, h / 2, 0, h * 0.40, w + 0.012, d * 0.39, surfaces.endGrain);
       end.rotation.z = Math.PI / 2;
     } else {
@@ -328,14 +332,14 @@ export class World {
     this.root.add(shadow(x, z, w * 0.62, d * 0.6));
   }
 
-  private addPropCollider(x: number, z: number, mesh: Mesh, trip = false) {
+  private addPropCollider(x: number, z: number, mesh: Mesh, trip = false, surface: 'wood' | 'stone' = 'stone') {
     mesh.updateMatrix();
     const positions = mesh.geometry.getAttribute('position');
     const vertices = new Float32Array(positions.count * 3), vertex = new Vector3();
     for (let i = 0; i < positions.count; i++) {
       vertex.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrix).toArray(vertices, i * 3);
     }
-    this.physics.propBody(x, z, vertices, trip);
+    this.physics.propBody(x, z, vertices, trip, surface);
   }
 
   inWater(position: Vector3, halfHeight: number) {

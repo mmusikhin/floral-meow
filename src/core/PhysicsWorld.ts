@@ -12,6 +12,7 @@ export class PhysicsWorld {
   private readonly edgeSupports = new Map<number, boolean>();
   readonly cliffFaces = new Set<number>();
   private readonly terrain = new Set<number>();
+  private readonly woodenSurfaces = new Set<number>();
   readonly tripHazards = new Set<number>();
   constructor() { this.world.timestep = STEP; }
   static async create() { await RAPIER.init(); return new PhysicsWorld(); }
@@ -26,13 +27,14 @@ export class PhysicsWorld {
     if (type === 'trip') this.tripHazards.add(collider.handle);
     return collider;
   }
-  propBody(x: number, z: number, vertices: Float32Array, trip = false) {
+  propBody(x: number, z: number, vertices: Float32Array, trip = false, surface: 'wood' | 'stone' = 'stone') {
     const shape = RAPIER.ColliderDesc.convexHull(vertices);
     if (!shape) throw new Error('Invalid obstacle geometry');
     const collider = this.world.createCollider(shape.setTranslation(x, 0, z).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL));
     if (trip) this.tripHazards.add(collider.handle);
     else this.surfaceSolids.add(collider.handle);
     this.edgeSupports.set(collider.handle, true);
+    if (surface === 'wood') this.woodenSurfaces.add(collider.handle);
     return collider;
   }
   terrainBody(vertices: Float32Array, indices: Uint32Array, convex: boolean, cliff = false) {
@@ -48,6 +50,14 @@ export class PhysicsWorld {
   isBarrier(collider: Collider) { return this.edgeSupports.get(collider.handle) === false; }
   isTerrain(collider: Collider) { return this.terrain.has(collider.handle); }
   flatGroundHeight(collider: Collider) { return this.flatGround.get(collider.handle); }
+
+  footstepSurface(x: number, feet: number, z: number, exclude: Collider) {
+    const hit = this.world.castRayAndGetNormal(new RAPIER.Ray({ x, y: feet + 0.15, z }, down), 0.28, false,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, exclude, undefined,
+      collider => !this.isBarrier(collider) && !this.cliffFaces.has(collider.handle));
+    if (!hit || hit.normal.y < 0.55 || this.flatGround.has(hit.collider.handle)) return 'turf';
+    return this.woodenSurfaces.has(hit.collider.handle) ? 'wood' : 'stone';
+  }
 
   bladeContact(position: Vector, feet: number, facing: number, exclude: Collider) {
     const origin = { x: position.x, y: feet + 0.64, z: position.z };
@@ -115,6 +125,7 @@ export class PhysicsWorld {
     this.tripHazards.delete(collider.handle);
     this.cliffFaces.delete(collider.handle);
     this.terrain.delete(collider.handle);
+    this.woodenSurfaces.delete(collider.handle);
     this.world.removeCollider(collider, false);
   }
 }

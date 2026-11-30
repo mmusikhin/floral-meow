@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { fish, rarityName } from '../../src/content/fish';
+import { soundClips } from '../../src/content/soundClips';
 import { caveX, forestOpening, forestOutward } from '../../src/content/cave';
 import { flowers, glade, gladeEntry, mountain, mountainEntry, nearBank, farBank, npcs, quests, river, summitRest, water } from '../../src/content/world';
 import type { Point, Quest } from '../../src/content/types';
@@ -13,9 +14,31 @@ const url = '/arcade/floral-meow/?debug';
 type Snapshot = { x: number; y: number; z: number; yaw: number; grounded: boolean; state: string; listening: boolean; cave: boolean; caveAttack: number; fishing: string; progress: Progress; plants: string[]; chunks: number; calls: number; triangles: number; frameMs: number };
 declare global {
   interface Window { floralDebug: { snapshot(): Snapshot; checkpoint(id: string): boolean } }
+  interface Window { playedEffectOffsets: number[]; rejectedEffectOffset?: number; rejectedEffectCount: number }
 }
 
 const state = (page: Page) => page.evaluate(() => window.floralDebug.snapshot());
+async function trackEffects(page: Page) {
+  await page.addInitScript(() => {
+    window.playedEffectOffsets = [];
+    window.rejectedEffectCount = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
+      const [, offset, duration] = args;
+      if (offset !== undefined && offset === window.rejectedEffectOffset) {
+        window.rejectedEffectCount++;
+        throw new DOMException('Audio device rejected playback', 'InvalidStateError');
+      }
+      if (offset !== undefined && duration !== undefined) window.playedEffectOffsets.push(offset);
+      return start.apply(this, args);
+    };
+  });
+}
+async function expectEffect(page: Page, name: keyof typeof soundClips) {
+  const offsets = soundClips[name].map(([offset]) => offset);
+  await expect.poll(() => page.evaluate(offsets => offsets.some(offset => window.playedEffectOffsets.includes(offset)), offsets),
+    { message: `Audio cue ${name}` }).toBe(true);
+}
 async function denyPointerLock(page: Page) {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new DOMException('Pointer lock denied'));
@@ -288,6 +311,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
 });
 
 test('a snapflower takes the glade haul, revives the kitten at the entrance and allows a retry', async ({ page }) => {
+  await trackEffects(page);
   const progress: Progress = { ...fresh(), active: 'blue-flowers', completed: ['yellow-flowers'],
     checkpoint: gladeEntry.id, collected: river.flowers.map(flower => flower.id), rewards: ['sword', null] };
   await page.addInitScript(({ key, save }) => {
@@ -305,6 +329,7 @@ test('a snapflower takes the glade haul, revives the kitten at the entrance and 
   await expect(page.locator('#count')).toHaveText('1/10');
   await moveTo(page, [22.45, -18.99]);
   await expect(page.locator('#notice')).toContainText('Lost 1 glade flower');
+  for (const cue of ['turf', 'warning', 'lunge', 'bite'] as const) await expectEffect(page, cue);
   await expect.poll(async () => (await state(page)).state).toBe('idle');
   expect((await state(page)).x).toBeCloseTo(gladeEntry.at[0], 1);
   expect((await state(page)).progress.collected).toEqual(river.flowers.map(flower => flower.id));
@@ -425,6 +450,7 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
 });
 
 test('survives the summit collapse and cave, chooses Hazel’s accessory, and catches a fish', async ({ page }) => {
+  await trackEffects(page);
   const remaining = mountain.flowers[3];
   const progress: Progress = { ...fresh(), active: 'pink-flowers', completed: ['yellow-flowers', 'blue-flowers'],
     checkpoint: summitRest.id, collected: [...river.flowers, ...glade.flowers, ...mountain.flowers]
@@ -471,6 +497,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   }
   await expect.poll(async () => (await state(page)).z).toBeCloseTo(6, 1);
   expect((await state(page)).progress.inventory.pink).toBe(5);
+  for (const cue of ['stone', 'crystal', 'caveLunge', 'caveBite'] as const) await expectEffect(page, cue);
   await page.reload();
   await begin(page);
   await expect.poll(async () => (await state(page)).cave).toBe(true);
@@ -585,6 +612,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
 });
 
 test('animates an empty retrieve and reveals the caught fish before returning to play', async ({ page }) => {
+  await trackEffects(page);
   const progress: Progress = {
     ...fresh(), checkpoint: nearBank.id, expedition: 'escaped', accessory: 'bow', kitClaimed: true,
     completed: quests.map(quest => quest.id),
@@ -612,9 +640,12 @@ test('animates an empty retrieve and reveals the caught fish before returning to
 
   await reel();
   await expect(prompt).toContainText('Reel in!', { timeout: 10_000 });
+  await page.evaluate(offset => { window.rejectedEffectOffset = offset; }, soundClips.reel[0][0]);
   await reel();
   await expect(prompt).toContainText('Reeling in');
   await expect(result).toBeVisible();
+  expect(await page.evaluate(() => window.rejectedEffectCount)).toBe(1);
+  for (const cue of ['cast', 'floatLand', 'floatBite', 'reel', 'catchSplash', 'catchFish'] as const) await expectEffect(page, cue);
   const achievement = page.locator('[data-achievement="first-fish"]');
   await expect(achievement.locator('strong')).toHaveText('First Catch');
   await expect(achievement.locator('.achievement-detail')).toBeVisible();
@@ -689,10 +720,12 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
 });
 
 test('recovers from corrupt saves and only jumps once when Space is held', async ({ page }) => {
+  await trackEffects(page);
   await denyPointerLock(page);
   await page.addInitScript(key => localStorage.setItem(key, '{damaged'), SAVE_KEY);
   await page.goto(url);
   await begin(page);
+  await expectEffect(page, 'begin');
   await expect(page.locator('#objective')).toHaveText('Meet Finch');
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
   await page.keyboard.down('Space');
@@ -702,4 +735,7 @@ test('recovers from corrupt saves and only jumps once when Space is held', async
   await page.waitForTimeout(200);
   expect((await state(page)).state).toBe('idle');
   await page.keyboard.up('Space');
+  const played = await page.evaluate(() => window.playedEffectOffsets);
+  expect(played.filter(offset => soundClips.jump.some(([start]) => start === offset))).toHaveLength(1);
+  expect(played.filter(offset => soundClips.turf.some(([start]) => start === offset))).toHaveLength(2);
 });

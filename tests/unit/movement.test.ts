@@ -600,11 +600,13 @@ describe('world collision and platforming', () => {
     spawn(x + log.size[0] * 0.35, z, log.size[1]);
     expect(player.grounded).toBe(true);
     expect(player.position.y - player.height).toBeGreaterThan(0.55);
+    expect(world.footstepSurface(player.position, player.height, player.collider)).toBe('wood');
     for (let i = 0; i < 13; i++) step(1);
     idle(40);
     expect(player.grounded).toBe(true);
     expect(player.position.y - player.height).toBeLessThan(0.055);
     expect(player.state).toBe('idle');
+    expect(world.footstepSurface(player.position, player.height, player.collider)).toBe('turf');
   });
 
   it('falls past the lip of a stone and a raised bed without the capsule riding the edge', () => {
@@ -706,6 +708,31 @@ describe('world collision and platforming', () => {
       for (let tick = 0; tick < 65; tick++) player.update(STEP, 0, 1, Math.PI + inward, tick === 10, false, 'frog');
       for (let tick = 0; tick < 120; tick++) player.update(STEP, 0, 0, 0, false, false, 'frog');
       expect(player.grounded, `resting after the ledge ${index + 1} attempt`).toBe(true);
+    }
+  });
+
+  it('clears blocked landings between Cedar Peak ledges on the pogo stick and on foot', () => {
+    const routes = [
+      ['pogo', 1, -1.05, 0, 0.7], ['pogo', 1, 0, -1.08, 0.7],
+      ['pogo', 7, -1.05, -1.08, 0.7], ['pogo', 8, 0, -1.08, 0], ['pogo', 13, -1.05, 0.55, -1.35],
+      [null, 4, 0, 0, 1.35], [null, 8, 0, -1.08, 0], [null, 9, -1.05, 0, -0.7],
+    ] as const;
+    for (const [gear, index, sideways, advance, skew] of routes) {
+      const ledge = ledges[index], angle = ledge.angle ?? 0;
+      const x = ledge.at[0] + Math.sin(angle) * advance + Math.cos(angle) * sideways;
+      const z = ledge.at[1] + Math.cos(angle) * advance - Math.sin(angle) * sideways;
+      const inward = Math.atan2(summit.at[0] - x, summit.at[1] - z);
+      player.teleport(x, z, inward + skew, ledge.elevation + player.height + 0.067);
+      idle(10);
+      expect(player.grounded, `starting ledge ${index + 1}`).toBe(true);
+      for (let tick = 0; tick < 64; tick++) player.update(STEP, 0, 1, Math.PI - inward - skew, tick === 0, false, gear);
+      for (let tick = 0; tick < 46; tick++) player.update(STEP, 0, 1, Math.PI + inward, tick === 10, false, gear);
+      let still = 0;
+      for (let tick = 0; tick < 140; tick++) {
+        player.update(STEP, 0, 0, 0, false, false, gear);
+        still = !player.grounded && player.position.distanceToSquared(player.previous) < 0.000025 ? still + 1 : 0;
+        expect(still, `${gear ?? 'on foot'} near ledge ${index + 1}`).toBeLessThan(45);
+      }
     }
   });
 

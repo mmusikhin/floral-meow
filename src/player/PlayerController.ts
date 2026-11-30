@@ -45,12 +45,13 @@ export class PlayerController {
   private airborneJump = false;
   private mounted = false;
   private mountShifting = false;
-  private stalledFrog = 0;
-  private frogReleaseLift = 0;
-  private readonly frogFooting = new Vector3();
-  private frogFootingFacing = 0;
-  private frogFootingLift = 0;
-  private hasFrogFooting = false;
+  private cliffStall = 0;
+  private cliffReleaseLift = 0;
+  private pogoRecovery = 0;
+  private readonly lastFooting = new Vector3();
+  private lastFootingFacing = 0;
+  private lastFootingLift = 0;
+  private hasFooting = false;
   private buffer = 0;
   private coyote = 0;
   private tripCooldown = 0;
@@ -75,8 +76,8 @@ export class PlayerController {
     this.velocity.set(0, 0, 0); this.buffer = this.coyote = this.landing = this.attackTimer = 0;
     this.tripCooldown = 0; this.tripContact = undefined;
     this.mounted = this.mountShifting = false;
-    this.stalledFrog = this.frogReleaseLift = 0;
-    this.hasFrogFooting = false;
+    this.cliffStall = this.cliffReleaseLift = this.pogoRecovery = 0;
+    this.hasFooting = false;
     this.riderLift = 0;
     this.grounded = this.airborneJump = this.carriedByPlatform = this.proneDrop = false;
     this.previousFacing = this.facing = facing; this.state = 'idle'; this.transition = 0;
@@ -143,9 +144,10 @@ export class PlayerController {
     }
     this.buffer = jump ? config.jumpBuffer : Math.max(0, this.buffer - dt);
     this.coyote = this.grounded ? config.coyote : Math.max(0, this.coyote - dt);
+    this.pogoRecovery = Math.max(0, this.pogoRecovery - dt);
     let jumped = false;
     const canJump = item === 'frog' ? this.grounded : this.coyote > 0;
-    if (!locked && (pogo ? this.grounded : this.buffer > 0 && canJump)) {
+    if (!locked && (pogo ? this.grounded && (this.pogoRecovery === 0 || jump) : this.buffer > 0 && canJump)) {
       this.velocity.y = config.jumpSpeed * (item === 'frog' ? 1.4 : pogo ? 1.33 : 1);
       this.buffer = this.coyote = 0;
       this.grounded = false;
@@ -184,7 +186,7 @@ export class PlayerController {
       if (!collider || !contact) continue;
       const id = collider.handle, normal = contact.normal1;
       const cliff = this.physics.cliffFaces.has(id);
-      terrainContact ||= mounted && this.physics.isTerrain(collider);
+      terrainContact ||= this.physics.isTerrain(collider);
       const barrier = this.physics.isBarrier(collider);
       const edge = normal.y > 0.05 && this.physics.needsEdgeFooting(collider);
       const supported = edge && !barrier && this.physics.edgeFooting(collider,
@@ -228,26 +230,27 @@ export class PlayerController {
     this.limitUpperBody(result, mounted, this.proneDrop || this.state === 'tripping');
     if (Math.hypot(result.x - movedX, result.y - movedY, result.z - movedZ) > 0.002) grounded = !sinking && !jumped && this.velocity.y <= 0
       && this.physics.hasFooting(this.position.x + result.x, this.position.y + result.y - this.height, this.position.z + result.z, this.collider);
-    if (mounted && !locked && !grounded && this.desired.y < -0.015 && result.y > -0.008 && result.lengthSq() < 0.00022) {
-      this.stalledFrog += dt;
-      const release = this.stalledFrog >= 0.10 ? this.clearFrogFromLedge(terrainContact) : null;
+    if (!locked && !grounded && this.desired.y < -0.015 && result.y > -0.008 && result.lengthSq() < 0.00022) {
+      this.cliffStall += dt;
+      const release = this.cliffStall >= 0.10 ? this.clearCliffContact(terrainContact, mounted) : null;
       if (release === 'moving') {
         grounded = result.y <= 0 && this.physics.hasFooting(this.position.x + result.x,
           this.position.y + result.y - this.height, this.position.z + result.z, this.collider);
-      } else if (release === 'blocked' && this.stalledFrog >= 0.40 && this.hasFrogFooting) {
-        // No direction clears both the cliff and the overhang. Return to the last supported pose on the mount.
-        this.position.copy(this.frogFooting);
-        this.previous.copy(this.frogFooting);
-        this.facing = this.previousFacing = this.frogFootingFacing;
-        this.riderLift = this.frogFootingLift;
+      } else if (release === 'blocked' && this.cliffStall >= 0.40 && this.hasFooting) {
+        // No direction clears both the cliff and the overhang. Give the player time to steer from the last support.
+        this.position.copy(this.lastFooting);
+        this.previous.copy(this.lastFooting);
+        this.facing = this.previousFacing = this.lastFootingFacing;
+        this.riderLift = mounted ? this.lastFootingLift : 0;
         this.velocity.set(0, 0, 0);
-        this.buffer = this.stalledFrog = this.frogReleaseLift = 0;
+        this.buffer = this.cliffStall = this.cliffReleaseLift = 0;
+        this.pogoRecovery = 0.26;
         result.set(0, 0, 0);
         grounded = true;
       }
     } else {
-      this.stalledFrog = 0;
-      if (!mounted || grounded || jumped) this.frogReleaseLift = 0;
+      this.cliffStall = 0;
+      if (grounded || jumped) this.cliffReleaseLift = 0;
     }
     if (grounded) {
       this.airborneJump = false;
@@ -280,12 +283,12 @@ export class PlayerController {
       this.position.y += carried;
       this.carriedByPlatform = carried !== 0;
     }
-    if (mounted && grounded) {
-      this.frogFooting.copy(this.position);
-      this.frogFootingFacing = this.facing;
-      this.frogFootingLift = this.riderLift;
-      this.hasFrogFooting = true;
-    } else if (!mounted) this.hasFrogFooting = false;
+    if (grounded) {
+      this.lastFooting.copy(this.position);
+      this.lastFootingFacing = this.facing;
+      this.lastFootingLift = this.riderLift;
+      this.hasFooting = true;
+    }
     this.body.setNextKinematicTranslation(this.position);
     this.physics.world.step();
   }
@@ -319,20 +322,20 @@ export class PlayerController {
     if (!snap) this.controller.enableSnapToGround(groundSnap);
   }
 
-  private clearFrogFromLedge(terrainContact: boolean) {
-    const hit = this.upperHit(this.slide.set(0, this.desired.y, 0), true, false);
+  private clearCliffContact(terrainContact: boolean, mounted: boolean) {
+    const hit = this.upperHit(this.slide.set(0, this.desired.y, 0), mounted, false);
     if (!terrainContact && !(hit && this.physics.isTerrain(hit.collider))) return null;
     const nx = hit?.normal1.x ?? 0, nz = hit?.normal1.z ?? 0;
     const outward = Math.hypot(nx, nz) > 0.05 ? Math.atan2(nx, nz) : this.facing + Math.PI;
     this.separation.copy(this.travel);
     let best = 0.014;
     // Retry straight sweeps. Sliding one hull along a contact can steer another hull into the opposite face.
-    const availableLift = Math.min(0.05, 0.10 - this.frogReleaseLift);
+    const availableLift = Math.min(0.05, 0.10 - this.cliffReleaseLift);
     for (const y of [-0.09, 0, availableLift]) {
       for (const turn of escapeTurns) {
         const angle = outward + turn;
         const motion = this.slide.set(Math.sin(angle) * 0.085, y, Math.cos(angle) * 0.085);
-        const upper = this.upperHit(motion, true, false);
+        const upper = this.upperHit(motion, mounted, false);
         const feet = this.physics.world.castShape(this.position, this.sweepRotation.identity(), motion, this.collider.shape,
           config.skin, upper?.time_of_impact ?? 1, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, this.body);
         motion.multiplyScalar(feet?.time_of_impact ?? upper?.time_of_impact ?? 1);
@@ -345,7 +348,7 @@ export class PlayerController {
     }
     this.travel.copy(this.separation);
     if (best <= 0.014) return 'blocked';
-    this.frogReleaseLift += Math.max(0, this.travel.y);
+    this.cliffReleaseLift += Math.max(0, this.travel.y);
     return 'moving';
   }
 

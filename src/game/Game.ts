@@ -72,7 +72,8 @@ export class Game {
     this.audio = new Audio(this.settings);
     this.ui = new UI(root, action => this.action(action), (key, value) => this.setting(key, value),
       index => { if (this.started && this.ui.modal === 'none') this.selectSlot(index, true); }, () => this.audio.play('ui'));
-    this.input = new Input(this.ui.surface, code => this.closeFromShortcut(code), () => this.heldItem === 'sword');
+    this.input = new Input(this.ui.surface, code => this.closeFromShortcut(code),
+      () => this.heldItem === 'sword' || this.heldItem === 'rod' && this.fishing.phase === 'bite');
     this.renderer = new WebGLRenderer({ canvas: this.ui.surface, antialias: this.settings.quality !== 'low', powerPreference: 'low-power' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.93;
@@ -385,12 +386,12 @@ export class Game {
       || this.world.swing(this.player.position, y - this.player.height, swordFacing, this.player.collider))) this.audio.play('strike');
     if (event === 'attack') {
       if (this.cave.touchedCrystal >= 0) this.audio.play('crystal');
-      this.audio.play('lunge');
+      this.audio.play('caveLunge');
     } else if (event === 'eaten') {
       if (this.log.progress.expedition === 'trapped' && this.log.failRun('clean-cave')) this.save();
       this.player.eaten();
       this.input.clear();
-      this.audio.play('bite');
+      this.audio.play('caveBite');
       this.ui.toast('Caught! Back at the start of the cave.');
     } else if (event === 'exit') {
       const firstExit = this.log.escapeCave();
@@ -413,7 +414,7 @@ export class Game {
       if (this.fishing.step(dt) !== 'retrieved') return 'Reeling in…';
       if (caught) {
         this.ui.clearToast();
-        this.audio.play('reward');
+        this.audio.play('catchFish');
         this.freeze();
         this.ui.catchFish(caught);
       }
@@ -428,15 +429,19 @@ export class Game {
       if (click && this.fishing.phase !== 'casting') {
         this.player.halt();
         const caught = this.fishing.reel();
-        this.audio.play('reel');
         if (caught) {
           this.log.recordFish(caught.id);
           this.award('first-fish');
           if (caught.rarity === 'legendary') this.award('legendary-fish');
           this.save();
           this.ui.clearToast();
-          this.audio.play('splash');
-        } else this.ui.toast('Reeled in too soon.');
+        }
+        this.audio.play('reel');
+        if (caught) this.audio.play('catchSplash');
+        else {
+          this.audio.play('miss', 0.75);
+          this.ui.toast('Reeled in too soon.');
+        }
         return 'Reeling in…';
       }
       const event = this.fishing.step(dt);
@@ -461,6 +466,10 @@ export class Game {
     if (this.fishing.phase === 'casting') return 'Casting…';
     if (this.fishing.phase === 'waiting') return 'Wait for a bite';
     if (this.fishing.phase === 'bite') return 'Reel in!';
+  }
+
+  private playFootstep(at: Vector3, strength: number) {
+    this.audio.play(this.world.footstepSurface(at, this.player.height, this.player.collider), strength);
   }
 
   private simulate(dt: number) {
@@ -504,12 +513,18 @@ export class Game {
     this.player.update(dt, caveAttack ? 0 : x, caveAttack ? 0 : z, this.camera.yaw, !caveAttack && jumped, sprint, item);
     const { position, grounded } = this.player;
     this.world.streamAt(position.x, position.z, false);
-    if (previousState !== 'jumping' && this.player.state === 'jumping') this.audio.play(item === 'frog' || item === 'pogo' ? item : 'jump');
+    if (previousState !== 'jumping' && this.player.state === 'jumping') {
+      if (wasGrounded) this.playFootstep(this.player.previous, 0.64);
+      this.audio.play(item === 'frog' || item === 'pogo' ? item : 'jump');
+      this.footTravel = 0;
+    }
     if (previousState !== 'tripping' && this.player.state === 'tripping') {
+      if (fallingProne) this.playFootstep(position, 1.12);
       this.audio.play('trip', fallingProne ? 1.22 : 1);
       if (!fallingProne) this.ui.toast(text.tripped);
     } else if (!wasGrounded && grounded && verticalSpeed < -1.9) {
-      this.audio.play('land', MathUtils.clamp(-verticalSpeed / 7, 0.34, 1.12));
+      this.playFootstep(position, MathUtils.clamp(-verticalSpeed / 6.5, 0.75, 1.28));
+      this.footTravel = 0;
     }
     if (this.player.state === 'tripping' && previousTransition < tripTiming.fall + tripTiming.rest
       && this.player.transition >= tripTiming.fall + tripTiming.rest) this.audio.play('rise');
@@ -519,11 +534,9 @@ export class Game {
       const stride = sprint ? 1.16 : 0.98;
       if (this.footTravel >= stride) {
         this.footTravel -= stride;
-        const stone = this.insideCave || position.z > water.north && position.z < water.south
-          || position.y - this.player.height > 1.4;
-        this.audio.play(stone ? 'stone' : 'turf', sprint ? 1 : 0.77);
+        this.playFootstep(position, sprint ? 1 : 0.77);
       }
-    } else if (grounded && previousState === 'moving' && this.player.state === 'idle' && (x || z)) this.audio.play('land', 0.42);
+    }
     if (this.player.state === 'drowning' && this.player.transition >= this.drowning.duration) {
       this.teleport(this.riverBank.id); this.player.respawn();
       this.audio.play('checkpoint', 0.8);
@@ -570,7 +583,12 @@ export class Game {
     if (this.drownInRiver()) return;
     if (struck && this.world.swing(position, position.y - this.player.height, this.player.facing, this.player.collider)) this.audio.play('strike');
     const shield = item === 'shield' ? this.player.facing : undefined;
-    if (this.world.updatePlants(dt, position, this.player.height, this.player.vulnerable, shield, kind => this.audio.play(kind))) {
+    if (this.world.updatePlants(dt, position, this.player.height, this.player.vulnerable, shield, (kind, [x, z]) => {
+      const dx = x - position.x, dz = z - position.z, distance = Math.hypot(dx, dz);
+      if (distance > 8) return;
+      const pan = (dx * Math.cos(this.camera.yaw) + dz * Math.sin(this.camera.yaw)) / Math.max(distance, 2);
+      this.audio.play(kind, MathUtils.clamp(1.13 - distance * 0.105, 0.24, 1), pan * 0.62);
+    })) {
       if (this.log.progress.active === 'blue-flowers') this.log.failRun('clean-glade');
       const lost = this.log.dropFrom(glade.flowers);
       this.log.progress.checkpoint = gladeEntry.id;
