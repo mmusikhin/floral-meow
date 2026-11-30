@@ -5,7 +5,6 @@ import {
 import type { Texture } from 'three';
 import type { FlowerKind } from '../content/types';
 import { bake } from './Batch';
-import { surfaces } from './Textures';
 
 export const shapes = {
   ball: new SphereGeometry(1, 14, 10), leaf: new IcosahedronGeometry(1, 1),

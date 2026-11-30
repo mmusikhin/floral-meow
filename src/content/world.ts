@@ -247,3 +247,5 @@ export const quests: readonly Quest[] = [
     },
   },
 ];
+
+export const summitQuest = quests.find(quest => quest.id === 'pink-flowers')!;

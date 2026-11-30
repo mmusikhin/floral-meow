@@ -8,7 +8,7 @@ const footstepGain = 0.52;
 const asset = (name: string) => import.meta.env.BASE_URL + 'audio/' + name;
 
 type CueName = keyof typeof soundClips;
-type MusicTrack = { element: HTMLAudioElement; gain: GainNode; pending: boolean; pauseAt: number };
+type MusicTrack = { element: HTMLAudioElement; gain: GainNode; pending?: Promise<void>; pauseAt: number };
 const foreground = new Set<CueName>(['sword', 'strike', 'shield', 'warning', 'lunge', 'snap', 'bite',
   'caveLunge', 'caveBite', 'crystal', 'collapse', 'floatBite', 'catchFish']);
 const echoes = new Set<CueName>(['stone', 'caveLunge', 'caveBite', 'crystal', 'trip', 'strike', 'shield', 'jump', 'pogo', 'frog']);
@@ -101,7 +101,7 @@ export class Audio {
     gain.gain.value = 0;
     context.createMediaElementSource(element).connect(gain).connect(output);
     element.src = asset(name);
-    return { element, gain, pending: false, pauseAt: Infinity };
+    return { element, gain, pauseAt: Infinity };
   }
 
   private async fetchRecording(name: string) {
@@ -129,7 +129,10 @@ export class Audio {
     const now = this.context.currentTime;
     this.music.gain.setTargetAtTime(!hidden && this.settings.music ? this.settings.volume : 0, now, 0.045);
     this.effects.gain.setTargetAtTime(!hidden && this.settings.effects ? this.settings.fxVolume : 0, now, 0.035);
-    this.mixMusic();
+    if (hidden) {
+      this.crossfade();
+      for (const track of [this.meadow, this.cave]) if (track) this.pauseTrack(track);
+    } else this.mixMusic();
   }
 
   setCave(inside: boolean) {
@@ -147,12 +150,14 @@ export class Audio {
     track.pauseAt = Infinity;
     if (track.pending) return;
     if (!track.element.paused) { this.crossfade(track); return; }
-    track.pending = true;
-    void track.element.play().then(() => {
-      track.pending = false;
+    const pending = track.element.play();
+    track.pending = pending;
+    void pending.then(() => {
+      if (track.pending !== pending) return;
+      track.pending = undefined;
       if (this.wantedTrack === track) this.crossfade(track);
-      else if (this.activeTrack !== track) track.pauseAt = context.currentTime;
-    }, () => { track.pending = false; });
+      else if (this.activeTrack !== track) this.pauseTrack(track);
+    }, () => { if (track.pending === pending) track.pending = undefined; });
   }
 
   private crossfade(playing?: MusicTrack) {
@@ -163,6 +168,13 @@ export class Audio {
       track.gain.gain.setTargetAtTime(track === playing ? (track === this.meadow ? meadowGain : 1) : 0, now, fadeTime);
       track.pauseAt = track === playing ? Infinity : now + (playing ? 1.25 : 0.26);
     }
+  }
+
+  private pauseTrack(track: MusicTrack) {
+    track.pending = undefined;
+    track.element.pause();
+    if (track === this.cave && !this.inCave && track.element.currentTime > 0) track.element.currentTime = 0;
+    track.pauseAt = Infinity;
   }
 
   update(riverLevel: number) {
@@ -177,11 +189,7 @@ export class Audio {
       this.forestLevel = forest;
       this.forest.gain.setTargetAtTime(forest, now, 0.19);
     }
-    for (const track of [this.meadow, this.cave]) if (track && now >= track.pauseAt) {
-      track.element.pause();
-      if (track === this.cave && !this.inCave && track.element.currentTime > 0) track.element.currentTime = 0;
-      track.pauseAt = Infinity;
-    }
+    for (const track of [this.meadow, this.cave]) if (track && now >= track.pauseAt) this.pauseTrack(track);
   }
 
   play(kind: CueName, strength = 1, pan = 0) {

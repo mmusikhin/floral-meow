@@ -886,6 +886,10 @@ describe('world collision and platforming', () => {
       expect(kitten.grounded).toBe(true);
     }
     expect(kitten.position.x).toBeLessThan(stone.at[0] + 0.10);
+    riverWorld.reset();
+    expect(riverWorld.onSinkingStone).toBe(false);
+    expect(model.position.y).toBe(0);
+    expect(alpha.getW(index)).toBeCloseTo(visibleRipple);
 
     const area = (entry: typeof stone) => {
       const outline = stoneOutline(entry);
@@ -1180,8 +1184,46 @@ describe('world collision and platforming', () => {
   it('has clear headroom up to the raised cave ceiling', () => {
     const [x, z] = caveEntry.at;
     const ray = new RAPIER.Ray({ x, y: 2, z }, { x: 0, y: 1, z: 0 });
-    const hit = physics.world.castRay(ray, 9, false);
-    expect(hit?.timeOfImpact).toBeCloseTo(caveRoomHeight - 2, 2);
+    world.setCave(true, true);
+    try {
+      physics.world.step();
+      const hit = physics.world.castRay(ray, 9, false);
+      expect(hit?.timeOfImpact).toBeCloseTo(caveRoomHeight - 2, 2);
+    } finally { world.setCave(false, false); }
+  });
+
+  it('isolates cave physics and camera obstacles from streamed outdoor terrain at the same coordinates', () => {
+    const [x, z] = caveEntry.at;
+    const ceiling = new RAPIER.Ray({ x, y: 2, z }, { x: 0, y: 1, z: 0 });
+    const ground = new RAPIER.Ray({ x: x + 12, y: 1, z }, { x: 0, y: -1, z: 0 });
+    const outdoorFixture = physics.box(x + 11, 0.5, z, 0.5, 1, 0.5);
+    const [plantX, plantZ] = caveCreatures[0];
+    const plant = new RAPIER.Ray({ x: plantX, y: 1.25, z: plantZ }, { x: 0, y: -1, z: 0 });
+    const cast = (ray: RAPIER.Ray, reach: number) => physics.world.castRay(ray, reach, false, undefined, undefined, player.collider);
+    world.streamAt(x, z);
+    physics.world.step();
+    const outside = world.cameraObstacles;
+    const terrain = cast(ground, 1.5)?.collider;
+    expect(terrain && physics.flatGroundHeight(terrain)).toBe(0);
+    expect(cast(ceiling, 9)).toBeNull();
+    expect(cast(plant, 0.5)).toBeNull();
+    world.setCave(true, true);
+    try {
+      physics.world.step();
+      expect(cast(ceiling, 9)?.timeOfImpact).toBeCloseTo(caveRoomHeight - 2);
+      expect(cast(plant, 0.5)?.timeOfImpact).toBeCloseTo(0.29);
+      expect(cast(ground, 1.5)).toBeNull();
+      expect(outdoorFixture.isEnabled()).toBe(false);
+      expect(world.cameraObstacles.size).toBeGreaterThan(0);
+      expect([...world.cameraObstacles].some(obstacle => outside.has(obstacle))).toBe(false);
+    } finally { world.setCave(false, false); }
+    world.streamAt(x, z);
+    physics.world.step();
+    expect(cast(ground, 1.5)?.timeOfImpact).toBeCloseTo(1);
+    expect(cast(ceiling, 9)).toBeNull();
+    expect(outdoorFixture.isEnabled()).toBe(true);
+    physics.remove(outdoorFixture);
+    expect(world.cameraObstacles).toBe(outside);
   });
 
   it('detects water on either side of the crossing only after the player falls', () => {

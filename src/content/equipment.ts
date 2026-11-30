@@ -19,6 +19,11 @@ export const rewardGroups = [
   { quest: 'yellow-flowers', items: ['sword', 'shield'] },
   { quest: 'blue-flowers', items: ['pogo', 'frog'] },
 ] as const;
-export type Rewards = [Equipment | null, Equipment | null];
+export type Rewards = [
+  typeof rewardGroups[0]['items'][number] | null,
+  typeof rewardGroups[1]['items'][number] | null,
+];
 export const slotKeys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'] as const;
+export const rodSlot = 2;
+export const flowerSlot = 3;
 

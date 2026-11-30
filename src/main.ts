@@ -7,6 +7,17 @@ const loading = document.querySelector<HTMLElement>('#boot')!;
 const stage = loading.querySelector('p')!;
 const meter = loading.querySelector('progress')!;
 
+function showError(cause: unknown) {
+  console.error('FLORAL MEOW stopped', cause);
+  loading.remove();
+  const shell = document.createElement('section');
+  shell.className = 'boot-error panel';
+  const message = document.createElement('p'), retry = document.createElement('button');
+  message.textContent = text.error; retry.textContent = text.retry; retry.className = 'primary';
+  retry.onclick = () => location.reload();
+  shell.append(message, retry); root.replaceChildren(shell);
+}
+
 async function boot() {
   try {
     document.title = TITLE;
@@ -19,16 +30,9 @@ async function boot() {
     stage.textContent = 'Growing the meadow…';
     meter.value = 0.72;
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    new Game(root, physics, () => loading.remove());
+    new Game(root, physics, () => loading.remove(), showError);
   } catch (cause) {
-    console.error('FLORAL MEOW failed to start', cause);
-    loading.remove();
-    const shell = document.createElement('section');
-    shell.className = 'boot-error panel';
-    const message = document.createElement('p'), retry = document.createElement('button');
-    message.textContent = text.error; retry.textContent = text.retry; retry.className = 'primary';
-    retry.onclick = () => location.reload();
-    shell.append(message, retry); root.replaceChildren(shell);
+    showError(cause);
   }
 }
 void boot();

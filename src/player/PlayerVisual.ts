@@ -154,6 +154,11 @@ export class PlayerVisual {
     if (headphones) this.customHeadphones = headphones;
   }
 
+  resetMotion() {
+    this.frogPace = this.stride = this.gaitPace = this.tailPhase = 0;
+    for (const paw of this.paws) paw.rotation.x = 0;
+  }
+
   update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean, item?: Equipment | null, accessory?: Accessory | null, flower?: FlowerKind, cast: number | null = null, reel: number | null = null) {
     this.flower.visible = !!flower;
     this.flowerHeads.forEach(head => { head.visible = head.name === flower; });

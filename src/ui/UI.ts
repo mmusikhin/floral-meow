@@ -4,7 +4,7 @@ import { achievements } from '../content/achievements';
 import type { Achievement } from '../content/achievements';
 import type { FlowerKind } from '../content/types';
 import type { Settings } from '../systems/Progress';
-import { equipment, gifts, slotKeys } from '../content/equipment';
+import { equipment, flowerSlot, gifts, slotKeys } from '../content/equipment';
 import type { Equipment, Gift } from '../content/equipment';
 import { drawEquipment } from './EquipmentIcon';
 import { drawAchievementIcon } from './AchievementIcon';
@@ -15,7 +15,8 @@ import { drawFish, fishArtHeight, fishArtWidth } from '../world/FishArt';
 import { Minimap } from './Minimap';
 
 export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward' | 'catch';
-type Action = 'begin' | 'music' | 'book' | 'pause' | 'resume' | 'newGame' | 'cancel' | 'reset' | 'close';
+const actions = ['begin', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
+export type Action = typeof actions[number];
 export class UI {
   readonly surface: HTMLCanvasElement;
   readonly minimap: Minimap;
@@ -66,9 +67,9 @@ export class UI {
           <span><kbd>E</kbd> ${text.interact}</span>
         </div>
         <div class="gear-bar" role="group" aria-label="Inventory">
-          ${slotKeys.map((_, index) => `<button class="gear-slot${index === 3 ? ' flower-slot' : ''}" aria-keyshortcuts="${index + 1}" type="button">
+          ${slotKeys.map((_, index) => `<button class="gear-slot${index === flowerSlot ? ' flower-slot' : ''}" aria-keyshortcuts="${index + 1}" type="button">
             <kbd aria-hidden="true">${index + 1}</kbd><canvas width="48" height="48" aria-hidden="true"></canvas>
-            ${index === 3 ? '<span class="slot-flower" aria-hidden="true">✿</span><b class="slot-count" hidden></b>' : ''}
+            ${index === flowerSlot ? '<span class="slot-flower" aria-hidden="true">✿</span><b class="slot-count" hidden></b>' : ''}
           </button>`).join('')}
         </div>
         <div class="buttons">
@@ -104,14 +105,16 @@ export class UI {
     }, { capture: true });
     root.addEventListener('click', event => {
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-action]') : null;
-      if (button?.dataset.action) this.action(button.dataset.action as Action);
+      const action = actions.find(action => action === button?.dataset.action);
+      if (action) this.action(action);
     });
     root.addEventListener('change', event => {
       if (event.target instanceof HTMLElement && event.target.matches('[data-setting]')) controlSound();
     });
     this.modalRoot.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
-      const controls = [...this.modalRoot.querySelectorAll<HTMLElement>('button,input,select,[tabindex="0"]')];
+      const controls = [...this.modalRoot.querySelectorAll<HTMLElement>('button,input,select,[tabindex="0"]')]
+        .filter(control => !control.matches(':disabled') && control.getClientRects().length > 0);
       const first = controls[0], last = controls.at(-1);
       if (event.shiftKey && document.activeElement === first) { last?.focus(); event.preventDefault(); }
       if (!event.shiftKey && document.activeElement === last) { first?.focus(); event.preventDefault(); }
@@ -128,19 +131,24 @@ export class UI {
     this.slots.forEach((button, index) => {
       const item = items[index];
       const kind = flowers?.kind;
-      const label = (index + 1) + ' · ' + (index === 3
+      const label = (index + 1) + ' · ' + (index === flowerSlot
         ? flowers ? flowers.count + ' ' + flowers.kind + ' flowers' : 'Flower pouch'
         : item ? equipment[item].name : 'Empty');
-      button.title = label;
-      button.setAttribute('aria-label', label);
-      button.setAttribute('aria-pressed', String(index === selected));
-      button.dataset.item = item ?? '';
-      if (index === 3) {
+      if (button.title !== label) {
+        button.title = label;
+        button.setAttribute('aria-label', label);
+      }
+      const pressed = String(index === selected);
+      if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+      if (index === flowerSlot) {
         button.dataset.flower = kind ?? '';
         const count = button.querySelector<HTMLElement>('.slot-count')!;
         count.hidden = !kind;
         count.textContent = flowers ? String(flowers.count) : '';
-      } else drawEquipment(button.querySelector('canvas')!, item);
+      } else if (button.dataset.item !== (item ?? '')) {
+        button.dataset.item = item ?? '';
+        drawEquipment(button.querySelector('canvas')!, item);
+      }
     });
   }
   setZone(name: string) { if (this.zone.textContent !== name) this.zone.textContent = name; }
@@ -149,7 +157,11 @@ export class UI {
     if (this.count.textContent !== (count || '')) this.count.textContent = count ?? '';
     this.count.hidden = count === undefined;
   }
-  setMusic(on: boolean) { this.musician.setAttribute('aria-pressed', String(on)); }
+  setMusic(on: boolean) {
+    this.musician.setAttribute('aria-pressed', String(on));
+    const checkbox = this.modalRoot.querySelector<HTMLInputElement>('[data-setting="music"]');
+    if (checkbox) checkbox.checked = on;
+  }
   setPrompt(message?: string, shortcut = 'E') {
     const key = this.prompt.firstElementChild as HTMLElement;
     key.hidden = !shortcut;
@@ -192,10 +204,12 @@ export class UI {
     if (this.modal === 'none') this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.modal = modal; this.modalRoot.className = modal; this.modalRoot.innerHTML = markup;
     this.modalRoot.hidden = false;
+    this.overlay.inert = this.surface.inert = this.start.inert = true;
     this.modalRoot.querySelector<HTMLElement>(initial ?? 'button')?.focus({ preventScroll: true });
   }
   close() {
     this.modal = 'none'; this.modalRoot.hidden = true; this.modalRoot.replaceChildren();
+    this.overlay.inert = this.surface.inert = this.start.inert = false;
     if (this.previousFocus?.isConnected) this.previousFocus.focus({ preventScroll: true });
     this.previousFocus = null;
   }

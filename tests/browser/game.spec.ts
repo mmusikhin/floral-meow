@@ -47,21 +47,21 @@ async function denyPointerLock(page: Page) {
 async function begin(page: Page) { await page.getByRole('button', { name: 'Begin exploring' }).click(); }
 
 async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' = 'walk', reach = mode === 'jump' ? 0.35 : 0.72) {
-  return page.evaluate(async ({ x, z, mode, reach, sensitivity }) => {
+  return page.evaluate(async ({ x, z, mode, reach, sensitivity, onRiver }) => {
     const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     const key = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
     const canvas = document.querySelector('canvas#view')!;
-    const pointer = { pointerId: 777, button: 0, bubbles: true };
+    const pointer = { pointerId: 777, button: 0, bubbles: true, isPrimary: true };
     const aim = (current: Snapshot) => {
       const yaw = Math.atan2(x - current.x, current.z - z);
       const diff = Math.atan2(Math.sin(yaw - current.yaw), Math.cos(yaw - current.yaw));
       if (Math.abs(diff) < 0.001) return;
       canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX: 0 }));
       window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: diff / sensitivity }));
-      window.dispatchEvent(new PointerEvent('pointercancel', pointer));
+      canvas.dispatchEvent(new PointerEvent('pointercancel', pointer));
     };
     aim(window.floralDebug.snapshot());
-    await frame(); await frame();
+    await frame();
     if (mode !== 'fall') {
       for (let i = 0; i < 20 && !window.floralDebug.snapshot().grounded; i++) await frame();
     }
@@ -91,9 +91,9 @@ async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' 
       await frame();
       current = window.floralDebug.snapshot();
       if (current.state === 'drowning') throw new Error('Drowned after landing near ' + JSON.stringify({ x, z, current }));
-    } while (performance.now() - settle < 280 || !current.grounded && performance.now() - settle < 1400);
+    } while ((!onRiver && performance.now() - settle < 280) || !current.grounded && performance.now() - settle < 1400);
     return current;
-  }, { x, z, mode, reach, sensitivity: cameraConfig.sensitivity });
+  }, { x, z, mode, reach, sensitivity: cameraConfig.sensitivity, onRiver: z > water.north && z < water.south });
 }
 async function visit(page: Page, at: Point, mode: 'walk' | 'jump' = 'walk', tolerance = 0.9) {
   const result = await moveTo(page, at, mode);
@@ -307,6 +307,8 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await page.getByRole('button', { name: 'New game', exact: true }).click();
   await page.getByRole('button', { name: 'New game', exact: true }).click();
   await expect(page.locator('#objective')).toHaveText('Meet Finch');
+  await expect.poll(async () => (await state(page)).listening).toBe(false);
+  expect((await state(page)).progress).toEqual(fresh());
   expect(errors).toEqual([]);
 });
 
@@ -351,13 +353,9 @@ test('returns pointer lock to the game when pressing Continue', async ({ page })
   await begin(page);
   await expect.poll(locked).toBe('view');
 
-  const [x, z] = npcs[0].at;
   await page.keyboard.down('w');
   try {
-    await expect.poll(async () => {
-      const position = await state(page);
-      return Math.hypot(x - position.x, z - position.z);
-    }).toBeLessThan(1.55);
+    await expect(page.locator('#prompt')).toContainText('Talk · Finch');
     await page.keyboard.press('e');
     await expect(page.getByRole('button', { name: quests[0].dialogue.intro.answers[0].label })).toBeVisible();
     const stopped = await state(page);
@@ -508,7 +506,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   expect((await state(page)).caveAttack).toBe(0);
   const attackStarted = await page.evaluate(async () => {
     const surface = document.querySelector('canvas#view')!;
-    const pointer = { pointerId: 776, button: 0, bubbles: true };
+    const pointer = { pointerId: 776, button: 0, bubbles: true, isPrimary: true };
     surface.dispatchEvent(new PointerEvent('pointerdown', pointer));
     surface.dispatchEvent(new PointerEvent('pointerup', pointer));
     for (let i = 0; i < 3; i++) {
@@ -523,15 +521,23 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
 
   await page.evaluate(async ({ route, sensitivity }) => {
     const send = (type: string, code = 'KeyW') => window.dispatchEvent(new KeyboardEvent(type, { code }));
-    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const nativeFrame = window.requestAnimationFrame.bind(window);
+    const frame = () => new Promise<void>(resolve => nativeFrame(() => resolve()));
+    // Allow the navigation code to steer between fixed steps on slower software renderers.
+    const originalFrame = window.requestAnimationFrame;
+    let routeTime: number | undefined;
+    window.requestAnimationFrame = callback => nativeFrame(now => {
+      routeTime = routeTime === undefined ? now : routeTime + 1000 / 60 + 0.00001;
+      callback(routeTime);
+    });
     const canvas = document.querySelector('canvas#view')!;
-    const pointer = { pointerId: 778, button: 0, bubbles: true };
+    const pointer = { pointerId: 778, button: 0, bubbles: true, isPrimary: true };
     const aim = (dx: number, dz: number, yaw: number) => {
       const delta = Math.atan2(dx, -dz) - yaw;
       const span = Math.atan2(Math.sin(delta), Math.cos(delta)) / sensitivity;
       canvas.dispatchEvent(new PointerEvent('pointerdown', pointer));
       window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: span }));
-      window.dispatchEvent(new PointerEvent('pointercancel', pointer));
+      canvas.dispatchEvent(new PointerEvent('pointercancel', pointer));
     };
     let walking = false;
     try {
@@ -556,7 +562,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
         }
       }
       throw new Error('Could not find the cave exit.');
-    } finally { send('keyup'); }
+    } finally { send('keyup'); window.requestAnimationFrame = originalFrame; }
   }, { route: caveRoute, sensitivity: cameraConfig.sensitivity });
 
   await expect(page.locator('#objective')).toHaveText('Return to Hazel');
@@ -660,7 +666,9 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await expect(result.getByText(rarityName[entry.rarity], { exact: true })).toBeVisible();
   const nice = result.getByRole('button', { name: 'Nice!' });
   await expect(nice).toBeFocused();
-  await expect(nice).toHaveCSS('outline-style', 'none');
+  await page.keyboard.press('Tab');
+  await expect(nice).toBeFocused();
+  await expect(nice).toHaveCSS('outline-style', 'solid');
   await nice.click();
   await expect(prompt).toContainText('Cast the line');
   await page.keyboard.press('b');
@@ -680,10 +688,17 @@ test('animates an empty retrieve and reveals the caught fish before returning to
 });
 
 test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', async ({ page }, testInfo) => {
+  const external: string[] = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === 'http://127.0.0.1:4173') return route.continue();
+    external.push(url.href);
+    return route.abort();
+  });
   await page.goto('/fixture');
   const frame = page.frameLocator('iframe');
   await expect(frame.getByRole('button', { name: 'Begin exploring' })).toBeVisible();
-  const screens = [[1920, 1080], [1366, 768], [2560, 1440], [3440, 1440], [1024, 640]];
+  const screens = [[1920, 1080], [1366, 768], [2560, 1440], [3440, 1440], [1024, 640], [390, 640]];
   for (const [width, height] of screens) {
     await page.setViewportSize({ width, height });
     const bounds = await frame.locator('#view').boundingBox();
@@ -717,6 +732,120 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   await page.waitForTimeout(250);
   expect(await iframe.evaluate(() => window.floralDebug.snapshot().z)).toBeCloseTo(z, 1);
   await page.keyboard.up('w');
+  expect(external).toEqual([]);
+});
+
+test('keeps HUD keyboard actions and modal focus separate from gameplay', async ({ page }) => {
+  await denyPointerLock(page);
+  await page.goto(url);
+  await begin(page);
+  await expect.poll(async () => (await state(page)).grounded).toBe(true);
+  const pouch = page.getByRole('button', { name: '4 · Flower pouch' });
+  await pouch.focus();
+  await page.keyboard.press('Space');
+  await expect(pouch).toHaveAttribute('aria-pressed', 'true');
+  expect((await state(page)).grounded).toBe(true);
+
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  await pause.focus();
+  await page.keyboard.press('Space');
+  const menu = page.getByRole('dialog', { name: 'Taking a breather' });
+  const music = menu.getByLabel('Music', { exact: true });
+  const newGame = menu.getByRole('button', { name: 'New game' });
+  await expect(menu).toBeVisible();
+  await expect(page.locator('#hud')).toHaveAttribute('inert', '');
+  await music.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(newGame).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(music).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(music).not.toBeChecked();
+  const volume = menu.getByLabel('Music volume');
+  await volume.focus();
+  const before = Number(await volume.inputValue());
+  await page.keyboard.press('ArrowRight');
+  expect(Number(await volume.inputValue())).toBeGreaterThan(before);
+  await menu.getByLabel('Graphics quality').selectOption('low');
+  await newGame.click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(pause).toBeFocused();
+});
+
+test('offers Hazel’s cave guidance when a migrated save has all five flowers', async ({ page }) => {
+  const progress = { ...fresh(), completed: quests.map(quest => quest.id), checkpoint: mountainEntry.id,
+    collected: flowers.map(flower => flower.id), rewards: ['shield', 'frog'] };
+  await page.addInitScript(({ key, save }) => localStorage.setItem(key, save), {
+    key: SAVE_KEY, save: JSON.stringify({ version: 5, progress, settings: { ...defaultSettings, quality: 'low' } }),
+  });
+  await denyPointerLock(page);
+  await page.goto(url);
+  await begin(page);
+  await expect(page.locator('#objective')).toHaveText('Reach the center of the summit');
+  await approachNpc(page, mountain.npcs[0].at);
+  await page.keyboard.press('e');
+  await expect(page.locator('#line')).toContainText('Hush Cave');
+  await expect(page.getByRole('button', { name: 'Give flowers' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  expect((await state(page)).progress.inventory.pink).toBe(5);
+});
+
+test('shows a retry screen when WebGL throws during the first rendered frame', async ({ page }) => {
+  await page.addInitScript(() => {
+    WebGL2RenderingContext.prototype.drawElements = () => { throw new Error('first frame draw failed'); };
+  });
+  await page.goto(url);
+  await expect(page.locator('.boot-error')).toBeVisible();
+  await expect(page.locator('.boot-error button')).toBeEnabled();
+  await expect(page.locator('#boot')).toHaveCount(0);
+});
+
+test('resumes simulation after Chromium restores a lost WebGL context', async ({ page }) => {
+  await denyPointerLock(page);
+  await page.goto(url);
+  await begin(page);
+  const menu = page.getByRole('dialog', { name: 'Taking a breather' });
+  await page.evaluate(async () => {
+    const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+    const extension = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+    await new Promise<void>(resolve => {
+      canvas.addEventListener('webglcontextlost', () => setTimeout(resolve, 0), { once: true });
+      extension.loseContext();
+    });
+    await new Promise<void>(resolve => {
+      canvas.addEventListener('webglcontextrestored', () => resolve(), { once: true });
+      extension.restoreContext();
+    });
+  });
+  await expect(menu).toBeVisible();
+  await menu.getByRole('button', { name: 'Resume' }).click();
+  const before = (await state(page)).z;
+  await page.keyboard.down('w');
+  try { await expect.poll(async () => (await state(page)).z).toBeLessThan(before - 0.3); }
+  finally { await page.keyboard.up('w'); }
+});
+
+test('serves valid local assets after malformed paths and decodes every audio-bank clip', async ({ page, request }) => {
+  expect((await request.get('/arcade/floral-meow/%ZZ')).status()).toBe(400);
+  expect((await request.get('/arcade/floral-meow/..%2f..%2fpackage.json')).status()).toBe(404);
+  expect((await request.get('/arcade/floral-meow/audio/sword-swing.mp3')).status()).toBe(404);
+  await page.goto(url);
+  const duration = await page.evaluate(async () => {
+    const response = await fetch('./audio/effects.mp3');
+    const context = new OfflineAudioContext(1, 1, 48_000);
+    return (await context.decodeAudioData(await response.arrayBuffer())).duration;
+  });
+  let previousEnd = 0;
+  for (const [start, length] of Object.values(soundClips).flat()) {
+    expect(start).toBeGreaterThanOrEqual(previousEnd);
+    expect(length).toBeGreaterThan(0);
+    previousEnd = start + length;
+  }
+  expect(duration).toBeGreaterThanOrEqual(previousEnd);
 });
 
 test('recovers from corrupt saves and only jumps once when Space is held', async ({ page }) => {

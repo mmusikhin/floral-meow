@@ -1,4 +1,5 @@
 export const text = {
+  caveBeforeDelivery: 'Take the pink flowers to the center of the summit and find your way through Hush Cave.',
   diary: 'Field notes', objective: 'Your next step', talk: 'Talk', collect: 'Gather',
   begin: 'Begin exploring', clickCamera: 'Click the meadow to use mouse look',
   enter: 'Click to look around. You can also drag the meadow.',

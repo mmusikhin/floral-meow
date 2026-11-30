@@ -14,8 +14,40 @@ export class PhysicsWorld {
   private readonly terrain = new Set<number>();
   private readonly woodenSurfaces = new Set<number>();
   readonly tripHazards = new Set<number>();
+  private readonly outside = new Set<Collider>();
+  private readonly cave = new Set<Collider>();
+  private readonly disabled = new Set<Collider>();
+  private buildingCave = false;
+  private inCave = false;
   constructor() { this.world.timestep = STEP; }
   static async create() { await RAPIER.init(); return new PhysicsWorld(); }
+
+  buildCave<T>(build: () => T) {
+    this.buildingCave = true;
+    try { return build(); }
+    finally { this.buildingCave = false; }
+  }
+
+  setRegion(inside: boolean) {
+    if (this.inCave === inside) return;
+    const previous = this.inCave ? this.cave : this.outside;
+    this.inCave = inside;
+    for (const collider of previous) collider.setEnabled(false);
+    for (const collider of inside ? this.cave : this.outside) collider.setEnabled(!this.disabled.has(collider));
+  }
+
+  setColliderEnabled(collider: Collider, enabled: boolean) {
+    if (enabled) this.disabled.delete(collider);
+    else this.disabled.add(collider);
+    const active = enabled && this.cave.has(collider) === this.inCave;
+    if (active !== collider.isEnabled()) collider.setEnabled(active);
+  }
+
+  private register(collider: Collider) {
+    (this.buildingCave ? this.cave : this.outside).add(collider);
+    if (this.buildingCave !== this.inCave) collider.setEnabled(false);
+    return collider;
+  }
 
   box(x: number, y: number, z: number, width: number, height: number, depth: number,
     type: 'ground' | 'solid' | 'trip' | 'barrier' | 'water' = 'solid') {
@@ -25,7 +57,7 @@ export class PhysicsWorld {
     if (type === 'solid') this.surfaceSolids.add(collider.handle);
     if (type === 'solid' || type === 'trip' || type === 'barrier') this.edgeSupports.set(collider.handle, type !== 'barrier');
     if (type === 'trip') this.tripHazards.add(collider.handle);
-    return collider;
+    return this.register(collider);
   }
   propBody(x: number, z: number, vertices: Float32Array, trip = false, surface: 'wood' | 'stone' = 'stone') {
     const shape = RAPIER.ColliderDesc.convexHull(vertices);
@@ -35,7 +67,7 @@ export class PhysicsWorld {
     else this.surfaceSolids.add(collider.handle);
     this.edgeSupports.set(collider.handle, true);
     if (surface === 'wood') this.woodenSurfaces.add(collider.handle);
-    return collider;
+    return this.register(collider);
   }
   terrainBody(vertices: Float32Array, indices: Uint32Array, convex: boolean, cliff = false) {
     const shape = convex ? RAPIER.ColliderDesc.convexHull(vertices)
@@ -45,7 +77,7 @@ export class PhysicsWorld {
     this.surfaceSolids.add(collider.handle);
     this.terrain.add(collider.handle);
     if (cliff) this.cliffFaces.add(collider.handle);
-    return collider;
+    return this.register(collider);
   }
   isBarrier(collider: Collider) { return this.edgeSupports.get(collider.handle) === false; }
   isTerrain(collider: Collider) { return this.terrain.has(collider.handle); }
@@ -108,17 +140,20 @@ export class PhysicsWorld {
     const collider = this.world.createCollider(RAPIER.ColliderDesc.cylinder(halfHeight, radius)
       .setTranslation(x, halfHeight, z).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL));
     this.edgeSupports.set(collider.handle, false);
-    return collider;
+    return this.register(collider);
   }
 
   characterHead(x: number, y: number, z: number, radius: number) {
     const collider = this.world.createCollider(RAPIER.ColliderDesc.ball(radius)
       .setTranslation(x, y, z).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL));
     this.edgeSupports.set(collider.handle, false);
-    return collider;
+    return this.register(collider);
   }
 
   remove(collider: Collider) {
+    this.outside.delete(collider);
+    this.cave.delete(collider);
+    this.disabled.delete(collider);
     this.flatGround.delete(collider.handle);
     this.surfaceSolids.delete(collider.handle);
     this.edgeSupports.delete(collider.handle);

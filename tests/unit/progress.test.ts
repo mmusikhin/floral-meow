@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { flowers, glade, gladeEntry, quests, river } from '../../src/content/world';
-import { decodeSave, defaultSettings, fresh, QuestLog, SAVE_VERSION } from '../../src/systems/Progress';
+import { decodeSave, defaultSettings, fresh, QuestLog, readSave, SAVE_VERSION, writeSave } from '../../src/systems/Progress';
 
 describe('collect and deliver', () => {
   const [yellow, blue, pink] = quests;
@@ -22,10 +22,13 @@ describe('collect and deliver', () => {
       expect(log.state(quest)).toBe('ready');
       expect(log.deliver(quest, 'other-npc')).toBe(false);
       if (quest === pink) {
+        expect(log.canDeliver(quest, 'hazel')).toBe(false);
         expect(log.deliver(quest, 'hazel')).toBe(false);
         expect(log.enterCave()).toBe(true);
+        expect(log.canDeliver(quest, 'hazel')).toBe(false);
         expect(log.deliver(quest, 'hazel')).toBe(false);
         expect(log.escapeCave()).toBe(true);
+        expect(log.canDeliver(quest, 'hazel')).toBe(true);
       }
       expect(log.deliver(quest, quest.receiver)).toBe(true);
       expect(log.deliver(quest, quest.receiver)).toBe(false);
@@ -171,5 +174,50 @@ describe('collect and deliver', () => {
       inventory: { blue: 0, yellow: 1, pink: 0 }, checkpoint: 'far-bank', rewards: [null, null],
       failedRuns: ['clean-river'],
     });
+  });
+});
+
+describe('save format compatibility', () => {
+  it.each([3, 4])('loads version %i with a blue quest underway and preserves the original reward rules', version => {
+    const progress = {
+      active: 'blue-flowers', completed: ['yellow-flowers'], checkpoint: gladeEntry.id,
+      collected: [...river.flowers, glade.flowers[0]].map(flower => flower.id), inventory: { yellow: 0, blue: 1 },
+      ...(version === 4 ? { rewards: ['sword', null] } : {}),
+    };
+    const loaded = decodeSave(JSON.stringify({ version, progress })).progress;
+    expect(loaded).toMatchObject({ ...progress, inventory: { yellow: 0, blue: 1, pink: 0 },
+      rewards: [version === 4 ? 'sword' : null, null], failedRuns: ['clean-glade'] });
+  });
+
+  it.each([6, 7])('loads version %i while keeping the first-catch order and supported counts', version => {
+    const counts = [{ id: 'moon-koi', count: 3 }, { id: 'willow-roach', count: 5 }];
+    const progress = {
+      active: null, completed: quests.map(quest => quest.id), checkpoint: 'cedar-mouth',
+      collected: flowers.map(flower => flower.id), inventory: { yellow: 0, blue: 0, pink: 0 },
+      rewards: ['shield', 'pogo'], expedition: 'escaped', accessory: 'shades',
+      ...(version === 6 ? { fish: counts.map(caught => caught.id) } : { fish: counts, kitClaimed: true }),
+    };
+    const loaded = decodeSave(JSON.stringify({ version, progress })).progress;
+    expect(loaded).toMatchObject({ ...progress, kitClaimed: true,
+      fish: version === 6 ? counts.map(caught => ({ ...caught, count: 1 })) : counts,
+      achievements: ['summit', 'first-fish', 'legendary-fish'] });
+  });
+
+  it('keeps achievements earned before a quest is delivered or the cave is opened', () => {
+    const progress = { ...fresh(), active: 'yellow-flowers', achievements: ['clean-river', 'summit'] };
+    expect(decodeSave(JSON.stringify({ version: SAVE_VERSION, progress })).progress).toEqual(progress);
+  });
+
+  it('clamps saved volume and tolerates read and write failures from LocalStorage', () => {
+    const save = decodeSave(JSON.stringify({ version: SAVE_VERSION, settings: { volume: -1, fxVolume: 4 } }));
+    expect(save.settings).toMatchObject({ volume: 0, fxVolume: 1 });
+    vi.stubGlobal('localStorage', {
+      getItem: () => { throw new Error('Storage unavailable'); },
+      setItem: () => { throw new Error('Storage full'); },
+    });
+    try {
+      expect(readSave()).toEqual({ progress: fresh(), settings: defaultSettings });
+      expect(() => writeSave(save.progress, save.settings)).not.toThrow();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

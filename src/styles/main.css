@@ -16,7 +16,7 @@ body { margin: 0; overflow: hidden; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 #game.restoring-pointer-lock, #game.restoring-pointer-lock button { cursor: none; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: none; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #75522d; outline-offset: 3px; }
 [hidden] { display: none !important; }
 .vignette, #hud, #shade { position: absolute; inset: 0; pointer-events: none; }
 .vignette { background: linear-gradient(0deg, #172e2166, transparent 29%), linear-gradient(135deg, #21382931, transparent 38%); }

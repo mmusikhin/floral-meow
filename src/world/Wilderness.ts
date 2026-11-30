@@ -35,6 +35,8 @@ export class Wilderness {
 
   around(x: number, z: number, immediate = true) {
     const column = Math.floor((x - originX) / span), row = Math.floor((z - originZ) / span);
+    if (!Number.isSafeInteger(column) || !Number.isSafeInteger(row)
+      || Math.max(Math.abs(column), Math.abs(row)) >= Number.MAX_SAFE_INTEGER - radius) return;
     if (column !== this.currentX || row !== this.currentZ) this.queueAround(column, row);
     if (immediate) {
       while (this.pending.length || this.obsolete.length) this.loadNext();

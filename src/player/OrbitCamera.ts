@@ -23,7 +23,9 @@ export class OrbitCamera {
   private readonly hits: Intersection[] = [];
   private readonly nearby: Object3D[] = [];
 
-  constructor(private readonly obstacles: ReadonlySet<Object3D>) {}
+  constructor(private obstacles: ReadonlySet<Object3D>) {}
+
+  setObstacles(obstacles: ReadonlySet<Object3D>) { this.obstacles = obstacles; }
 
   get avatarVisible() { return this.currentDistance > 1.18; }
 

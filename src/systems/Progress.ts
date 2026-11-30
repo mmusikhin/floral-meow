@@ -1,4 +1,4 @@
-import { flowers, checkpoints, start, quests } from '../content/world';
+import { flowers, checkpoints, start, quests, summitQuest } from '../content/world';
 import { caveEntry, caveMouth } from '../content/cave';
 import { fish } from '../content/fish';
 import { achievements, cleanRuns } from '../content/achievements';
@@ -51,7 +51,7 @@ export class QuestLog {
   }
   get current() { return quests.find(quest => this.state(quest) === 'active' || this.state(quest) === 'ready')
     ?? quests.find(quest => this.state(quest) === 'available'); }
-  get hazelComplete() { return this.progress.completed.includes('pink-flowers'); }
+  get hazelComplete() { return this.progress.completed.includes(summitQuest.id); }
   get hasRod() { return this.progress.kitClaimed; }
   unlock(achievement: Achievement) {
     if (this.progress.achievements.includes(achievement) || this.progress.failedRuns.some(run => run === achievement)) return false;
@@ -64,7 +64,7 @@ export class QuestLog {
     return true;
   }
   chooseAccessory(item: Accessory) {
-    if (!this.hazelComplete || this.progress.accessory) return false;
+    if (!this.hazelComplete || this.progress.accessory || !accessoryChoices.includes(item)) return false;
     this.progress.accessory = item;
     return true;
   }
@@ -74,8 +74,7 @@ export class QuestLog {
     return true;
   }
   get readyToCollapse() {
-    const quest = this.current;
-    return this.progress.expedition === 'sealed' && quest?.id === 'pink-flowers' && this.state(quest) === 'ready';
+    return this.progress.expedition === 'sealed' && this.state(summitQuest) === 'ready';
   }
   enterCave() {
     if (!this.readyToCollapse) return false;
@@ -105,8 +104,9 @@ export class QuestLog {
   }
   chooseReward(item: Equipment) {
     const index = this.pendingReward;
-    if (index < 0 || !rewardGroups[index].items.some(option => option === item)) return false;
-    this.progress.rewards[index] = item;
+    const choice = rewardGroups[index]?.items.find(option => option === item);
+    if (!choice) return false;
+    this.progress.rewards[index] = choice;
     return true;
   }
   accept(quest: Quest, npc: string) {
@@ -115,8 +115,9 @@ export class QuestLog {
     return true;
   }
   canGather(flower: Flower) {
-    const quest = this.current;
-    return !!quest && quest.id === flower.quest && quest.item === flower.kind && this.state(quest) === 'active'
+    if (this.progress.active !== flower.quest) return false;
+    const quest = quests.find(entry => entry.id === flower.quest);
+    return !!quest && quest.item === flower.kind && this.state(quest) === 'active'
       && !this.progress.collected.includes(flower.id);
   }
   gather(id: string) {
@@ -137,10 +138,12 @@ export class QuestLog {
     }
     return lost;
   }
+  canDeliver(quest: Quest, npc: string) {
+    return quest.receiver === npc && this.state(quest) === 'ready'
+      && (quest.id !== summitQuest.id || this.progress.expedition === 'escaped');
+  }
   deliver(quest: Quest, npc: string) {
-    if (quest.receiver !== npc || this.state(quest) !== 'ready'
-      || (quest.id === 'pink-flowers' && this.progress.expedition !== 'escaped')
-      || !this.inventory.remove(quest.item, quest.count)) return false;
+    if (!this.canDeliver(quest, npc) || !this.inventory.remove(quest.item, quest.count)) return false;
     this.progress.active = null;
     this.progress.completed.push(quest.id);
     return true;
@@ -168,7 +171,7 @@ function validateProgress(value: unknown, version = 3): Progress {
     if (version === 6) {
       if (!records(caught) || caught.some(id => !fish.some(entry => entry.id === id))) return fresh();
       candidate.fish = caught.map(id => ({ id: id as FishId, count: 1 }));
-      candidate.kitClaimed = value.completed.includes('pink-flowers') && candidate.accessory !== null;
+      candidate.kitClaimed = value.completed.includes(summitQuest.id) && candidate.accessory !== null;
     } else {
       if (!Array.isArray(caught) || typeof kitClaimed !== 'boolean') return fresh();
       const seen = new Set<FishId>();
@@ -201,13 +204,14 @@ function validateProgress(value: unknown, version = 3): Progress {
     || !candidate.completed.every(id => completed.includes(id))
     || value.inventory.blue !== candidate.inventory.blue || value.inventory.yellow !== candidate.inventory.yellow
     || (version >= 5 ? value.inventory.pink !== candidate.inventory.pink
-      : candidate.inventory.pink !== 0 || candidate.completed.includes('pink-flowers') || candidate.active === 'pink-flowers')) return fresh();
+      : candidate.inventory.pink !== 0 || candidate.completed.includes(summitQuest.id) || candidate.active === summitQuest.id)) return fresh();
   if (checkpoints.some(entry => entry.id === value.checkpoint)) candidate.checkpoint = value.checkpoint;
   if (candidate.expedition === 'trapped') candidate.checkpoint = caveEntry.id;
   else if (candidate.checkpoint === caveEntry.id || (candidate.checkpoint === caveMouth.id && candidate.expedition === 'sealed')) {
     candidate.checkpoint = start.id;
   }
-  if (candidate.expedition !== 'sealed' && !log.hazelComplete && (candidate.active !== 'pink-flowers' || candidate.inventory.pink !== 5)) return fresh();
+  if (candidate.expedition !== 'sealed' && !log.hazelComplete
+    && (candidate.active !== summitQuest.id || candidate.inventory[summitQuest.item] !== summitQuest.count)) return fresh();
   if ((!log.hazelComplete && (candidate.accessory || candidate.kitClaimed))
     || (candidate.kitClaimed && !candidate.accessory) || (!log.hasRod && candidate.fish.length)) return fresh();
   if (version >= 4) {
@@ -258,13 +262,13 @@ function migrateExpandedGlade(value: unknown) {
 }
 
 function migrateSummit(value: unknown) {
-  if (!object(value) || !records(value.completed) || !value.completed.includes('pink-flowers') || !object(value.inventory)) {
+  if (!object(value) || !records(value.completed) || !value.completed.includes(summitQuest.id) || !object(value.inventory)) {
     return validateProgress(value, 5);
   }
   if (value.active !== null || value.inventory.pink !== 0) return fresh();
   return validateProgress({
-    ...value, active: 'pink-flowers', completed: value.completed.filter(id => id !== 'pink-flowers'),
-    inventory: { ...value.inventory, pink: flowers.filter(flower => flower.quest === 'pink-flowers').length },
+    ...value, active: summitQuest.id, completed: value.completed.filter(id => id !== summitQuest.id),
+    inventory: { ...value.inventory, pink: summitQuest.count },
   }, 5);
 }
 

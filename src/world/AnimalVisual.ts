@@ -92,6 +92,8 @@ export class AnimalVisual {
     this.update(0, 0);
   }
 
+  reset() { this.flinch = 0; this.away.set(0, 0, 0); this.update(0, 0); }
+
   hit(x: number, z: number) {
     this.away.set(this.npc.at[0] - x, 0, this.npc.at[1] - z).normalize()
       .applyAxisAngle(up, -this.npc.angle);

@@ -15,6 +15,6 @@ The short effects load from `public/audio/effects.mp3`. `src/content/soundClips.
 | [Interface Sounds](https://kenney.nl/assets/interface-sounds), [RPG Audio](https://kenney.nl/assets/rpg-audio) and [Short Music Jingles](https://opengameart.org/content/85-short-music-jingles) by Kenney | Menus, journal, equipment, jump foley, fishing reel and reward cues |
 | [Ambient Bird Sounds by isaiah658](https://opengameart.org/content/ambient-bird-sounds) | Birdsong in the forest ambience loop |
 
-The sound bank also contains level-matched edits of the project’s supplied sword swing, bobber landing and bite recordings. The main theme, cave theme, river and forest ambience remain separate loops.
+The sound bank also contains level-matched edits of the project’s supplied sword swing, bobber landing and bite recordings. The unmodified source MP3s are kept in `assets/audio-source/` for editing the bank. The runtime loads the sword and bobber cues by offset from `effects.mp3`. The main theme, cave theme, river and forest ambience remain separate loops in `public/audio/`.
 
 Both music loops are mastered to approximately −23 LUFS integrated. Level-match short cues over the loudest 100 ms using a perceptual filter and control their peaks before encoding. In-game volume sliders control music and effects independently.

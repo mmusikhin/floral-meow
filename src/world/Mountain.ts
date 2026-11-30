@@ -459,10 +459,10 @@ export function cedarPeak(root: Group, physics: PhysicsWorld, excluded: Vegetati
   return {
     cameraObstacles: [camera, shaft, cameraStop],
     update(open: boolean, collapse: number | null) {
-      hatch.setEnabled(!open || collapse !== null && collapse < summitDropAt);
+      physics.setColliderEnabled(hatch, !open || collapse !== null && collapse < summitDropAt);
       entrance.visible = open;
       seal.visible = !open;
-      sealCollider.setEnabled(!open);
+      physics.setColliderEnabled(sealCollider, !open);
       intact.visible = !open || collapse !== null && collapse < 0.055;
       shaft.visible = open;
       updateDebris(collapse);
