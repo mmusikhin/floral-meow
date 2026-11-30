@@ -8,6 +8,7 @@ describe('collect and deliver', () => {
   it('starts at Finch and unlocks Pip after the river delivery', () => {
     const log = new QuestLog(fresh());
     expect(log.current?.id).toBe(yellow.id);
+    expect(log.unlock('story-complete')).toBe(false);
     expect(log.accept(blue, 'pip')).toBe(false);
     expect(log.accept(pink, 'hazel')).toBe(false);
     expect(log.gather(flowers[0].id)).toBe(false);
@@ -51,8 +52,11 @@ describe('collect and deliver', () => {
     const pendingKit = decodeSave(JSON.stringify({ version: SAVE_VERSION, progress: log.progress })).progress;
     expect(pendingKit.accessory).toBe('bow');
     expect(new QuestLog(pendingKit).hasRod).toBe(false);
+    expect(log.unlock('story-complete')).toBe(false);
     expect(log.claimFishingKit()).toBe(true);
     expect(log.claimFishingKit()).toBe(false);
+    expect(log.unlock('story-complete')).toBe(true);
+    expect(log.unlock('story-complete')).toBe(false);
     expect(log.recordFish('willow-roach')).toBe(true);
     expect(log.recordFish('moon-koi')).toBe(true);
     expect(log.recordFish('willow-roach')).toBe(false);

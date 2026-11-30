@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { Box3, BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PhysicsWorld } from '../../src/core/PhysicsWorld';
 import { OrbitCamera } from '../../src/player/OrbitCamera';
@@ -1060,6 +1060,35 @@ describe('world collision and platforming', () => {
     for (let tick = 0; tick < 38; tick++) step(0, 1);
     expect(z - player.position.z).toBeGreaterThan(1.60);
     world.setCave(false, false);
+  });
+
+  it('keeps the model in contact with the cave floor from impact through the rise', () => {
+    world.setCave(true, true);
+    try {
+      const avatar = new PlayerVisual();
+      const contact = avatar.root.getObjectByName('cat')!.children
+        .filter(child => ['body', 'head', 'paw'].includes(child.name))
+        .flatMap(group => group.children.filter(child => child instanceof Mesh));
+      const bounds = new Box3();
+      player.teleport(...caveEntry.at, caveEntry.facing, player.height + 2.415);
+      player.dropFaceFirst(5.6);
+      let contactFrames = 0;
+      let risingFrames = 0;
+      for (let tick = 0; tick < 180; tick++) {
+        step();
+        avatar.update(player, STEP, tick * STEP, 0.5, true, false);
+        if (!player.recoveringFromDrop) continue;
+        avatar.root.updateMatrixWorld(true);
+        const lowest = Math.min(...contact.map(mesh => bounds.setFromObject(mesh, true).min.y));
+        expect(lowest, `pose at ${player.transition.toFixed(2)} seconds`).toBeGreaterThanOrEqual(-0.006);
+        expect(lowest, `pose at ${player.transition.toFixed(2)} seconds`).toBeLessThan(0.038);
+        contactFrames++;
+        if (player.transition > tripTiming.fall + tripTiming.rest) risingFrames++;
+      }
+      expect(contactFrames).toBeGreaterThan(95);
+      expect(risingFrames).toBeGreaterThan(40);
+      expect(player.state).toBe('idle');
+    } finally { world.setCave(false, false); }
   });
 
   it('starts a cave attack when a real fall reaches a sleeping flower', () => {

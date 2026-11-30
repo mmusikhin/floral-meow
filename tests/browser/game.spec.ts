@@ -15,6 +15,7 @@ type Snapshot = { x: number; y: number; z: number; yaw: number; grounded: boolea
 declare global {
   interface Window { floralDebug: { snapshot(): Snapshot; checkpoint(id: string): boolean } }
   interface Window { playedEffectOffsets: number[]; rejectedEffectOffset?: number; rejectedEffectCount: number }
+  interface Window { caveThemeStart?: { shade: number; played: boolean } }
 }
 
 const state = (page: Page) => page.evaluate(() => window.floralDebug.snapshot());
@@ -449,6 +450,19 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
 
 test('survives the summit collapse and cave, chooses Hazel’s accessory, and catches a fish', async ({ page }) => {
   await trackEffects(page);
+  await page.addInitScript(() => {
+    const originalPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      const playback = originalPlay.call(this);
+      if (this.src.endsWith('/cave-theme.mp3')) {
+        const shade = document.querySelector<HTMLElement>('#shade')!;
+        const start = { shade: Number(shade.style.opacity), played: false };
+        window.caveThemeStart = start;
+        void playback.then(() => { start.played = true; }, () => undefined);
+      }
+      return playback;
+    };
+  });
   const remaining = mountain.flowers[3];
   const progress: Progress = { ...fresh(), active: 'pink-flowers', completed: ['yellow-flowers', 'blue-flowers'],
     checkpoint: summitRest.id, collected: [...river.flowers, ...glade.flowers, ...mountain.flowers]
@@ -487,6 +501,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
     await page.keyboard.up('w');
   }
   await expect.poll(async () => (await state(page)).state).toBe('idle');
+  await expect.poll(() => page.evaluate(() => window.caveThemeStart)).toEqual({ shade: 1, played: true });
   await page.keyboard.down('w');
   try {
     await expect(page.locator('#notice')).toContainText('Back at the start');
@@ -591,11 +606,14 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await expect(accessory.getByRole('button', { name: /Black Sunglasses/ })).toBeVisible();
   await accessory.getByRole('button', { name: /Ribbon Bow/ }).click();
   const kit = page.getByRole('dialog', { name: 'Fishing rod & journal' });
+  const story = page.locator('[data-achievement="story-complete"]');
   await expect(kit).toBeVisible();
+  await expect(story).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Fish journal' })).toBeHidden();
   await page.reload();
   await begin(page);
   await kit.getByRole('button', { name: /Take the fishing rod and journal/ }).click();
+  await expect(story.locator('strong')).toHaveText('A Meadow in Bloom');
   await expect(page.getByRole('button', { name: '3 · Fishing Rod' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.slot-count')).toBeHidden();
   await page.keyboard.press('b');
@@ -611,6 +629,8 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await expect.poll(async () => (await state(page)).progress.fish.length).toBe(1);
   await page.reload();
   await begin(page);
+  await expect(story).toHaveCount(0);
+  expect((await state(page)).progress.achievements).toContain('story-complete');
   await page.keyboard.press('b');
   await expect(book.locator('.fish-slot:empty')).toHaveCount(11);
   await expect(book.locator('.fish-count')).toHaveText('×1');
@@ -631,6 +651,7 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await denyPointerLock(page);
   await page.goto(url);
   await begin(page);
+  await expect(page.locator('[data-achievement="story-complete"] strong')).toHaveText('A Meadow in Bloom');
   await page.keyboard.press('3');
   const prompt = page.locator('#prompt');
   const reel = () => page.mouse.click(520, 310);

@@ -18,3 +18,5 @@ The short effects load from `public/audio/effects.mp3`. `src/content/soundClips.
 The sound bank also contains level-matched edits of the project’s supplied sword swing, bobber landing and bite recordings. The unmodified source MP3s are kept in `assets/audio-source/` for editing the bank. The runtime loads the sword and bobber cues by offset from `effects.mp3`. The main theme, cave theme, river and forest ambience remain separate loops in `public/audio/`.
 
 Both music loops are mastered to approximately −23 LUFS integrated. Level-match short cues over the loudest 100 ms using a perceptual filter and control their peaks before encoding. In-game volume sliders control music and effects independently.
+
+Edit `src/content/audioMix.ts` to set the gain for each recording. The sound-bank clips use short fades at their boundaries and a high-shelf cut to soften sharp high frequencies.

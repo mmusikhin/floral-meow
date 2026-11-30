@@ -53,7 +53,11 @@ export class QuestLog {
     ?? quests.find(quest => this.state(quest) === 'available'); }
   get hazelComplete() { return this.progress.completed.includes(summitQuest.id); }
   get hasRod() { return this.progress.kitClaimed; }
+  get storyComplete() {
+    return this.hasRod && this.pendingReward < 0 && quests.every(quest => this.state(quest) === 'completed');
+  }
   unlock(achievement: Achievement) {
+    if (achievement === 'story-complete' && !this.storyComplete) return false;
     if (this.progress.achievements.includes(achievement) || this.progress.failedRuns.some(run => run === achievement)) return false;
     this.progress.achievements.push(achievement);
     return true;

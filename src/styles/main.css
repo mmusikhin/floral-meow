@@ -169,6 +169,7 @@ kbd {
 .achievement-notice[data-achievement="clean-river"] { --medal-color: #486b75; --medal-shadow: #274951; }
 .achievement-notice[data-achievement="clean-glade"] { --medal-color: #5b7050; --medal-shadow: #344631; }
 .achievement-notice[data-achievement="clean-cave"] { --medal-color: #635980; --medal-shadow: #3e3757; }
+.achievement-notice[data-achievement="story-complete"] { --medal-color: #796844; --medal-shadow: #4d3c29; }
 .achievement-notice[data-achievement="legendary-fish"] { --medal-color: #815e63; --medal-shadow: #533c54; }
 .achievement-medal {
   aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;

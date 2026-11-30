@@ -31,7 +31,8 @@ import type { Quality } from './GameConfig';
 
 const riverDrowning = { fadeStart: 0.12, duration: 0.57 };
 const stoneDrowning = { fadeStart: 0, duration: 0.38 };
-const caveArrivalFadeTime = 0.22;
+const caveArrivalHold = 0.20;
+const caveArrivalFadeTime = 0.36;
 
 export class Game {
   private readonly ui: UI;
@@ -131,9 +132,10 @@ export class Game {
   };
   private save() { writeSave(this.log.progress, this.settings); }
   private award(id: Achievement) {
-    if (!this.log.unlock(id)) return;
+    if (!this.log.unlock(id)) return false;
     this.save();
     this.ui.achievement(id);
+    return true;
   }
   private applySettings() {
     this.world.setQuality(this.settings.quality);
@@ -212,7 +214,10 @@ export class Game {
         this.restorePointerLock = true;
         if (this.log.pendingReward >= 0) this.showReward();
         else this.showHazelReward();
-      } else this.input.lock();
+      } else {
+        this.input.lock();
+        this.award('story-complete');
+      }
     } else if (action === 'music') {
       this.setting('music', !this.settings.music);
       this.audio.play('ui');
@@ -334,7 +339,7 @@ export class Game {
       if (!this.log.claimFishingKit()) return;
       this.audio.play('reward');
       this.selectSlot(rodSlot);
-      this.save();
+      if (!this.award('story-complete')) this.save();
       this.refreshHud();
       this.close(true);
     });
@@ -349,7 +354,7 @@ export class Game {
       if (!this.log.chooseReward(item)) return;
       this.audio.play('reward');
       this.selectSlot(slot);
-      this.save();
+      if (!this.award('story-complete')) this.save();
       this.refreshHud();
       if (this.log.pendingReward >= 0) this.showReward();
       else if (this.log.hazelComplete && !this.log.hasRod) this.showHazelReward();
@@ -396,12 +401,13 @@ export class Game {
   }
 
   private arriveFromSummit() {
+    this.ui.fade(1);
     this.teleport(caveEntry.id, undefined, 2.35);
     this.selectSlot(flowerSlot);
     this.player.dropFaceFirst(5.6);
     this.input.enabled = this.started;
     this.audio.play('portal');
-    this.caveArrivalFade = caveArrivalFadeTime;
+    this.caveArrivalFade = caveArrivalHold + caveArrivalFadeTime;
     this.refreshHud();
     this.ui.toast(text.caveRules, 6500);
   }
@@ -746,8 +752,9 @@ export class Game {
     const { state, transition } = this.player;
     const fade = state === 'drowning' ? MathUtils.smoothstep(transition, this.drowning.fadeStart, this.drowning.duration - 0.01)
       : state === 'eaten' ? Math.min(1, transition / 0.5) : state === 'respawning' ? Math.max(0, 1 - transition / 0.32) : 0;
+    const arrivalFade = MathUtils.smoothstep(this.caveArrivalFade, 0, caveArrivalFadeTime);
     this.caveArrivalFade = Math.max(0, this.caveArrivalFade - dt);
-    this.ui.fade(this.collapse ? MathUtils.smoothstep(collapsing, 1.38, 1.98) : Math.max(fade, this.caveArrivalFade / caveArrivalFadeTime));
+    this.ui.fade(this.collapse ? MathUtils.smoothstep(collapsing, 1.38, 1.90) : Math.max(fade, arrivalFade));
     this.marker();
     this.world.render(this.renderer, this.camera.camera);
     this.world.loadNextChunk();

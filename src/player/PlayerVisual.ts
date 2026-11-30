@@ -45,6 +45,7 @@ export class PlayerVisual {
   private readonly shades = joint(this.head, 'sunglasses');
   private readonly bow = joint(this.head, 'ribbon-bow', 0.339, 0.317, 0.245);
   private readonly paws: Group[] = [];
+  private readonly landingMeshes: Mesh[];
   private readonly flower = joint(this.model, 'held-flower', -0.34, 0.41, 0.28);
   private readonly flowerHeads: Group[] = [];
   private stride = 0;
@@ -139,6 +140,8 @@ export class PlayerVisual {
     bake(this.headphones, true);
     for (const ear of this.head.children) if (ear instanceof Group && ear.name === 'ear') bake(ear);
     for (const group of [this.body, this.head, this.tail, ...this.paws]) bake(group);
+    this.landingMeshes = [this.body, this.head, ...this.paws].flatMap(group =>
+      group.children.filter(child => child instanceof Mesh));
   }
 
   rodTip(target: Vector3) { return this.held.rodTip.getWorldPosition(target); }
@@ -237,12 +240,31 @@ export class PlayerVisual {
     this.model.position.z = 0.16 * down + 0.055 * brace - 0.09 * tuckFeet;
     this.mounts.rotation.x = 1.43 * down + 0.17 * brace;
     if (mounted) this.model.position.y += player.riderLift - 0.07 * landing + hop * 0.04 + frogRise;
-    if (tripping && down > 0) {
+    if (tripping && player.recoveringFromDrop && this.body.visible) {
+      const { x, y, z } = this.root.position;
+      const correction = player.tripSurface(x, y, z) + 0.005 - this.lowestLandingPoint();
+      this.model.position.y += correction * (1 - MathUtils.smoothstep(recovery, 0.83, 1));
+    } else if (tripping && down > 0) {
       const { x, y, z } = this.root.position;
       this.model.position.y += (player.tripSurface(x, y, z) + movement.skin - y) * down;
     }
     const swallowed = player.state === 'eaten' ? Math.max(0.01, 1 - player.transition * 2.9) : 1;
     this.model.scale.setScalar(swallowed);
     this.mounts.scale.setScalar(swallowed);
+  }
+
+  private lowestLandingPoint() {
+    let lowest = Infinity;
+    for (const mesh of this.landingMeshes) {
+      mesh.updateWorldMatrix(true, false);
+      const matrix = mesh.matrixWorld.elements;
+      const vertices = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < vertices.count; i++) {
+        const y = matrix[1] * vertices.getX(i) + matrix[5] * vertices.getY(i)
+          + matrix[9] * vertices.getZ(i) + matrix[13];
+        lowest = Math.min(lowest, y);
+      }
+    }
+    return lowest;
   }
 }

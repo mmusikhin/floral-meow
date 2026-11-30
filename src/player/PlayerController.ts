@@ -58,7 +58,7 @@ export class PlayerController {
   private tripContact: number | undefined;
   private immunity = 0;
   private carriedByPlatform = false;
-  private proneDrop = false;
+  private dropPhase: 'falling' | 'recovering' | null = null;
   constructor(private readonly physics: PhysicsWorld, private readonly advancePlatforms?: AdvancePlatforms) {
     this.body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 3, 0));
     this.collider = physics.world.createCollider(RAPIER.ColliderDesc.capsule(config.halfSegment, config.radius), this.body);
@@ -79,12 +79,14 @@ export class PlayerController {
     this.cliffStall = this.cliffReleaseLift = this.pogoRecovery = 0;
     this.hasFooting = false;
     this.riderLift = 0;
-    this.grounded = this.airborneJump = this.carriedByPlatform = this.proneDrop = false;
+    this.grounded = this.airborneJump = this.carriedByPlatform = false;
+    this.dropPhase = null;
     this.previousFacing = this.facing = facing; this.state = 'idle'; this.transition = 0;
     this.immunity = 0.65;
   }
-  get fallingProne() { return this.proneDrop; }
-  get blocked() { return this.proneDrop || this.state === 'drowning' || this.state === 'respawning' || this.state === 'tripping' || this.state === 'eaten'; }
+  get fallingProne() { return this.dropPhase === 'falling'; }
+  get recoveringFromDrop() { return this.dropPhase === 'recovering'; }
+  get blocked() { return this.fallingProne || this.state === 'drowning' || this.state === 'respawning' || this.state === 'tripping' || this.state === 'eaten'; }
   get vulnerable() {
     return this.immunity === 0 && this.state !== 'drowning' && this.state !== 'respawning' && this.state !== 'eaten';
   }
@@ -94,7 +96,7 @@ export class PlayerController {
   interact() { this.state = 'interacting'; this.transition = 0; }
   dropFaceFirst(speed: number) {
     this.halt();
-    this.proneDrop = true;
+    this.dropPhase = 'falling';
     this.state = 'falling'; this.transition = 0; this.velocity.y = -speed;
   }
 
@@ -123,9 +125,12 @@ export class PlayerController {
       if (this.transition >= 0.32) this.state = 'idle';
       return;
     }
-    if (this.state === 'tripping' && this.transition >= tripDuration) this.state = 'idle';
+    if (this.state === 'tripping' && this.transition >= tripDuration) {
+      this.state = 'idle';
+      this.dropPhase = null;
+    }
     if (this.state === 'interacting' && this.transition >= 0.27) this.state = 'idle';
-    const locked = this.proneDrop || sinking || this.state === 'tripping' || this.state === 'interacting';
+    const locked = this.fallingProne || sinking || this.state === 'tripping' || this.state === 'interacting';
     if (locked) { x = 0; z = 0; jump = false; }
     const length = Math.hypot(x, z) || 1;
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -227,7 +232,7 @@ export class PlayerController {
     }
     const movedY = result.y;
     const movedX = result.x, movedZ = result.z;
-    this.limitUpperBody(result, mounted, this.proneDrop || this.state === 'tripping');
+    this.limitUpperBody(result, mounted, this.fallingProne || this.state === 'tripping');
     if (Math.hypot(result.x - movedX, result.y - movedY, result.z - movedZ) > 0.002) grounded = !sinking && !jumped && this.velocity.y <= 0
       && this.physics.hasFooting(this.position.x + result.x, this.position.y + result.y - this.height, this.position.z + result.z, this.collider);
     if (!locked && !grounded && this.desired.y < -0.015 && result.y > -0.008 && result.lengthSq() < 0.00022) {
@@ -261,8 +266,8 @@ export class PlayerController {
       || (this.velocity.y > 0 && result.y < this.desired.y * 0.55)) this.velocity.y = 0;
     this.grounded = grounded;
     this.tripCooldown = Math.max(0, this.tripCooldown - dt);
-    if (this.proneDrop && grounded) {
-      this.proneDrop = false;
+    if (this.fallingProne && grounded) {
+      this.dropPhase = 'recovering';
       this.state = 'tripping'; this.transition = tripTiming.fall;
     } else if (!locked && wasGrounded && grounded && tripHit !== undefined && tripHit !== this.tripContact
       && this.tripCooldown === 0 && Math.hypot(this.velocity.x, this.velocity.z) > 2.5) {

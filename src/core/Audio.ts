@@ -1,10 +1,10 @@
 import { water } from '../content/world';
 import { soundClips } from '../content/soundClips';
+import { audioMix } from '../content/audioMix';
 import type { Settings } from '../systems/Progress';
 
 const fadeTime = 0.26;
-const meadowGain = 0.58;
-const footstepGain = 0.52;
+const caveFadeTime = 0.09;
 const asset = (name: string) => import.meta.env.BASE_URL + 'audio/' + name;
 
 type CueName = keyof typeof soundClips;
@@ -29,6 +29,7 @@ export class Audio {
   private cave?: MusicTrack;
   private activeTrack?: MusicTrack;
   private effects?: GainNode;
+  private cueFilter?: BiquadFilterNode;
   private ambience?: GainNode;
   private river?: GainNode;
   private forest?: GainNode;
@@ -72,6 +73,11 @@ export class Audio {
     master.connect(context.destination);
     this.music.connect(master);
     this.effects.connect(master);
+    this.cueFilter = context.createBiquadFilter();
+    this.cueFilter.type = 'highshelf';
+    this.cueFilter.frequency.value = 2800;
+    this.cueFilter.gain.value = -4;
+    this.cueFilter.connect(this.effects);
     this.caveEcho = context.createDelay(0.15);
     this.caveEcho.delayTime.value = 0.072;
     const echoDamping = context.createBiquadFilter(), echoGain = context.createGain();
@@ -164,8 +170,10 @@ export class Audio {
     if (playing === this.activeTrack || !this.context) return;
     this.activeTrack = playing;
     const now = this.context.currentTime;
+    const time = playing === this.cave ? caveFadeTime : fadeTime;
     for (const track of [this.meadow, this.cave]) if (track) {
-      track.gain.gain.setTargetAtTime(track === playing ? (track === this.meadow ? meadowGain : 1) : 0, now, fadeTime);
+      const level = track === this.meadow ? audioMix.music.meadow : audioMix.music.cave;
+      track.gain.gain.setTargetAtTime(track === playing ? level : 0, now, time);
       track.pauseAt = track === playing ? Infinity : now + (playing ? 1.25 : 0.26);
     }
   }
@@ -182,19 +190,20 @@ export class Audio {
     const now = this.context.currentTime;
     if (Math.abs(riverLevel - this.riverLevel) > 0.004 || riverLevel === 0 && this.riverLevel > 0) {
       this.riverLevel = riverLevel;
-      this.river.gain.setTargetAtTime(riverLevel * 0.43, now, 0.13);
+      this.river.gain.setTargetAtTime(riverLevel * audioMix.ambience.river, now, 0.13);
     }
-    const forest = this.inCave ? 0 : 0.62 * (1 - 0.53 * riverLevel);
+    const forest = this.inCave ? 0 : 1 - 0.53 * riverLevel;
     if (Math.abs(forest - this.forestLevel) > 0.005 || forest === 0 && this.forestLevel > 0) {
       this.forestLevel = forest;
-      this.forest.gain.setTargetAtTime(forest, now, 0.19);
+      this.forest.gain.setTargetAtTime(forest * audioMix.ambience.forest, now, 0.19);
     }
     for (const track of [this.meadow, this.cave]) if (track && now >= track.pauseAt) this.pauseTrack(track);
   }
 
   play(kind: CueName, strength = 1, pan = 0) {
-    const context = this.context, bus = this.effects;
-    if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed') return;
+    const context = this.context, bus = this.cueFilter;
+    const level = strength * audioMix.effects[kind];
+    if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || level <= 0) return;
     if (!this.recordings) {
       this.introPending ||= kind === 'begin';
       return;
@@ -210,7 +219,14 @@ export class Audio {
       source.buffer = this.recordings;
       const step = footsteps.has(kind);
       if (step) source.playbackRate.value = 0.96 + (take % 5) * 0.02;
-      gain.gain.value = strength * (step ? footstepGain : 1);
+      // Smooth the cut points in the shared recording without blunting the cue.
+      const length = duration / source.playbackRate.value;
+      const attack = Math.min(0.003, length * 0.25);
+      const releaseAt = now + length - Math.min(0.009, length * 0.30);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(level, now + attack);
+      gain.gain.setValueAtTime(level, releaseAt);
+      gain.gain.linearRampToValueAtTime(0, now + length);
       source.connect(gain);
       if (pan && typeof context.createStereoPanner === 'function') {
         panner = context.createStereoPanner();

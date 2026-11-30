@@ -66,6 +66,21 @@ export function drawAchievementIcon(canvas: HTMLCanvasElement, achievement: Achi
       polygon('#a49cd0', [24, 40], [26, 21], [31, 18], [29, 36]);
       glint(35, 11, 4.3);
       break;
+    case 'story-complete':
+      stroke('#9bb77c', 2.7, 24, 39, 14, 23);
+      stroke('#9bb77c', 2.7, 24, 39, 34, 23);
+      stroke('#c5cf8f', 2.9, 24, 39, 24, 15);
+      oval('#9bb77c', 19, 32, 4.7, 2.3, 0.58);
+      oval('#9bb77c', 29, 32, 4.7, 2.3, -0.58);
+      for (const [x, y, color] of [[13, 20, '#edc370'], [24, 13, '#f3a8b8'], [35, 20, '#9eb9e2']] as const) {
+        for (let petal = 0; petal < 5; petal++) {
+          const angle = petal * Math.PI * 2 / 5;
+          oval(color, x + Math.sin(angle) * 3.8, y + Math.cos(angle) * 3.8, 3.0, 2.9);
+        }
+        oval('#fff0c8', x, y, 2.3, 2.3);
+      }
+      glint(40, 9, 3.1);
+      break;
     case 'first-fish':
     case 'legendary-fish': {
       const legendary = achievement === 'legendary-fish';
