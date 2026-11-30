@@ -1,6 +1,8 @@
 import { flowers, checkpoints, start, quests } from '../content/world';
 import { caveEntry, caveMouth } from '../content/cave';
 import { fish } from '../content/fish';
+import { achievements, cleanRuns } from '../content/achievements';
+import type { Achievement, CleanRun } from '../content/achievements';
 import type { FishCatch, FishId } from '../content/fish';
 import { accessoryChoices, rewardGroups } from '../content/equipment';
 import type { Accessory, Equipment, Rewards } from '../content/equipment';
@@ -15,10 +17,12 @@ export interface Progress {
   active: string | null; completed: string[]; collected: string[];
   inventory: Record<FlowerKind, number>; checkpoint: string; rewards: Rewards;
   expedition: 'sealed' | 'trapped' | 'escaped'; accessory: Accessory | null; kitClaimed: boolean; fish: FishCatch[];
+  achievements: Achievement[]; failedRuns: CleanRun[];
 }
 export const defaultSettings: Settings = { music: true, volume: 0.46, effects: true, fxVolume: 0.55, quality: 'medium' };
 export const fresh = (): Progress => ({
   active: null, completed: [], collected: [], inventory: { blue: 0, yellow: 0, pink: 0 }, checkpoint: start.id, rewards: [null, null], expedition: 'sealed', accessory: null, kitClaimed: false, fish: [],
+  achievements: [], failedRuns: [],
 });
 export type QuestState = 'locked' | 'available' | 'active' | 'ready' | 'completed';
 
@@ -49,6 +53,16 @@ export class QuestLog {
     ?? quests.find(quest => this.state(quest) === 'available'); }
   get hazelComplete() { return this.progress.completed.includes('pink-flowers'); }
   get hasRod() { return this.progress.kitClaimed; }
+  unlock(achievement: Achievement) {
+    if (this.progress.achievements.includes(achievement) || this.progress.failedRuns.some(run => run === achievement)) return false;
+    this.progress.achievements.push(achievement);
+    return true;
+  }
+  failRun(run: CleanRun) {
+    if (this.progress.failedRuns.includes(run) || this.progress.achievements.includes(run)) return false;
+    this.progress.failedRuns.push(run);
+    return true;
+  }
   chooseAccessory(item: Accessory) {
     if (!this.hazelComplete || this.progress.accessory) return false;
     this.progress.accessory = item;
@@ -134,7 +148,7 @@ export class QuestLog {
 }
 
 export const SAVE_KEY = 'floral-meow.save';
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const records = (value: unknown): value is string[] => Array.isArray(value)
   && value.every(entry => typeof entry === 'string') && new Set(value).size === value.length;
@@ -205,6 +219,13 @@ function validateProgress(value: unknown, version = 3): Progress {
       candidate.rewards[index] = item;
     }
   }
+  if (version >= 8) {
+    const unlocked = value.achievements, failed = value.failedRuns;
+    if (Array.isArray(unlocked)) candidate.achievements = [...new Set(unlocked.filter((id): id is Achievement =>
+      typeof id === 'string' && Object.hasOwn(achievements, id)))];
+    if (Array.isArray(failed)) candidate.failedRuns = [...new Set(failed.filter((id): id is CleanRun =>
+      cleanRuns.includes(id) && !candidate.achievements.includes(id)))];
+  }
   return candidate;
 }
 
@@ -252,7 +273,8 @@ export function decodeSave(raw: string | null) {
   if (!raw) return fallback;
   try {
     const data: unknown = JSON.parse(raw);
-    if (!object(data) || (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5 && data.version !== 6 && data.version !== SAVE_VERSION)) return fallback;
+    if (!object(data) || typeof data.version !== 'number' || !Number.isInteger(data.version)
+      || data.version < 1 || data.version > SAVE_VERSION) return fallback;
     if (object(data.settings)) {
       const settings = data.settings;
       fallback.settings = {
@@ -267,6 +289,15 @@ export function decodeSave(raw: string | null) {
     fallback.progress = data.version === 1 ? migratePreviousRoute(data.progress)
       : data.version === 2 ? migrateExpandedGlade(data.progress)
         : data.version === 5 ? migrateSummit(data.progress) : validateProgress(data.progress, data.version);
+    if (data.version < 8) {
+      const progress = fallback.progress, log = new QuestLog(progress);
+      if (progress.expedition !== 'sealed') log.unlock('summit');
+      if (progress.fish.length) log.unlock('first-fish');
+      if (fish.some(entry => entry.rarity === 'legendary' && progress.fish.some(caught => caught.id === entry.id))) log.unlock('legendary-fish');
+      if (progress.active === 'yellow-flowers') log.failRun('clean-river');
+      if (progress.active === 'blue-flowers') log.failRun('clean-glade');
+      if (progress.expedition === 'trapped') log.failRun('clean-cave');
+    }
   } catch { /* LocalStorage may contain incomplete JSON. */ }
   return fallback;
 }

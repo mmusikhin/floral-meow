@@ -59,6 +59,7 @@ describe('collect and deliver', () => {
     } })).progress;
     expect(oldJournal.kitClaimed).toBe(true);
     expect(oldJournal.fish).toEqual([{ id: 'moon-koi', count: 1 }, { id: 'willow-roach', count: 1 }]);
+    expect(oldJournal.achievements).toEqual(['summit', 'first-fish', 'legendary-fish']);
     expect(decodeSave(JSON.stringify({ version: SAVE_VERSION, progress: log.progress })).progress).toEqual(log.progress);
     const oldProgress = { ...log.progress, completed: [yellow.id, blue.id],
       collected: log.progress.collected.filter(id => !id.startsWith('pink-')),
@@ -70,6 +71,25 @@ describe('collect and deliver', () => {
     const legacy = decodeSave(JSON.stringify({ version: 3, progress: oldProgress })).progress;
     expect(legacy).toEqual({ ...upgraded, rewards: [null, null] });
     expect(new QuestLog(legacy).pendingReward).toBe(0);
+  });
+
+  it('saves achievements once and keeps failed first attempts across reloads', () => {
+    const log = new QuestLog(fresh());
+    expect(log.accept(yellow, 'finch')).toBe(true);
+    expect(log.failRun('clean-river')).toBe(true);
+    expect(log.failRun('clean-river')).toBe(false);
+    expect(log.unlock('clean-river')).toBe(false);
+    expect(log.unlock('clean-cave')).toBe(true);
+    expect(log.unlock('clean-cave')).toBe(false);
+    expect(log.failRun('clean-cave')).toBe(false);
+    const reloaded = new QuestLog(decodeSave(JSON.stringify({ version: SAVE_VERSION, progress: log.progress })).progress);
+    expect(reloaded.progress.achievements).toEqual(['clean-cave']);
+    expect(reloaded.progress.failedRuns).toEqual(['clean-river']);
+    expect(reloaded.unlock('clean-river')).toBe(false);
+    expect(reloaded.unlock('clean-cave')).toBe(false);
+    const old = decodeSave(JSON.stringify({ version: 7, progress: log.progress })).progress;
+    expect(old.active).toBe(yellow.id);
+    expect(old.failedRuns).toEqual(['clean-river']);
   });
 
   it('drops unfinished glade specimens only, allowing each one to be picked again', () => {
@@ -117,6 +137,7 @@ describe('collect and deliver', () => {
     expect(settings.music).toBe(false);
     expect(progress).toEqual({
       ...fresh(), ...old.progress, active: blue.id, completed: [yellow.id], inventory: { blue: 5, yellow: 0, pink: 0 }, rewards: [null, null],
+      failedRuns: ['clean-glade'],
     });
     expect(new QuestLog(progress).state(blue)).toBe('active');
   });
@@ -148,6 +169,7 @@ describe('collect and deliver', () => {
     expect(progress).toEqual({
       ...fresh(), active: 'yellow-flowers', completed: [], collected: [river.flowers[0].id],
       inventory: { blue: 0, yellow: 1, pink: 0 }, checkpoint: 'far-bank', rewards: [null, null],
+      failedRuns: ['clean-river'],
     });
   });
 });

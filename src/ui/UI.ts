@@ -1,10 +1,13 @@
 import { shortcuts, TITLE } from '../game/GameConfig';
 import { text } from '../content/strings';
+import { achievements } from '../content/achievements';
+import type { Achievement } from '../content/achievements';
 import type { FlowerKind } from '../content/types';
 import type { Settings } from '../systems/Progress';
 import { equipment, gifts, slotKeys } from '../content/equipment';
 import type { Equipment, Gift } from '../content/equipment';
 import { drawEquipment } from './EquipmentIcon';
+import { drawAchievementIcon } from './AchievementIcon';
 import { fish, rarityName } from '../content/fish';
 import type { Fish } from '../content/fish';
 import type { FishCatch } from '../content/fish';
@@ -23,6 +26,7 @@ export class UI {
   private readonly objective: HTMLElement;
   private readonly prompt: HTMLElement;
   private readonly notice: HTMLElement;
+  private readonly achievementNotices: HTMLElement;
   private readonly zone: HTMLElement;
   private readonly musician: HTMLButtonElement;
   private readonly label: HTMLElement;
@@ -81,12 +85,14 @@ export class UI {
       </div>
       <div id="start"><button class="primary" data-action="begin">${text.begin} <span aria-hidden="true">↗</span></button><p>${text.enter}</p></div>
       <div id="shade" aria-hidden="true"></div>
-      <div id="modal" hidden></div><pre id="debug" hidden></pre>`;
+      <div id="modal" hidden></div>
+      <div id="achievement-notices" role="status" aria-live="polite"></div><pre id="debug" hidden></pre>`;
     const get = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
     this.surface = get<HTMLCanvasElement>('#view');
     this.minimap = new Minimap(get<HTMLCanvasElement>('#map'));
     this.debug = get('#debug'); this.overlay = get('#hud'); this.start = get('#start'); this.modalRoot = get('#modal');
     this.objective = get('#objective'); this.prompt = get('#prompt'); this.notice = get('#notice');
+    this.achievementNotices = get('#achievement-notices');
     this.zone = get('#zone'); this.musician = get<HTMLButtonElement>('#music'); this.label = get('#npc-label');
     this.shade = get('#shade'); this.count = get('#count');
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.gear-slot')];
@@ -165,6 +171,22 @@ export class UI {
     this.toastTimer = window.setTimeout(() => { this.notice.hidden = true; }, duration);
   }
   clearToast() { window.clearTimeout(this.toastTimer); this.notice.hidden = true; }
+  achievement(id: Achievement) {
+    const { title, detail } = achievements[id];
+    const card = document.createElement('div');
+    card.className = 'achievement-notice';
+    card.dataset.achievement = id;
+    card.innerHTML = `<div class="achievement-medal" aria-hidden="true"><canvas width="96" height="96"></canvas></div>
+      <div class="achievement-copy"><small>Achievement unlocked</small><strong></strong><p class="achievement-detail"></p></div>`;
+    card.querySelector('strong')!.textContent = title;
+    card.querySelector('.achievement-detail')!.textContent = detail;
+    drawAchievementIcon(card.querySelector('canvas')!, id);
+    const duration = 5500;
+    card.style.setProperty('--achievement-duration', `${duration}ms`);
+    this.achievementNotices.prepend(card);
+    window.setTimeout(() => card.remove(), duration);
+  }
+  clearAchievements() { this.achievementNotices.replaceChildren(); }
 
   private show(modal: Modal, markup: string, initial?: string) {
     if (this.modal === 'none') this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;

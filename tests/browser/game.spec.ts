@@ -112,10 +112,14 @@ async function interact(page: Page, action: string) {
   await page.getByRole('button', { name: action, exact: true }).click();
 }
 
-async function acceptQuest(page: Page, quest: Quest, answer = 0) {
+async function acceptQuest(page: Page, quest: Quest, first = 0, second = 0) {
   const { intro, offer } = quest.dialogue;
-  await interact(page, intro.answers[answer].label);
-  await expect(page.locator('#line')).toContainText(intro.answers[answer].reply);
+  const answer = intro.answers[first], followUp = answer.followUp[second];
+  await interact(page, answer.label);
+  await expect(page.locator('#line')).toHaveText(answer.reply);
+  for (const choice of answer.followUp) await expect(page.getByRole('button', { name: choice.label, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: followUp.label, exact: true }).click();
+  await expect(page.locator('#line')).toContainText(followUp.reply);
   await expect(page.locator('#line')).toContainText(offer);
   await page.getByRole('button', { name: 'Accept quest', exact: true }).click();
 }
@@ -145,11 +149,14 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
   await expect(page.locator('#line')).toHaveText(intro.line);
   for (const answer of intro.answers) await expect(page.getByRole('button', { name: answer.label })).toBeVisible();
   await page.getByRole('button', { name: intro.answers[0].label }).click();
-  await expect(page.locator('#line')).toContainText(intro.answers[0].reply);
+  await expect(page.locator('#line')).toHaveText(intro.answers[0].reply);
+  for (const choice of intro.answers[0].followUp) await expect(page.getByRole('button', { name: choice.label, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: intro.answers[0].followUp[1].label }).click();
+  await expect(page.locator('#line')).toContainText(intro.answers[0].followUp[1].reply);
   await expect(page.locator('#line')).toContainText(offer);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   expect((await state(page)).progress.active).toBeNull();
-  await acceptQuest(page, quests[0], 1);
+  await acceptQuest(page, quests[0], 1, 1);
   expect((await state(page)).progress.active).toBe(quests[0].id);
 });
 
@@ -225,6 +232,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await expect.poll(async () => (await state(page)).state).toBe('idle');
   expect((await state(page)).z).toBeCloseTo(river.checkpoints[1].at[1], 1);
   await expect(page.locator('#notice')).toHaveText('Oops! Back to the bank.');
+  expect((await state(page)).progress.failedRuns).toContain('clean-river');
   await moveTo(page, [0, water.south + 0.72], 'walk', 0.22);
 
   const stones = river.obstacles.filter(obstacle => obstacle.look === 'stone');
@@ -304,6 +312,7 @@ test('a snapflower takes the glade haul, revives the kitten at the entrance and 
   await page.reload();
   await begin(page);
   await expect(page.locator('#count')).toHaveText('0/10');
+  expect((await state(page)).progress.failedRuns).toContain('clean-glade');
   await visit(page, pickup);
   await page.keyboard.press('e');
   await expect(page.locator('#count')).toHaveText('1/10');
@@ -337,6 +346,7 @@ test('returns pointer lock to the game when pressing Continue', async ({ page })
 
   await expect.poll(locked).toBe('');
   await page.getByRole('button', { name: quests[0].dialogue.intro.answers[0].label }).click();
+  await page.getByRole('button', { name: quests[0].dialogue.intro.answers[0].followUp[0].label }).click();
   await page.getByRole('button', { name: 'Accept quest' }).click();
   await expect.poll(locked).toBe('view');
 
@@ -464,6 +474,9 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await page.reload();
   await begin(page);
   await expect.poll(async () => (await state(page)).cave).toBe(true);
+  const savedCaveRun = (await state(page)).progress;
+  expect(savedCaveRun.achievements).toContain('summit');
+  expect(savedCaveRun.failedRuns).toContain('clean-cave');
   await moveTo(page, [caveX - 1.78, 3.96], 'walk', 0.15);
   expect((await state(page)).caveAttack).toBe(0);
   const attackStarted = await page.evaluate(async () => {
@@ -521,6 +534,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
 
   await expect(page.locator('#objective')).toHaveText('Return to Hazel');
   expect((await state(page)).progress.expedition).toBe('escaped');
+  expect((await state(page)).progress.achievements).not.toContain('clean-cave');
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
   expect((await state(page)).y).toBeCloseTo(0.57, 1);
   const mouthPoint = (depth: number): Point => [forestOpening[0] + forestOutward[0] * depth, forestOpening[1] + forestOutward[1] * depth];
@@ -601,6 +615,12 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await reel();
   await expect(prompt).toContainText('Reeling in');
   await expect(result).toBeVisible();
+  const achievement = page.locator('[data-achievement="first-fish"]');
+  await expect(achievement.locator('strong')).toHaveText('First Catch');
+  await expect(achievement.locator('.achievement-detail')).toBeVisible();
+  await expect(achievement.locator('.achievement-detail')).toHaveText('Land your first fish.');
+  await expect(achievement.locator('.achievement-medal')).toHaveText('');
+  expect((await state(page)).progress.achievements).toContain('first-fish');
   const [caught] = (await state(page)).progress.fish;
   const entry = fish.find(fish => fish.id === caught.id)!;
   expect(caught.count).toBe(1);

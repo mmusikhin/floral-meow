@@ -692,6 +692,23 @@ describe('world collision and platforming', () => {
     expect(kitten.riderLift).toBeCloseTo(0.43);
   });
 
+  it('releases the mounted kitten when the cliff and a ledge catch it from opposite sides', () => {
+    const cases = [[2, 1.1, -1.15, 0], [4, 0, 0, 0.75], [9, -0.65, -1.15, 0], [11, 0, 0.5, 0]] as const;
+    for (const [index, sideways, advance, approach] of cases) {
+      const ledge = ledges[index], angle = ledge.angle ?? 0;
+      const x = ledge.at[0] + Math.sin(angle) * advance + Math.cos(angle) * sideways;
+      const z = ledge.at[1] + Math.cos(angle) * advance - Math.sin(angle) * sideways;
+      const inward = Math.atan2(summit.at[0] - x, summit.at[1] - z), facing = inward + approach;
+      player.teleport(x, z, facing, ledge.elevation + player.height + 0.067);
+      for (let tick = 0; tick < 11; tick++) player.update(STEP, 0, 0, 0, false, false, 'frog');
+      expect(player.grounded, `starting ledge ${index + 1}`).toBe(true);
+      for (let tick = 0; tick < 65; tick++) player.update(STEP, 0, 1, Math.PI - facing, tick === 0, false, 'frog');
+      for (let tick = 0; tick < 65; tick++) player.update(STEP, 0, 1, Math.PI + inward, tick === 10, false, 'frog');
+      for (let tick = 0; tick < 120; tick++) player.update(STEP, 0, 0, 0, false, false, 'frog');
+      expect(player.grounded, `resting after the ledge ${index + 1} attempt`).toBe(true);
+    }
+  });
+
   it('keeps the capsule and head outside a solid boulder while falling past its side', () => {
     const room = new PhysicsWorld();
     room.box(0, -0.5, 0, 10, 1, 10, 'ground');

@@ -24,11 +24,12 @@ export interface Zone {
   trees: readonly Point[];
 }
 interface QuestAnswer { label: string; reply: string }
+interface IntroAnswer extends QuestAnswer { followUp: readonly [QuestAnswer, QuestAnswer] }
 export interface Quest {
   id: string; name: string; description: string; giver: string; receiver: string;
   item: FlowerKind; count: number; requires?: string;
   dialogue: {
-    intro: { line: string; answers: readonly [QuestAnswer, QuestAnswer] };
+    intro: { line: string; answers: readonly [IntroAnswer, IntroAnswer] };
     locked?: string; offer: string; active: string; ready: string; thanks: string; complete: string;
   };
 }
