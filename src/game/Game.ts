@@ -9,7 +9,8 @@ import { PlayerVisual } from '../player/PlayerVisual';
 import { OrbitCamera } from '../player/OrbitCamera';
 import { World, distance } from '../world/World';
 import { shadow } from '../world/Environment';
-import { checkpoints, flowers, glade, gladeEntry, npcs, quests, nearBank, reachedCheckpoint, riverBankAt, start, water } from '../content/world';
+import { checkpoints, farBank, flowers, glade, gladeEntry, npcs, quests, nearBank, reachedCheckpoint, riverBankAt, start, water } from '../content/world';
+import type { Achievement } from '../content/achievements';
 import type { NPC, Point } from '../content/types';
 import { accessoryChoices, rewardGroups, slotKeys } from '../content/equipment';
 import { atCaveEntrance, caveEntry, caveExitTurn, caveMouth, caveOpeningZ, caveReturn, forestPosition } from '../content/cave';
@@ -118,6 +119,11 @@ export class Game {
     this.renderer.setSize(width, height, false);
   };
   private save() { writeSave(this.log.progress, this.settings); }
+  private award(id: Achievement) {
+    if (!this.log.unlock(id)) return;
+    this.save();
+    this.ui.achievement(id);
+  }
   private applySettings() {
     this.world.setQuality(this.settings.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profiles[this.settings.quality].ratio));
@@ -201,7 +207,7 @@ export class Game {
     else if (action === 'cancel') this.pause();
     else if (action === 'reset') {
       this.log = new QuestLog(fresh()); this.applySave(); this.save();
-      this.ui.clearToast(); this.ui.fade(0); this.close();
+      this.ui.clearToast(); this.ui.clearAchievements(); this.ui.fade(0); this.close();
       this.audio.play('begin');
     }
   }
@@ -258,15 +264,18 @@ export class Game {
     if (state === 'available') {
       this.ui.dialogue(npc.name, npc.role, dialogue.intro.line, dialogue.intro.answers.map(answer => ({
         label: answer.label,
-        action: () => this.ui.dialogue(npc.name, npc.role, answer.reply + '\n\n' + dialogue.offer, [{
-          label: text.accept,
-          action: () => {
-            if (this.log.accept(quest, npc.id)) {
-              this.save(); this.refreshHud(); this.audio.play('quest');
-            }
-            this.close(true);
-          },
-        }]),
+        action: () => this.ui.dialogue(npc.name, npc.role, answer.reply, answer.followUp.map(followUp => ({
+          label: followUp.label,
+          action: () => this.ui.dialogue(npc.name, npc.role, followUp.reply + '\n\n' + dialogue.offer, [{
+            label: text.accept,
+            action: () => {
+              if (this.log.accept(quest, npc.id)) {
+                this.save(); this.refreshHud(); this.audio.play('quest');
+              }
+              this.close(true);
+            },
+          }]),
+        }))),
       })));
       return;
     }
@@ -275,6 +284,7 @@ export class Game {
       label: state === 'ready' ? text.deliver : text.continue,
       action: () => {
         if (state === 'ready' && this.log.deliver(quest, npc.id)) {
+          if (quest.id === 'blue-flowers') this.award('clean-glade');
           this.save(); this.refreshHud(); this.audio.play('quest');
           if (this.log.pendingReward >= 0) this.showReward();
           else this.showHazelReward();
@@ -325,6 +335,7 @@ export class Game {
 
   private startCollapse() {
     if (!this.log.enterCave()) return;
+    this.award('summit');
     this.collapse = { elapsed: 0, y: this.player.position.y };
     this.player.halt();
     this.input.clear();
@@ -376,6 +387,7 @@ export class Game {
       if (this.cave.touchedCrystal >= 0) this.audio.play('crystal');
       this.audio.play('lunge');
     } else if (event === 'eaten') {
+      if (this.log.progress.expedition === 'trapped' && this.log.failRun('clean-cave')) this.save();
       this.player.eaten();
       this.input.clear();
       this.audio.play('bite');
@@ -385,7 +397,10 @@ export class Game {
       const out = forestPosition(x - 0.56, MathUtils.clamp(z, caveOpeningZ - 0.80, caveOpeningZ + 0.80));
       this.teleport(caveMouth.id, { at: out, facing: this.player.facing + caveExitTurn });
       this.audio.play('portal');
-      if (firstExit) this.save();
+      if (firstExit) {
+        this.award('clean-cave');
+        this.save();
+      }
       this.refreshHud();
       if (firstExit) this.ui.toast('You found the way out. Return to Hazel.');
     }
@@ -416,6 +431,8 @@ export class Game {
         this.audio.play('reel');
         if (caught) {
           this.log.recordFish(caught.id);
+          this.award('first-fish');
+          if (caught.rarity === 'legendary') this.award('legendary-fish');
           this.save();
           this.ui.clearToast();
           this.audio.play('splash');
@@ -524,6 +541,7 @@ export class Game {
       return;
     }
     if (position.y < -7) {
+      if (this.insideCave && this.log.progress.expedition === 'trapped' && this.log.failRun('clean-cave')) this.save();
       this.teleport(this.insideCave ? caveEntry.id : this.log.progress.checkpoint);
       this.player.respawn();
       this.audio.play('checkpoint', 0.8);
@@ -553,6 +571,7 @@ export class Game {
     if (struck && this.world.swing(position, position.y - this.player.height, this.player.facing, this.player.collider)) this.audio.play('strike');
     const shield = item === 'shield' ? this.player.facing : undefined;
     if (this.world.updatePlants(dt, position, this.player.height, this.player.vulnerable, shield, kind => this.audio.play(kind))) {
+      if (this.log.progress.active === 'blue-flowers') this.log.failRun('clean-glade');
       const lost = this.log.dropFrom(glade.flowers);
       this.log.progress.checkpoint = gladeEntry.id;
       this.player.eaten();
@@ -565,8 +584,14 @@ export class Game {
     }
     if (this.player.blocked) { this.ui.setPrompt(); return; }
     if (grounded) {
-      if (position.y - this.player.height < 0.15) this.riverBank = riverBankAt(position.z) ?? this.riverBank;
-      const reached = reachedCheckpoint(position.x, position.z, this.log.progress.checkpoint, position.y - this.player.height);
+      const feet = position.y - this.player.height;
+      if (feet < 0.15) {
+        const bank = riverBankAt(position.z);
+        if (bank === farBank && this.riverBank === nearBank && this.log.progress.active === 'yellow-flowers') this.award('clean-river');
+        this.riverBank = bank ?? this.riverBank;
+      }
+      if (Math.abs(feet - summit.elevation) < 0.13 && Math.hypot(position.x - summit.at[0], position.z - summit.at[1]) < 4.5) this.award('summit');
+      const reached = reachedCheckpoint(position.x, position.z, this.log.progress.checkpoint, feet);
       if (reached && reached.id !== this.log.progress.checkpoint) {
         this.log.progress.checkpoint = reached.id; this.save(); this.ui.toast(text.checkpoint);
         this.audio.play('checkpoint');
@@ -601,6 +626,7 @@ export class Game {
 
   private drownInRiver() {
     if (!this.player.vulnerable || !this.world.inWater(this.player.position, this.player.height)) return false;
+    if (this.log.progress.active === 'yellow-flowers' && this.log.failRun('clean-river')) this.save();
     this.fishing.cancel();
     this.drowning = this.world.onSinkingStone ? stoneDrowning : riverDrowning;
     this.player.drown();

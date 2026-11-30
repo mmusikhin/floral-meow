@@ -179,8 +179,14 @@ export const quests: readonly Quest[] = [
       intro: {
         line: 'The river ran so loudly last night that it sounded like it had something to tell me.',
         answers: [
-          { label: 'What did it say?', reply: 'Mostly splashing. But when the sun came up, the far bank was covered in little golden blooms.' },
-          { label: 'Did it keep you awake?', reply: 'For a while. I watched the water until I could count a way across the stones.' },
+          { label: 'What did it say?', reply: 'Mostly splashing. But when the sun came up, the far bank was covered in little golden blooms.', followUp: [
+            { label: 'Do they grow here too?', reply: 'Only on the sunny bank. Our cedars keep this side in the shade.' },
+            { label: 'What are they for?', reply: 'I dry them between the pages of my journal. On gray days they still look like little bits of sun.' },
+          ] },
+          { label: 'Did it keep you awake?', reply: 'For a while. I watched the water until I could count a way across the stones.', followUp: [
+            { label: 'Are the little stones safe?', reply: 'Only for a moment. The smallest ones sink under your paws, so jump again as soon as you land.' },
+            { label: 'Where can I catch my breath?', reply: 'Look for the flat, pale circles on the riverbanks. I stop there every time I cross.' },
+          ] },
         ],
       },
       offer: 'See those stepping stones? Hop across the river and bring me four yellow flowers from the far bank.',
@@ -198,8 +204,14 @@ export const quests: readonly Quest[] = [
       intro: {
         line: 'Something ate my garden labels. I caught a snapflower chewing the one that said “Please don’t.”',
         answers: [
-          { label: 'Can snapflowers read?', reply: 'It read the label thoroughly enough to eat the stick too.' },
-          { label: 'Was anything left?', reply: 'Just a bite mark. I think it left me a hint about walking through the glade.' },
+          { label: 'Can snapflowers read?', reply: 'It read the label thoroughly enough to eat the stick too.', followUp: [
+            { label: 'Do they eat the other flowers?', reply: 'They leave the little blue ones alone. Maybe they like having neighbors after all.' },
+            { label: 'Will you make new labels?', reply: 'I’ll paint pebbles this time. Let’s see how they like chewing those.' },
+          ] },
+          { label: 'Was anything left?', reply: 'Just a bite mark. I think it left me a hint about walking through the glade.', followUp: [
+            { label: 'What did you notice?', reply: 'The bite was straight ahead. I’d keep an eye on the sides whenever a snapflower leans back.' },
+            { label: 'Have you been in there lately?', reply: 'I got to the second clearing yesterday. The snapflowers grow much closer together there.' },
+          ] },
         ],
       },
       offer: 'I need ten blue flowers from the glade. They grow through both clearings. The big snapflowers crouch before they bite. Step sideways when you see the warning, then run past while they recover.',
@@ -217,8 +229,14 @@ export const quests: readonly Quest[] = [
       intro: {
         line: 'When the wind comes down from Cedar Peak, I can tell which flowers have opened.',
         answers: [
-          { label: 'What do they smell like?', reply: 'Warm stone and the strawberries that grow behind my house.' },
-          { label: 'Can you see them from here?', reply: 'Only a flicker of pink through the clouds. That’s when I know to look up.' },
+          { label: 'What do they smell like?', reply: 'Warm stone and the strawberries that grow behind my house.', followUp: [
+            { label: 'Do you grow flowers too?', reply: 'I try. These pink ones seem happiest where the wind can reach them.' },
+            { label: 'Is it warm up there?', reply: 'The sun warms the flat ledges first. I used to stop for lunch on the widest one.' },
+          ] },
+          { label: 'Can you see them from here?', reply: 'Only a flicker of pink through the clouds. That’s when I know to look up.', followUp: [
+            { label: 'How do I find the trail?', reply: 'Watch for the pale ledges. The route doubles back, even when the next ledge looks directly overhead.' },
+            { label: 'What’s the view like?', reply: 'On a clear day the river looks like a blue ribbon and Pip’s garden is no bigger than a pawprint.' },
+          ] },
         ],
       },
       offer: 'Could you bring me five pink flowers from the peak? Equip Pip’s gift in slot 2. Start on the pale ledge by the trail and follow them around the north face. For the long gaps, jump from near the edge.',

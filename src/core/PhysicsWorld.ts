@@ -11,6 +11,7 @@ export class PhysicsWorld {
   private readonly surfaceSolids = new Set<number>();
   private readonly edgeSupports = new Map<number, boolean>();
   readonly cliffFaces = new Set<number>();
+  private readonly terrain = new Set<number>();
   readonly tripHazards = new Set<number>();
   constructor() { this.world.timestep = STEP; }
   static async create() { await RAPIER.init(); return new PhysicsWorld(); }
@@ -40,10 +41,12 @@ export class PhysicsWorld {
     if (!shape) throw new Error('Invalid mountain geometry');
     const collider = this.world.createCollider(shape.setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL));
     this.surfaceSolids.add(collider.handle);
+    this.terrain.add(collider.handle);
     if (cliff) this.cliffFaces.add(collider.handle);
     return collider;
   }
   isBarrier(collider: Collider) { return this.edgeSupports.get(collider.handle) === false; }
+  isTerrain(collider: Collider) { return this.terrain.has(collider.handle); }
   flatGroundHeight(collider: Collider) { return this.flatGround.get(collider.handle); }
 
   bladeContact(position: Vector, feet: number, facing: number, exclude: Collider) {
@@ -111,6 +114,7 @@ export class PhysicsWorld {
     this.edgeSupports.delete(collider.handle);
     this.tripHazards.delete(collider.handle);
     this.cliffFaces.delete(collider.handle);
+    this.terrain.delete(collider.handle);
     this.world.removeCollider(collider, false);
   }
 }
