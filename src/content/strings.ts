@@ -16,7 +16,7 @@ export const text = {
   tripped: 'Oops! I tripped.', splashed: 'Oops! Back to the bank.',
   bitten: 'Snapped up! Back at the glade entrance.',
   caveRules: 'Jump over the crystal bands and keep clear of sleepers. A sword and shield can’t protect you here.',
-  caveObjective: 'Reach the light · jump over crystal bands',
+  caveObjective: 'Find the side passage · jump over crystal bands',
   lostFlowers: (count: number) => count === 1 ? 'Lost 1 glade flower' : 'Lost ' + count + ' glade flowers',
   complete: 'Adventure complete', wander: 'Wander to your heart’s content.',
   gathered: (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1) + ' flower gathered',

@@ -86,6 +86,7 @@ export class PlayerController {
   }
   get fallingProne() { return this.dropPhase === 'falling'; }
   get recoveringFromDrop() { return this.dropPhase === 'recovering'; }
+  get ridingFrog() { return this.mounted && this.riderLift >= frogSeat - 1e-4; }
   get blocked() { return this.fallingProne || this.state === 'drowning' || this.state === 'respawning' || this.state === 'tripping' || this.state === 'eaten'; }
   get vulnerable() {
     return this.immunity === 0 && this.state !== 'drowning' && this.state !== 'respawning' && this.state !== 'eaten';
@@ -390,7 +391,8 @@ export class PlayerController {
 
   private updateRiderLift(mounted: boolean) {
     if (!mounted) { this.riderLift = 0; return; }
-    const rise = Math.min(0.065, frogSeat - this.riderLift);
+    const remaining = frogSeat - this.riderLift;
+    const rise = this.mounted ? Math.min(0.065, remaining) : remaining;
     if (rise < 1e-5) return;
     this.sweepRotation.identity();
     const hit = this.castUpper(this.head, headCenter + this.riderLift, 0, this.slide.set(0, rise, 0), config.skin + contactGap);

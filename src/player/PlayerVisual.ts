@@ -107,18 +107,27 @@ export class PlayerVisual {
     band.scale(1, 1, 1.48);
     this.headphones.add(new Mesh(band, paint(ivory)));
     bloom(this.headphones, -0.339, 0.316, 0.242, 0xffeee8, 0.101, 0xf0bb50).rotation.x = Math.PI / 2.2;
+    const frameColor = 0x22252c;
     for (const side of [-1, 1]) {
-      const lens = part(this.shades, 'ball', 0x30323c, side * 0.188, -0.046, 0.364, 0.159, 0.124, 0.048);
-      lens.rotation.y = side * 0.24;
-      part(this.shades, 'box', 0x30323c, side * 0.322, 0.009, 0.283, 0.035, 0.032, 0.239).rotation.y = -side * 0.51;
-      part(this.shades, 'ball', 0x62616b, side * 0.185 - 0.038, -0.015, 0.404, 0.038, 0.009, 0.01).rotation.z = 0.39;
+      const lens = joint(this.shades, 'lens', side * 0.218, -0.074, 0.385);
+      lens.rotation.y = side * 0.34;
+      part(lens, 'ring', frameColor, 0, 0, 0, 0.148, 0.116, 0.106);
+      part(lens, 'ball', 0x373943, 0, 0, 0.003, 0.148, 0.116, 0.016);
+      part(lens, 'ball', 0x656877, -0.040, 0.041, 0.016, 0.043, 0.007, 0.004).rotation.z = 0.32;
+      const hinge = new Vector3(side * 0.358, -0.055, 0.337);
+      const temple = new Vector3(side * 0.431, -0.025, 0.225);
+      branch(this.shades, frameColor, hinge, temple, 0.026);
+      branch(this.shades, frameColor, temple, new Vector3(side * 0.473, -0.034, 0.070), 0.022);
       part(this.bow, 'ball', 0xd98c9e, side * 0.085, 0.009, 0, 0.092, 0.067, 0.046).rotation.z = side * 0.39;
       part(this.bow, 'leaf', 0xb66c86, side * 0.046, -0.075, -0.012, 0.036, 0.077, 0.028).rotation.z = side * 0.41;
     }
-    part(this.shades, 'box', 0x32333d, 0, -0.034, 0.394, 0.116, 0.027, 0.028);
+    const bridge = new CatmullRomCurve3([
+      new Vector3(-0.080, -0.064, 0.432), new Vector3(0, -0.042, 0.440), new Vector3(0.080, -0.064, 0.432),
+    ]);
+    this.shades.add(new Mesh(new TubeGeometry(bridge, 12, 0.014, 8, false), paint(frameColor)));
     part(this.bow, 'ball', 0xf0acb8, 0, 0, 0.03, 0.049, 0.052, 0.037);
     this.bow.rotation.z = -0.13;
-    bake(this.bow); bake(this.shades);
+    bake(this.bow); bake(this.shades, true);
     this.bow.visible = this.shades.visible = false;
     branch(this.flower, 0x668849, new Vector3(0, -0.12, 0), new Vector3(-0.12, 0.43, 0.07), 0.024);
     part(this.flower, 'leaf', 0x80a556, -0.138, 0.13, 0.06, 0.104, 0.042, 0.071).rotation.z = 0.62;
@@ -163,6 +172,7 @@ export class PlayerVisual {
   }
 
   update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean, item?: Equipment | null, accessory?: Accessory | null, flower?: FlowerKind, cast: number | null = null, reel: number | null = null) {
+    if (item === 'frog' && !player.ridingFrog) item = null;
     this.flower.visible = !!flower;
     this.flowerHeads.forEach(head => { head.visible = head.name === flower; });
     this.shades.visible = accessory === 'shades';

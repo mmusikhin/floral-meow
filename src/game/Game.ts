@@ -31,7 +31,9 @@ import type { Quality } from './GameConfig';
 
 const riverDrowning = { fadeStart: 0.12, duration: 0.57 };
 const stoneDrowning = { fadeStart: 0, duration: 0.38 };
-const caveArrivalHold = 0.20;
+const summitFadeStart = 1.38;
+const summitFadeEnd = 1.90;
+const caveArrivalHold = 2;
 const caveArrivalFadeTime = 0.36;
 
 export class Game {
@@ -47,7 +49,7 @@ export class Game {
   private readonly rodTip = new Vector3();
   private readonly cameraPoint = new Vector3();
   private collapse: { elapsed: number; y: number } | null = null;
-  private caveArrivalFade = 0;
+  private caveArrivalRemaining = 0;
   private insideCave = false;
   private riverBank = nearBank;
   private drowning = riverDrowning;
@@ -181,7 +183,7 @@ export class Game {
   }
   private teleport(id: string, arrival?: { at: Point; facing: number; pitch?: number }, feet?: number) {
     const point = checkpoints.find(point => point.id === id) ?? start;
-    this.caveArrivalFade = 0;
+    this.caveArrivalRemaining = 0;
     this.footTravel = 0;
     this.insideCave = id === caveEntry.id;
     this.audio.setCave(this.insideCave);
@@ -382,7 +384,9 @@ export class Game {
   private advanceCollapse(dt: number) {
     const sequence = this.collapse!;
     const wasHolding = sequence.elapsed < summitDropAt;
+    const wasBright = sequence.elapsed < summitFadeStart;
     sequence.elapsed += dt;
+    if (wasBright && sequence.elapsed >= summitFadeStart) this.audio.setCave(true);
     this.player.previous.copy(this.player.position);
     const drop = Math.max(0, sequence.elapsed - summitDropAt);
     if (drop > 0 && wasHolding) {
@@ -397,17 +401,17 @@ export class Game {
     }
     if (sequence.elapsed < 2.0) return;
     this.collapse = null;
-    this.arriveFromSummit();
+    this.arriveFromSummit(sequence.elapsed - summitFadeEnd);
   }
 
-  private arriveFromSummit() {
+  private arriveFromSummit(darkElapsed = 0) {
     this.ui.fade(1);
     this.teleport(caveEntry.id, undefined, 2.35);
     this.selectSlot(flowerSlot);
     this.player.dropFaceFirst(5.6);
     this.input.enabled = this.started;
     this.audio.play('portal');
-    this.caveArrivalFade = caveArrivalHold + caveArrivalFadeTime;
+    this.caveArrivalRemaining = caveArrivalHold + caveArrivalFadeTime - darkElapsed;
     this.refreshHud();
     this.ui.toast(text.caveRules, 6500);
   }
@@ -523,6 +527,13 @@ export class Game {
       return;
     }
     if (!this.started || this.ui.modal !== 'none') return;
+    if (this.caveArrivalRemaining > 0) {
+      this.caveArrivalRemaining = Math.max(0, this.caveArrivalRemaining - dt);
+      if (this.player.recoveringFromDrop && this.caveArrivalRemaining > 0) {
+        this.player.previous.copy(this.player.position);
+        return;
+      }
+    }
     if (this.fishing.phase === 'reeling') {
       for (const code of slotKeys) this.input.take(code);
       this.input.take('MouseLeft'); this.input.take('Space'); this.input.take('KeyE');
@@ -752,9 +763,8 @@ export class Game {
     const { state, transition } = this.player;
     const fade = state === 'drowning' ? MathUtils.smoothstep(transition, this.drowning.fadeStart, this.drowning.duration - 0.01)
       : state === 'eaten' ? Math.min(1, transition / 0.5) : state === 'respawning' ? Math.max(0, 1 - transition / 0.32) : 0;
-    const arrivalFade = MathUtils.smoothstep(this.caveArrivalFade, 0, caveArrivalFadeTime);
-    this.caveArrivalFade = Math.max(0, this.caveArrivalFade - dt);
-    this.ui.fade(this.collapse ? MathUtils.smoothstep(collapsing, 1.38, 1.90) : Math.max(fade, arrivalFade));
+    const arrivalFade = MathUtils.smoothstep(this.caveArrivalRemaining, 0, caveArrivalFadeTime);
+    this.ui.fade(this.collapse ? MathUtils.smoothstep(collapsing, summitFadeStart, summitFadeEnd) : Math.max(fade, arrivalFade));
     this.marker();
     this.world.render(this.renderer, this.camera.camera);
     this.world.loadNextChunk();

@@ -355,6 +355,18 @@ describe('world collision and platforming', () => {
     expect(player.velocity.x).toBeGreaterThan(movement.speed);
   });
 
+  it('shows the frog only once the rider is seated, on the first step in open space', () => {
+    spawn(0, 7);
+    const visual = new PlayerVisual();
+    const frog = visual.root.getObjectByName('frog')!;
+    visual.update(player, STEP, 0, 0, true, false, 'frog');
+    expect(frog.visible).toBe(false);
+    player.update(STEP, 0, 0, 0, false, false, 'frog');
+    visual.update(player, STEP, STEP, 0, true, false, 'frog');
+    expect(frog.visible).toBe(true);
+    expect(visual.root.getObjectByName('cat')!.position.y).toBeCloseTo(0.43);
+  });
+
   it('cycles the frog’s feet while moving on the ground and tucks them for a jump', () => {
     spawn(0, 7);
     const visual = new PlayerVisual();

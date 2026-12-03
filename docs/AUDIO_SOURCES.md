@@ -1,6 +1,6 @@
 # Audio sources
 
-The short effects load from `public/audio/effects.mp3`. `src/content/soundClips.ts` addresses each clip in the recording. The source sounds were trimmed, filtered, layered and level-matched for the game. The downloaded recordings below are CC0 1.0 and carry no mandatory attribution.
+The original short effects load from `public/audio/effects.mp3` using the time index in `src/content/soundClips.ts`. Cues in `foley.mp3` take precedence when that bank is available. The source sounds were trimmed, filtered, layered and level-matched for the game. The downloaded recordings below are CC0 1.0 and carry no mandatory attribution.
 
 | Source | Used for |
 | --- | --- |
@@ -20,3 +20,7 @@ The sound bank also contains level-matched edits of the project’s supplied swo
 Both music loops are mastered to approximately −23 LUFS integrated. Level-match short cues over the loudest 100 ms using a perceptual filter and control their peaks before encoding. In-game volume sliders control music and effects independently.
 
 Edit `src/content/audioMix.ts` to set the gain for each recording. The sound-bank clips use short fades at their boundaries and a high-shelf cut to soften sharp high frequencies.
+
+The revised grass steps use trimmed [Dry Grass Steps by qubodup](https://freesound.org/people/qubodup/sounds/442826/). The stone steps use isolated taps from [Retro-Styled Footsteps – Stone by MalikArsYasakani](https://freesound.org/people/MalikArsYasakani/sounds/845027/). Both recordings are CC0. The copies used to build the bank are in `assets/audio-source/`.
+
+`public/audio/foley.mp3` also contains the original synthesized cues for flower pickup, window close, jumping, sword impact, hostile plants and fishing. Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank and its time index. Production builds load the checked-in audio files directly.

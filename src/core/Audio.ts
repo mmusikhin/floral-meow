@@ -1,5 +1,6 @@
 import { water } from '../content/world';
 import { soundClips } from '../content/soundClips';
+import { foleyClips } from '../content/foleyClips';
 import { audioMix } from '../content/audioMix';
 import type { Settings } from '../systems/Progress';
 
@@ -35,7 +36,9 @@ export class Audio {
   private forest?: GainNode;
   private caveEcho?: DelayNode;
   private recordings?: AudioBuffer;
+  private foley?: AudioBuffer;
   private readonly sampleFile = this.fetchRecording('effects.mp3');
+  private readonly foleyFile = this.fetchRecording('foley.mp3');
   private readonly takes: Partial<Record<CueName, number>> = {};
   private introPending = false;
   private riverLevel = -1;
@@ -98,6 +101,9 @@ export class Audio {
       if (buffer && this.introPending) this.play('begin');
       this.introPending = false;
     }).catch(() => { this.introPending = false; });
+    void this.foleyFile.then(bytes => bytes && context.decodeAudioData(bytes)).then(buffer => {
+      this.foley = buffer;
+    }).catch(() => undefined);
   }
 
   private musicTrack(context: AudioContext, output: GainNode, name: string): MusicTrack {
@@ -204,11 +210,14 @@ export class Audio {
     const context = this.context, bus = this.cueFilter;
     const level = strength * audioMix.effects[kind];
     if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || level <= 0) return;
-    if (!this.recordings) {
+    const revised = this.foley && foleyClips[kind];
+    const buffer = revised ? this.foley : this.recordings;
+    if (!buffer) {
       this.introPending ||= kind === 'begin';
       return;
     }
-    const clips = soundClips[kind], take = this.takes[kind] ?? 0;
+    const clips = revised ?? soundClips[kind];
+    const take = this.takes[kind] ?? 0;
     const [offset, duration] = clips[take % clips.length];
     let source: AudioBufferSourceNode | undefined, gain: GainNode | undefined, panner: StereoPannerNode | undefined;
     const release = () => { source?.disconnect(); gain?.disconnect(); panner?.disconnect(); };
@@ -216,7 +225,7 @@ export class Audio {
       const now = context.currentTime;
       source = context.createBufferSource();
       gain = context.createGain();
-      source.buffer = this.recordings;
+      source.buffer = buffer;
       const step = footsteps.has(kind);
       if (step) source.playbackRate.value = 0.96 + (take % 5) * 0.02;
       // Smooth the cut points in the shared recording without blunting the cue.

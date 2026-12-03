@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { fish, rarityName } from '../../src/content/fish';
 import { soundClips } from '../../src/content/soundClips';
+import { foleyClips } from '../../src/content/foleyClips';
 import { caveX, forestOpening, forestOutward } from '../../src/content/cave';
 import { flowers, glade, gladeEntry, mountain, mountainEntry, nearBank, farBank, npcs, quests, river, summitRest, water } from '../../src/content/world';
 import type { Point, Quest } from '../../src/content/types';
@@ -14,30 +15,39 @@ const url = '/arcade/floral-meow/?debug';
 type Snapshot = { x: number; y: number; z: number; yaw: number; grounded: boolean; state: string; listening: boolean; cave: boolean; caveAttack: number; fishing: string; progress: Progress; plants: string[]; chunks: number; calls: number; triangles: number; frameMs: number };
 declare global {
   interface Window { floralDebug: { snapshot(): Snapshot; checkpoint(id: string): boolean } }
-  interface Window { playedEffectOffsets: number[]; rejectedEffectOffset?: number; rejectedEffectCount: number }
-  interface Window { caveThemeStart?: { shade: number; played: boolean } }
+  interface Window {
+    playedEffects: { offset: number; bank: 'foley' | 'effects' }[];
+    rejectedEffectOffset?: number;
+    rejectedEffectCount: number;
+    caveThemeStart?: { requestedAt: number; playedAt?: number };
+    caveReveal?: { darkAt: number; revealedAt: number; state: string };
+  }
 }
 
 const state = (page: Page) => page.evaluate(() => window.floralDebug.snapshot());
 async function trackEffects(page: Page) {
   await page.addInitScript(() => {
-    window.playedEffectOffsets = [];
+    window.playedEffects = [];
     window.rejectedEffectCount = 0;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
       const [, offset, duration] = args;
-      if (offset !== undefined && offset === window.rejectedEffectOffset) {
+      const bank = this.buffer && this.buffer.duration < 10 ? 'foley' : 'effects';
+      if (bank === 'foley' && offset !== undefined && offset === window.rejectedEffectOffset) {
         window.rejectedEffectCount++;
         throw new DOMException('Audio device rejected playback', 'InvalidStateError');
       }
-      if (offset !== undefined && duration !== undefined) window.playedEffectOffsets.push(offset);
+      if (offset !== undefined && duration !== undefined) window.playedEffects.push({ offset, bank });
       return start.apply(this, args);
     };
   });
 }
 async function expectEffect(page: Page, name: keyof typeof soundClips) {
-  const offsets = soundClips[name].map(([offset]) => offset);
-  await expect.poll(() => page.evaluate(offsets => offsets.some(offset => window.playedEffectOffsets.includes(offset)), offsets),
+  const revised = foleyClips[name];
+  const offsets = (revised ?? soundClips[name]).map(([offset]) => offset);
+  const bank = revised ? 'foley' : 'effects';
+  await expect.poll(() => page.evaluate(({ offsets, bank }) =>
+    window.playedEffects.some(effect => effect.bank === bank && offsets.includes(effect.offset)), { offsets, bank }),
     { message: `Audio cue ${name}` }).toBe(true);
 }
 async function denyPointerLock(page: Page) {
@@ -49,7 +59,9 @@ async function begin(page: Page) { await page.getByRole('button', { name: 'Begin
 
 async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' = 'walk', reach = mode === 'jump' ? 0.35 : 0.72) {
   return page.evaluate(async ({ x, z, mode, reach, sensitivity, onRiver }) => {
-    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const originalFrame = window.requestAnimationFrame;
+    const nativeFrame = originalFrame.bind(window);
+    const frame = () => new Promise<void>(resolve => nativeFrame(() => resolve()));
     const key = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
     const canvas = document.querySelector('canvas#view')!;
     const pointer = { pointerId: 777, button: 0, bubbles: true, isPrimary: true };
@@ -61,39 +73,49 @@ async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' 
       window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: diff / sensitivity }));
       canvas.dispatchEvent(new PointerEvent('pointercancel', pointer));
     };
-    aim(window.floralDebug.snapshot());
-    await frame();
-    if (mode !== 'fall') {
-      for (let i = 0; i < 20 && !window.floralDebug.snapshot().grounded; i++) await frame();
+    if (mode === 'walk' && onRiver && reach < 0.2) {
+      // Allow the test to steer before the player crosses a narrow stone in one slow frame.
+      let routeTime: number | undefined;
+      window.requestAnimationFrame = callback => nativeFrame(now => {
+        routeTime = routeTime === undefined ? now : Math.min(now, routeTime + 1000 / 30);
+        callback(routeTime);
+      });
     }
-    const code = mode === 'jump' ? 'ArrowUp' : 'KeyW';
-    key('keydown', code);
-    if (mode === 'jump') { key('keydown', 'Space'); key('keyup', 'Space'); }
-    const t0 = performance.now();
-    let current = window.floralDebug.snapshot(), airborne = false;
     try {
-      while (performance.now() - t0 < 23_000) {
+      aim(window.floralDebug.snapshot());
+      await frame();
+      if (mode !== 'fall') {
+        for (let i = 0; i < 20 && !window.floralDebug.snapshot().grounded; i++) await frame();
+      }
+      const code = mode === 'jump' ? 'ArrowUp' : 'KeyW';
+      key('keydown', code);
+      if (mode === 'jump') { key('keydown', 'Space'); key('keyup', 'Space'); }
+      const t0 = performance.now();
+      let current = window.floralDebug.snapshot(), airborne = false;
+      try {
+        while (performance.now() - t0 < 23_000) {
+          await frame();
+          current = window.floralDebug.snapshot();
+          if (current.state === 'drowning') {
+            if (mode === 'fall') return current;
+            throw new Error('Drowned while heading to ' + JSON.stringify({ x, z, mode, current }));
+          }
+          const remaining = Math.hypot(x - current.x, z - current.z);
+          if (mode === 'jump' && !current.grounded) airborne = true;
+          if (mode !== 'fall' && remaining < reach) break;
+          if (mode === 'jump' && airborne && current.grounded) break;
+          if (mode === 'jump' || mode === 'walk' && reach < 0.2) aim(current);
+        }
+      } finally { key('keyup', code); }
+      if (mode === 'fall') throw new Error('Never entered water near ' + JSON.stringify({ x, z, current }));
+      const settle = performance.now();
+      do {
         await frame();
         current = window.floralDebug.snapshot();
-        if (current.state === 'drowning') {
-          if (mode === 'fall') return current;
-          throw new Error('Drowned while heading to ' + JSON.stringify({ x, z, mode, current }));
-        }
-        const remaining = Math.hypot(x - current.x, z - current.z);
-        if (mode === 'jump' && !current.grounded) airborne = true;
-        if (mode !== 'fall' && remaining < reach) break;
-        if (mode === 'jump' && airborne && current.grounded) break;
-        if (mode === 'jump' || mode === 'walk' && reach < 0.2) aim(current);
-      }
-    } finally { key('keyup', code); }
-    if (mode === 'fall') throw new Error('Never entered water near ' + JSON.stringify({ x, z, current }));
-    const settle = performance.now();
-    do {
-      await frame();
-      current = window.floralDebug.snapshot();
-      if (current.state === 'drowning') throw new Error('Drowned after landing near ' + JSON.stringify({ x, z, current }));
-    } while ((!onRiver && performance.now() - settle < 280) || !current.grounded && performance.now() - settle < 1400);
-    return current;
+        if (current.state === 'drowning') throw new Error('Drowned after landing near ' + JSON.stringify({ x, z, current }));
+      } while ((!onRiver && performance.now() - settle < 280) || !current.grounded && performance.now() - settle < 1400);
+      return current;
+    } finally { window.requestAnimationFrame = originalFrame; }
   }, { x, z, mode, reach, sensitivity: cameraConfig.sensitivity, onRiver: z > water.north && z < water.south });
 }
 async function visit(page: Page, at: Point, mode: 'walk' | 'jump' = 'walk', tolerance = 0.9) {
@@ -455,10 +477,9 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
     HTMLMediaElement.prototype.play = function () {
       const playback = originalPlay.call(this);
       if (this.src.endsWith('/cave-theme.mp3')) {
-        const shade = document.querySelector<HTMLElement>('#shade')!;
-        const start = { shade: Number(shade.style.opacity), played: false };
+        const start: NonNullable<Window['caveThemeStart']> = { requestedAt: performance.now() };
         window.caveThemeStart = start;
-        void playback.then(() => { start.played = true; }, () => undefined);
+        void playback.then(() => { start.playedAt = performance.now(); }, () => undefined);
       }
       return playback;
     };
@@ -480,6 +501,18 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await moveTo(page, remaining.at, 'walk', 0.34);
   const beforeCollapse = await state(page);
   await expect(page.locator('#prompt')).toContainText('Gather');
+  await page.evaluate(() => {
+    const shade = document.querySelector<HTMLElement>('#shade')!;
+    let darkAt: number | undefined;
+    const observer = new MutationObserver(() => {
+      if (Number(shade.style.opacity) === 1) darkAt ??= performance.now();
+      else if (darkAt !== undefined) {
+        window.caveReveal = { darkAt, revealedAt: performance.now(), state: window.floralDebug.snapshot().state };
+        observer.disconnect();
+      }
+    });
+    observer.observe(shade, { attributes: true, attributeFilter: ['style'] });
+  });
   await page.keyboard.press('e');
   await expect(page.locator('#notice')).toContainText('summit is crumbling');
   await expect.poll(async () => (await state(page)).state).toBe('falling');
@@ -501,7 +534,12 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
     await page.keyboard.up('w');
   }
   await expect.poll(async () => (await state(page)).state).toBe('idle');
-  await expect.poll(() => page.evaluate(() => window.caveThemeStart)).toEqual({ shade: 1, played: true });
+  const timing = await page.evaluate(() => ({ theme: window.caveThemeStart!, reveal: window.caveReveal! }));
+  expect(timing.reveal.state).toBe('tripping');
+  expect(timing.reveal.revealedAt - timing.reveal.darkAt).toBeGreaterThan(1900);
+  expect(timing.theme.requestedAt).toBeLessThan(timing.reveal.darkAt);
+  expect(timing.theme.playedAt).toBeLessThan(timing.reveal.revealedAt);
+  await expect(page.locator('#objective')).toContainText('Find the side passage');
   await page.keyboard.down('w');
   try {
     await expect(page.locator('#notice')).toContainText('Back at the start');
@@ -510,7 +548,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   }
   await expect.poll(async () => (await state(page)).z).toBeCloseTo(6, 1);
   expect((await state(page)).progress.inventory.pink).toBe(5);
-  for (const cue of ['stone', 'crystal', 'caveLunge', 'caveBite'] as const) await expectEffect(page, cue);
+  for (const cue of ['gather', 'stone', 'crystal', 'caveLunge', 'caveBite'] as const) await expectEffect(page, cue);
   await page.reload();
   await begin(page);
   await expect.poll(async () => (await state(page)).cave).toBe(true);
@@ -667,17 +705,20 @@ test('animates an empty retrieve and reveals the caught fish before returning to
 
   await reel();
   await expect(prompt).toContainText('Reel in!', { timeout: 10_000 });
-  await page.evaluate(offset => { window.rejectedEffectOffset = offset; }, soundClips.reel[0][0]);
+  await page.evaluate(offset => { window.rejectedEffectOffset = offset; }, foleyClips.reel![0][0]);
   await reel();
   await expect(prompt).toContainText('Reeling in');
+  const achievement = page.locator('[data-achievement="first-fish"]');
+  await expect(achievement.locator('.achievement-detail')).toBeVisible();
+  const notice = await achievement.evaluate(card => ({
+    title: card.querySelector('strong')?.textContent,
+    detail: card.querySelector('.achievement-detail')?.textContent,
+    medal: card.querySelector('.achievement-medal')?.textContent,
+  }));
+  expect(notice).toEqual({ title: 'First Catch', detail: 'Land your first fish.', medal: '' });
   await expect(result).toBeVisible();
   expect(await page.evaluate(() => window.rejectedEffectCount)).toBe(1);
   for (const cue of ['cast', 'floatLand', 'floatBite', 'reel', 'catchSplash', 'catchFish'] as const) await expectEffect(page, cue);
-  const achievement = page.locator('[data-achievement="first-fish"]');
-  await expect(achievement.locator('strong')).toHaveText('First Catch');
-  await expect(achievement.locator('.achievement-detail')).toBeVisible();
-  await expect(achievement.locator('.achievement-detail')).toHaveText('Land your first fish.');
-  await expect(achievement.locator('.achievement-medal')).toHaveText('');
   expect((await state(page)).progress.achievements).toContain('first-fish');
   const [caught] = (await state(page)).progress.fish;
   const entry = fish.find(fish => fish.id === caught.id)!;
@@ -855,18 +896,20 @@ test('serves valid local assets after malformed paths and decodes every audio-ba
   expect((await request.get('/arcade/floral-meow/..%2f..%2fpackage.json')).status()).toBe(404);
   expect((await request.get('/arcade/floral-meow/audio/sword-swing.mp3')).status()).toBe(404);
   await page.goto(url);
-  const duration = await page.evaluate(async () => {
-    const response = await fetch('./audio/effects.mp3');
-    const context = new OfflineAudioContext(1, 1, 48_000);
-    return (await context.decodeAudioData(await response.arrayBuffer())).duration;
-  });
-  let previousEnd = 0;
-  for (const [start, length] of Object.values(soundClips).flat()) {
-    expect(start).toBeGreaterThanOrEqual(previousEnd);
-    expect(length).toBeGreaterThan(0);
-    previousEnd = start + length;
+  for (const [bank, index] of [['effects', soundClips], ['foley', foleyClips]] as const) {
+    const duration = await page.evaluate(async bank => {
+      const response = await fetch('./audio/' + bank + '.mp3');
+      const context = new OfflineAudioContext(1, 1, 48_000);
+      return (await context.decodeAudioData(await response.arrayBuffer())).duration;
+    }, bank);
+    let previousEnd = 0;
+    for (const [start, length] of Object.values(index).flat()) {
+      expect(start).toBeGreaterThanOrEqual(previousEnd);
+      expect(length).toBeGreaterThan(0);
+      previousEnd = start + length;
+    }
+    expect(duration).toBeGreaterThanOrEqual(previousEnd);
   }
-  expect(duration).toBeGreaterThanOrEqual(previousEnd);
 });
 
 test('recovers from corrupt saves and only jumps once when Space is held', async ({ page }) => {
@@ -885,7 +928,7 @@ test('recovers from corrupt saves and only jumps once when Space is held', async
   await page.waitForTimeout(200);
   expect((await state(page)).state).toBe('idle');
   await page.keyboard.up('Space');
-  const played = await page.evaluate(() => window.playedEffectOffsets);
-  expect(played.filter(offset => soundClips.jump.some(([start]) => start === offset))).toHaveLength(1);
-  expect(played.filter(offset => soundClips.turf.some(([start]) => start === offset))).toHaveLength(2);
+  const played = await page.evaluate(() => window.playedEffects.filter(effect => effect.bank === 'foley'));
+  expect(played.filter(effect => foleyClips.jump!.some(([start]) => start === effect.offset))).toHaveLength(1);
+  expect(played.filter(effect => foleyClips.turf!.some(([start]) => start === effect.offset))).toHaveLength(2);
 });
