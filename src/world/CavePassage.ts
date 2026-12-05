@@ -17,7 +17,7 @@ export function cavePassagePane(mirror = false) {
 export function cavePassageWalls(physics: PhysicsWorld) {
   const points: number[] = [], indices: number[] = [], uv: number[] = [], colors: number[] = [];
   const edge = caveOpeningWidth / 2 + 0.05;
-  const stone = new Color(0x6a7581), lip = new Color(0x7b7e80), tunnel = new Color(0x8b8782);
+  const stone = new Color(0x535978), lip = new Color(0x776b88), tunnel = new Color(0x958091);
   const vertex = (x: number, y: number, side: number, tone: Color) => {
     const i = points.length / 3;
     points.push(x, y, caveOpeningZ + side);

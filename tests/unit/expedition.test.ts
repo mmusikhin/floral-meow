@@ -73,6 +73,19 @@ describe('Hush Cave', () => {
 });
 
 describe('fishing', () => {
+  it('can bite soon after a cast or leave the float waiting for several seconds', () => {
+    const quick = new Fishing(() => 0);
+    const slow = new Fishing(() => 0.99);
+    for (const rod of [quick, slow]) {
+      rod.cast([0, 0], [0, -4]);
+      expect(rod.step(castDuration)).toBe('landed');
+    }
+    expect(quick.step(1.3)).toBe('bite');
+    expect(slow.step(6)).toBeUndefined();
+    expect(slow.phase).toBe('waiting');
+    expect(slow.step(0.6)).toBe('bite');
+  });
+
   it('requires waiting for a bite and reeling before the float rises', () => {
     const [bank, water] = [[0, 0], [0, -4]] as const;
     const fishing = new Fishing(() => 0.05);

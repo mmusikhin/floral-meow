@@ -4,7 +4,7 @@ import { bloom, branch, face, joint, paint, part, sculptSphere } from '../world/
 import { bake } from '../world/Batch';
 import { movement, STEP, tripTiming } from '../game/GameConfig';
 import type { Resources } from '../core/Resources';
-import { EquipmentVisual, rodCastAngle, rodReelAngle, swordMotion } from './EquipmentVisual';
+import { EquipmentVisual, pogoPedalTop, rodCastAngle, rodReelAngle, swordMotion } from './EquipmentVisual';
 import type { FlowerKind } from '../content/types';
 import type { Accessory, Equipment } from '../content/equipment';
 import { swingDuration } from './PlayerController';
@@ -30,6 +30,7 @@ const cupGeometry = sculptSphere(14, 10, (x, y, z) => [
 ]);
 const pawsStanding = [[0.154, 0.177, 0.085], [0.238, 0.592, 0.025]] as const;
 const pawsSeated = [[0.30, 0.095, 0.20], [0.238, 0.46, 0.19]] as const;
+const pawsOnPogo = [[0.18, 0.177, 0.287], [0.271, 0.587, 0.145]] as const;
 
 
 export class PlayerVisual {
@@ -45,7 +46,9 @@ export class PlayerVisual {
   private readonly shades = joint(this.head, 'sunglasses');
   private readonly bow = joint(this.head, 'ribbon-bow', 0.339, 0.317, 0.245);
   private readonly paws: Group[] = [];
-  private readonly landingMeshes: Mesh[];
+  private readonly torsoAndHead: Mesh[];
+  private readonly landingPaws: Mesh[];
+  private readonly groundContact = new Vector3();
   private readonly flower = joint(this.model, 'held-flower', -0.34, 0.41, 0.28);
   private readonly flowerHeads: Group[] = [];
   private stride = 0;
@@ -149,8 +152,9 @@ export class PlayerVisual {
     bake(this.headphones, true);
     for (const ear of this.head.children) if (ear instanceof Group && ear.name === 'ear') bake(ear);
     for (const group of [this.body, this.head, this.tail, ...this.paws]) bake(group);
-    this.landingMeshes = [this.body, this.head, ...this.paws].flatMap(group =>
+    this.torsoAndHead = [this.body, this.head].flatMap(group =>
       group.children.filter(child => child instanceof Mesh));
+    this.landingPaws = this.paws.flatMap(group => group.children.filter(child => child instanceof Mesh));
   }
 
   rodTip(target: Vector3) { return this.held.rodTip.getWorldPosition(target); }
@@ -172,8 +176,10 @@ export class PlayerVisual {
   }
 
   update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean, item?: Equipment | null, accessory?: Accessory | null, flower?: FlowerKind, cast: number | null = null, reel: number | null = null) {
-    if (item === 'frog' && !player.ridingFrog) item = null;
-    this.flower.visible = !!flower;
+    const tripping = player.state === 'tripping';
+    const bracing = tripping || player.fallingProne;
+    if (bracing || item === 'frog' && !player.ridingFrog) item = null;
+    this.flower.visible = !bracing && !!flower;
     this.flowerHeads.forEach(head => { head.visible = head.name === flower; });
     this.shades.visible = accessory === 'shades';
     this.bow.visible = accessory === 'bow';
@@ -189,6 +195,7 @@ export class PlayerVisual {
     this.tailPhase += dt * MathUtils.lerp(2.55, 5.1, gaitWeight);
     const sword = item === 'sword' ? swordMotion(1 - player.attackTimer / swingDuration) : undefined;
     const mounted = item === 'frog';
+    const pogo = item === 'pogo';
     const hop = mounted && (player.state === 'jumping' || player.state === 'falling')
       ? MathUtils.clamp(player.velocity.y / 7, -1, 1) : 0;
     const landing = Math.min(1, player.landing / 0.18);
@@ -196,8 +203,6 @@ export class PlayerVisual {
     const frogStep = Math.sin(this.stride) * this.frogPace;
     const frogRise = Math.abs(frogStep) * 0.045;
     const rodAngle = rodCastAngle(cast) + rodReelAngle(reel);
-    const tripping = player.state === 'tripping';
-    const bracing = tripping || player.fallingProne;
     const poseTime = Math.max(0, player.transition - (1 - alpha) * STEP);
     const fallTime = player.fallingProne ? tripTiming.fall * MathUtils.smoothstep(poseTime, 0, 0.26) : tripping ? poseTime : 0;
     const brace = bracing ? MathUtils.smoothstep(fallTime, 0, 0.09)
@@ -208,7 +213,7 @@ export class PlayerVisual {
     const tuckFeet = MathUtils.smoothstep(recovery, 0.26, 0.62) * (1 - MathUtils.smoothstep(recovery, 0.70, 1));
     const down = MathUtils.smoothstep(fallTime, 0.027, tripTiming.fall) * (1 - MathUtils.smoothstep(recovery, 0.03, 1));
     const blend = 1 - Math.exp(-13 * dt);
-    const pawPlacement = mounted ? pawsSeated : pawsStanding;
+    const pawPlacement = mounted ? pawsSeated : pogo ? pawsOnPogo : pawsStanding;
     this.paws.forEach((paw, index) => {
       const forepaw = index % 2 === 1, side = index < 2 ? -1 : 1;
       const phase = this.stride + (index === 0 || index === 3 ? Math.PI : 0);
@@ -216,15 +221,16 @@ export class PlayerVisual {
         : Math.sin(phase) * (forepaw ? 0.44 : 0.64) * gaitWeight;
       const swordArm = index === 1 ? sword : undefined;
       const grip = swordArm ? swordArm.armPitch
-        : index === 1 && (item === 'rod' || flower) ? -0.52 + rodAngle * 0.62
+        : index === 1 && (item === 'rod' || this.flower.visible) ? -0.52 + rodAngle * 0.62
           : index === 3 && item === 'shield' ? -0.38
           : mounted ? (forepaw ? -0.71 : -0.83)
-            : item === 'pogo' ? (index % 2 ? -0.65 : 0.25) : swing;
+            : pogo ? (forepaw ? -1.08 : 0) : swing;
       const tripGrip = forepaw ? -1.17 * brace - 0.69 * down - 0.37 * plantPaws - side * 0.13 * down
         : 0.59 * brace + 0.32 * down + side * 0.12 * down - 0.49 * tuckFeet;
-      paw.rotation.x = MathUtils.lerp(paw.rotation.x, bracing ? tripGrip : grip, bracing || swordArm ? 1 : blend);
+      paw.rotation.x = MathUtils.lerp(paw.rotation.x, bracing ? tripGrip : grip, bracing || swordArm || pogo ? 1 : blend);
       paw.rotation.z = swordArm && !bracing ? swordArm.armRoll
-        : side * ((forepaw ? 0.57 : mounted ? 0.52 : 0) + (forepaw ? 0.33 : 0.10) * down - (forepaw ? 0.40 * plantPaws : 0));
+        : side * ((forepaw ? pogo ? 0.22 : 0.57 : mounted ? 0.52 : 0)
+          + (forepaw ? 0.33 : 0.10) * down - (forepaw ? 0.40 * plantPaws : 0));
       const [x, y, z] = pawPlacement[index % 2];
       const support = forepaw ? plantPaws : tuckFeet;
       paw.position.set(side * x - (swordArm ? 0.027 : 0), y - (forepaw ? 0.13 : 0.02) * support,
@@ -245,36 +251,42 @@ export class PlayerVisual {
       this.customHeadphones.visible = this.visibility > 0.012;
     }
     this.model.rotation.set(1.43 * down + 0.17 * brace + (mounted ? 0.085 - hop * 0.10 : 0), 0.055 * down, -0.12 * down);
-    const bob = !bracing && !mounted ? Math.sin(this.stride) ** 2 * 0.07 * gaitWeight : 0;
+    const bob = !bracing && !mounted && !pogo ? Math.sin(this.stride) ** 2 * 0.07 * gaitWeight : 0;
     this.model.position.y = bob + 0.36 * down + 0.045 * brace + 0.015 * plantPaws + 0.04 * tuckFeet;
     this.model.position.z = 0.16 * down + 0.055 * brace - 0.09 * tuckFeet;
     this.mounts.rotation.x = 1.43 * down + 0.17 * brace;
     if (mounted) this.model.position.y += player.riderLift - 0.07 * landing + hop * 0.04 + frogRise;
-    if (tripping && player.recoveringFromDrop && this.body.visible) {
-      const { x, y, z } = this.root.position;
-      const correction = player.tripSurface(x, y, z) + 0.005 - this.lowestLandingPoint();
-      this.model.position.y += correction * (1 - MathUtils.smoothstep(recovery, 0.83, 1));
-    } else if (tripping && down > 0) {
-      const { x, y, z } = this.root.position;
-      this.model.position.y += (player.tripSurface(x, y, z) + movement.skin - y) * down;
-    }
+    if (pogo) this.model.position.y += pogoPedalTop;
     const swallowed = player.state === 'eaten' ? Math.max(0.01, 1 - player.transition * 2.9) : 1;
     this.model.scale.setScalar(swallowed);
     this.mounts.scale.setScalar(swallowed);
+    if (tripping && this.body.visible) {
+      const settle = MathUtils.smoothstep(fallTime, 0.13, tripTiming.fall) * (1 - MathUtils.smoothstep(recovery, 0.83, 1));
+      if (settle > 0) {
+        const pawsSupport = player.recoveringFromDrop ? 1 : MathUtils.smoothstep(recovery, 0.12, 0.48);
+        const torso = this.landingCorrection(player, this.torsoAndHead);
+        const paws = pawsSupport > 0 ? Math.max(torso, this.landingCorrection(player, this.landingPaws)) : torso;
+        this.model.position.y += MathUtils.lerp(torso, paws, pawsSupport) * settle;
+      }
+    }
   }
 
-  private lowestLandingPoint() {
-    let lowest = Infinity;
-    for (const mesh of this.landingMeshes) {
+  private landingCorrection(player: PlayerController, meshes: readonly Mesh[]) {
+    let correction = -Infinity;
+    for (const mesh of meshes) {
       mesh.updateWorldMatrix(true, false);
       const matrix = mesh.matrixWorld.elements;
       const vertices = mesh.geometry.getAttribute('position');
+      let lowest = Infinity, foot = 0;
       for (let i = 0; i < vertices.count; i++) {
         const y = matrix[1] * vertices.getX(i) + matrix[5] * vertices.getY(i)
           + matrix[9] * vertices.getZ(i) + matrix[13];
-        lowest = Math.min(lowest, y);
+        if (y < lowest) { lowest = y; foot = i; }
       }
+      const at = this.groundContact.fromBufferAttribute(vertices, foot).applyMatrix4(mesh.matrixWorld);
+      const floor = player.restSurface(at.x, this.root.position.y, at.z);
+      if (floor !== undefined) correction = Math.max(correction, floor + 0.005 - at.y);
     }
-    return lowest;
+    return Number.isFinite(correction) ? correction : 0;
   }
 }

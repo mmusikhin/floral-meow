@@ -4,12 +4,18 @@ import { foleyClips } from '../content/foleyClips';
 import { audioMix } from '../content/audioMix';
 import type { Settings } from '../systems/Progress';
 
-const fadeTime = 0.26;
-const caveFadeTime = 0.09;
+const musicFadeOut = 0.40;
+const musicFadeIn = 0.35;
 const asset = (name: string) => import.meta.env.BASE_URL + 'audio/' + name;
 
 type CueName = keyof typeof soundClips;
-type MusicTrack = { element: HTMLAudioElement; gain: GainNode; pending?: Promise<void>; pauseAt: number };
+const musicFiles = {
+  menu: 'main-menu-theme.mp3', main: 'main-theme.mp3', pip: 'pip-theme.mp3',
+  hazel: 'hazel-theme.mp3', cave: 'cave-theme.mp3',
+};
+type Theme = keyof typeof musicFiles;
+type MusicRamp = { from: number; to: number; start: number; end: number };
+type MusicTrack = { theme: Theme; element: HTMLAudioElement; gain: GainNode; pending?: Promise<void>; ramp?: MusicRamp };
 const foreground = new Set<CueName>(['sword', 'strike', 'shield', 'warning', 'lunge', 'snap', 'bite',
   'caveLunge', 'caveBite', 'crystal', 'collapse', 'floatBite', 'catchFish']);
 const echoes = new Set<CueName>(['stone', 'caveLunge', 'caveBite', 'crystal', 'trip', 'strike', 'shield', 'jump', 'pogo', 'frog']);
@@ -26,8 +32,9 @@ export class Audio {
   private context?: AudioContext;
   private music?: GainNode;
   private musicDuck?: GainNode;
-  private meadow?: MusicTrack;
-  private cave?: MusicTrack;
+  private readonly tracks = new Map<Theme, MusicTrack>();
+  private theme: Theme = 'menu';
+  private restartTheme?: Theme;
   private activeTrack?: MusicTrack;
   private effects?: GainNode;
   private cueFilter?: BiquadFilterNode;
@@ -92,8 +99,6 @@ export class Audio {
     this.ambience.connect(this.effects);
     this.river.connect(this.ambience);
     this.forest.connect(this.ambience);
-    this.meadow = this.musicTrack(context, this.musicDuck, 'main-theme.mp3');
-    this.cave = this.musicTrack(context, this.musicDuck, 'cave-theme.mp3');
     this.ambientLoop(context, 'river.mp3', this.river);
     this.ambientLoop(context, 'forest.mp3', this.forest);
     void this.sampleFile.then(bytes => bytes && context.decodeAudioData(bytes)).then(buffer => {
@@ -106,14 +111,14 @@ export class Audio {
     }).catch(() => undefined);
   }
 
-  private musicTrack(context: AudioContext, output: GainNode, name: string): MusicTrack {
+  private musicTrack(context: AudioContext, output: GainNode, theme: Theme): MusicTrack {
     const element = document.createElement('audio'), gain = context.createGain();
     element.preload = 'auto';
     element.loop = true;
     gain.gain.value = 0;
     context.createMediaElementSource(element).connect(gain).connect(output);
-    element.src = asset(name);
-    return { element, gain, pauseAt: Infinity };
+    element.src = asset(musicFiles[theme]);
+    return { theme, element, gain };
   }
 
   private async fetchRecording(name: string) {
@@ -141,69 +146,109 @@ export class Audio {
     const now = this.context.currentTime;
     this.music.gain.setTargetAtTime(!hidden && this.settings.music ? this.settings.volume : 0, now, 0.045);
     this.effects.gain.setTargetAtTime(!hidden && this.settings.effects ? this.settings.fxVolume : 0, now, 0.035);
-    if (hidden) {
-      this.crossfade();
-      for (const track of [this.meadow, this.cave]) if (track) this.pauseTrack(track);
-    } else this.mixMusic();
+    if (hidden) this.pauseMusic();
+    else this.mixMusic();
   }
 
   setCave(inside: boolean) {
-    if (this.inCave === inside) return;
     this.inCave = inside;
+  }
+
+  setTheme(theme: Theme, restart = false) {
+    if (this.theme === theme && !restart) return;
+    this.theme = theme;
+    this.restartTheme = restart ? theme : undefined;
+    const track = this.tracks.get(theme);
+    if (track && track !== this.activeTrack) track.element.currentTime = 0;
     this.mixMusic();
   }
 
-  private get wantedTrack() { return this.settings.music && !this.hidden ? (this.inCave ? this.cave : this.meadow) : undefined; }
+  private get wantedTheme() { return this.settings.music && !this.hidden ? this.theme : undefined; }
 
   private mixMusic() {
-    const track = this.wantedTrack, context = this.context;
-    if (!context) return;
-    if (!track) { this.crossfade(); return; }
-    track.pauseAt = Infinity;
-    if (track.pending) return;
-    if (!track.element.paused) { this.crossfade(track); return; }
+    const theme = this.wantedTheme, context = this.context;
+    if (!context || !this.musicDuck) return;
+    let track = theme && this.tracks.get(theme);
+    if (theme && !track) {
+      // Prepare the next recording while the current one fades.
+      track = this.musicTrack(context, this.musicDuck, theme);
+      this.tracks.set(theme, track);
+    }
+
+    const active = this.activeTrack;
+    if (active) {
+      if (active === track && this.restartTheme !== theme) {
+        if (active.ramp?.to === 0) this.rampMusic(active, this.musicLevel(active.theme), musicFadeIn);
+        return;
+      }
+      if (active.pending) this.pauseMusic();
+      else {
+        if (active.ramp?.to !== 0) this.rampMusic(active, 0, musicFadeOut);
+        return;
+      }
+    }
+
+    if (!track) return;
+    if (this.restartTheme === theme) {
+      track.element.currentTime = 0;
+      this.restartTheme = undefined;
+    }
+    this.activeTrack = track;
     const pending = track.element.play();
     track.pending = pending;
     void pending.then(() => {
       if (track.pending !== pending) return;
       track.pending = undefined;
-      if (this.wantedTrack === track) this.crossfade(track);
-      else if (this.activeTrack !== track) this.pauseTrack(track);
-    }, () => { if (track.pending === pending) track.pending = undefined; });
+      this.rampMusic(track, this.musicLevel(track.theme), musicFadeIn);
+    }, () => { if (track.pending === pending) this.pauseMusic(); });
   }
 
-  private crossfade(playing?: MusicTrack) {
-    if (playing === this.activeTrack || !this.context) return;
-    this.activeTrack = playing;
-    const now = this.context.currentTime;
-    const time = playing === this.cave ? caveFadeTime : fadeTime;
-    for (const track of [this.meadow, this.cave]) if (track) {
-      const level = track === this.meadow ? audioMix.music.meadow : audioMix.music.cave;
-      track.gain.gain.setTargetAtTime(track === playing ? level : 0, now, time);
-      track.pauseAt = track === playing ? Infinity : now + (playing ? 1.25 : 0.26);
-    }
+  private musicLevel(theme: Theme) { return theme === 'cave' ? audioMix.music.cave : audioMix.music.meadow; }
+
+  private rampMusic(track: MusicTrack, to: number, duration: number) {
+    const start = this.context!.currentTime;
+    const end = start + duration;
+    const ramp = track.ramp;
+    const progress = ramp ? Math.min(1, (start - ramp.start) / (ramp.end - ramp.start)) : 0;
+    const from = ramp ? ramp.from + (ramp.to - ramp.from) * progress : 0;
+    const gain = track.gain.gain;
+    gain.cancelScheduledValues(start);
+    gain.setValueAtTime(from, start);
+    gain.linearRampToValueAtTime(to, end);
+    track.ramp = { from, to, start, end };
   }
 
-  private pauseTrack(track: MusicTrack) {
+  private pauseMusic() {
+    const track = this.activeTrack;
+    if (!track) return;
+    this.activeTrack = undefined;
     track.pending = undefined;
     track.element.pause();
-    if (track === this.cave && !this.inCave && track.element.currentTime > 0) track.element.currentTime = 0;
-    track.pauseAt = Infinity;
+    if (track.theme !== this.theme && track.element.currentTime > 0) track.element.currentTime = 0;
+    const now = this.context!.currentTime;
+    track.gain.gain.cancelScheduledValues(now);
+    track.gain.gain.setValueAtTime(0, now);
+    track.ramp = undefined;
   }
 
   update(riverLevel: number) {
     if (!this.context || this.context.state !== 'running' || !this.river || !this.forest) return;
     const now = this.context.currentTime;
+    if (this.theme === 'menu') riverLevel = 0;
     if (Math.abs(riverLevel - this.riverLevel) > 0.004 || riverLevel === 0 && this.riverLevel > 0) {
       this.riverLevel = riverLevel;
       this.river.gain.setTargetAtTime(riverLevel * audioMix.ambience.river, now, 0.13);
     }
-    const forest = this.inCave ? 0 : 1 - 0.53 * riverLevel;
+    const forest = this.inCave || this.theme === 'menu' ? 0 : 1 - 0.53 * riverLevel;
     if (Math.abs(forest - this.forestLevel) > 0.005 || forest === 0 && this.forestLevel > 0) {
       this.forestLevel = forest;
       this.forest.gain.setTargetAtTime(forest * audioMix.ambience.forest, now, 0.19);
     }
-    for (const track of [this.meadow, this.cave]) if (track && now >= track.pauseAt) this.pauseTrack(track);
+    const ramp = this.activeTrack?.ramp;
+    if (ramp?.to === 0 && now >= ramp.end) {
+      this.pauseMusic();
+      this.mixMusic();
+    }
   }
 
   play(kind: CueName, strength = 1, pan = 0) {

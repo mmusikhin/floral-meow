@@ -127,9 +127,9 @@ describe('collect and deliver', () => {
     log.progress.checkpoint = gladeEntry.id;
     const settings = { ...defaultSettings, music: false };
     const save = { version: SAVE_VERSION, progress: log.progress, settings };
-    expect(decodeSave(JSON.stringify(save))).toEqual({ progress: log.progress, settings });
+    expect(decodeSave(JSON.stringify(save))).toEqual({ progress: log.progress, settings, hasSave: true });
     log.progress.inventory.blue = 0;
-    expect(decodeSave(JSON.stringify(save))).toEqual({ progress: fresh(), settings });
+    expect(decodeSave(JSON.stringify(save))).toEqual({ progress: fresh(), settings, hasSave: false });
     expect(decodeSave('{').progress).toEqual(fresh());
     expect(decodeSave(JSON.stringify({ ...save, version: SAVE_VERSION + 1 })).progress).toEqual(fresh());
   });
@@ -149,19 +149,23 @@ describe('collect and deliver', () => {
     expect(new QuestLog(progress).state(blue)).toBe('active');
   });
 
-  it('keeps all five flowers from pre-cave saves and reopens Hazel’s turn-in after the new challenge', () => {
+  it('resumes in Hush Cave when a save has all five flowers and the summit had not collapsed', () => {
     const progress = { ...fresh(), completed: quests.map(quest => quest.id),
       collected: flowers.map(flower => flower.id), rewards: ['shield', 'frog'], checkpoint: 'mountain-entry' };
-    const migrated = decodeSave(JSON.stringify({ version: 5, progress })).progress;
-    expect(migrated.expedition).toBe('sealed');
-    expect(migrated.inventory.pink).toBe(pink.count);
-    expect(migrated.collected).toEqual(progress.collected);
-    const log = new QuestLog(migrated);
-    expect(log.hasRod).toBe(false);
-    expect(log.enterCave()).toBe(true);
-    const reloaded = decodeSave(JSON.stringify({ version: SAVE_VERSION, progress: log.progress })).progress;
-    expect(reloaded.expedition).toBe('trapped');
-    expect(reloaded.checkpoint).toBe('cave-entry');
+    const sealed = { ...progress, active: pink.id, completed: [yellow.id, blue.id],
+      inventory: { ...progress.inventory, pink: pink.count } };
+    for (const [version, saved] of [[5, progress], [SAVE_VERSION, sealed]] as const) {
+      const migrated = decodeSave(JSON.stringify({ version, progress: saved })).progress;
+      expect(migrated.expedition).toBe('trapped');
+      expect(migrated.checkpoint).toBe('cave-entry');
+      expect(migrated.inventory.pink).toBe(pink.count);
+      expect(migrated.collected).toEqual(progress.collected);
+      expect(migrated.failedRuns).not.toContain('clean-cave');
+      const log = new QuestLog(migrated);
+      expect(log.canDeliver(pink, 'hazel')).toBe(false);
+      expect(log.escapeCave()).toBe(true);
+      expect(log.canDeliver(pink, 'hazel')).toBe(true);
+    }
   });
 
   it('migrates existing river progress without awarding the redesigned glade quest', () => {
@@ -220,7 +224,7 @@ describe('save format compatibility', () => {
       setItem: () => { throw new Error('Storage full'); },
     });
     try {
-      expect(readSave()).toEqual({ progress: fresh(), settings: defaultSettings });
+      expect(readSave()).toEqual({ progress: fresh(), settings: defaultSettings, hasSave: false });
       expect(() => writeSave(save.progress, save.settings)).not.toThrow();
     } finally { vi.unstubAllGlobals(); }
   });

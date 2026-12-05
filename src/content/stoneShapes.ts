@@ -22,7 +22,7 @@ export function stoneFootprintArea(stone: StoneObstacle) {
   return footprint[stone.shape] * stone.size[0] * stone.size[2];
 }
 
-export function stoneOutline(stone: StoneObstacle): Point[] {
+export function stoneOutline(stone: Pick<StoneObstacle, 'size' | 'angle' | 'shape'>): Point[] {
   const [width, , depth] = stone.size;
   const sin = Math.sin(stone.angle), cos = Math.cos(stone.angle);
   return shapes[stone.shape].map(([x, z]) => {

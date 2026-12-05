@@ -69,7 +69,7 @@ export class Fishing {
     this.bank = bank; this.float = float;
     this.phase = 'casting';
     this.castTime = 0;
-    this.timer = 1.75 + this.random() * 2.8;
+    this.timer = 1.20 + this.random() * 5.40;
   }
   cancel() {
     this.phase = 'idle';

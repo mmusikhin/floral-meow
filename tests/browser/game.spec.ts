@@ -20,7 +20,10 @@ declare global {
     rejectedEffectOffset?: number;
     rejectedEffectCount: number;
     caveThemeStart?: { requestedAt: number; playedAt?: number };
-    caveReveal?: { darkAt: number; revealedAt: number; state: string };
+    caveReveal?: { darkAt: number; revealedAt: number; state: string; color: string };
+    musicElements?: HTMLMediaElement[];
+    overlappingThemes?: string[];
+    summitFadeSamples?: { opacity: number; cave: boolean }[];
   }
 }
 
@@ -55,7 +58,38 @@ async function denyPointerLock(page: Page) {
     HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new DOMException('Pointer lock denied'));
   });
 }
-async function begin(page: Page) { await page.getByRole('button', { name: 'Begin exploring' }).click(); }
+async function begin(page: Page) {
+  const start = page.locator('#start');
+  const newGame = start.getByRole('button', { name: 'New game', exact: true });
+  const resume = start.getByRole('button', { name: 'Continue', exact: true });
+  await expect(newGame).toBeVisible();
+  await ((await resume.isEnabled()) ? resume : newGame).click();
+}
+
+async function trackMusic(page: Page) {
+  await page.addInitScript(() => {
+    const themes: HTMLMediaElement[] = window.musicElements = [];
+    const overlaps: string[] = window.overlappingThemes = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      const name = new URL(this.src).pathname.split('/').at(-1);
+      if (name?.endsWith('-theme.mp3')) {
+        const previous = themes.find(audio => audio !== this && !audio.paused);
+        if (previous) overlaps.push(`${previous.src} → ${this.src}`);
+        if (!themes.includes(this)) themes.push(this);
+      }
+      return play.call(this);
+    };
+  });
+}
+
+async function expectTheme(page: Page, name: string) {
+  await expect.poll(() => page.evaluate(() => window.musicElements!
+    .filter(audio => !audio.paused && audio.currentTime > 0)
+    .map(audio => ({ name: new URL(audio.src).pathname.split('/').at(-1), loop: audio.loop }))))
+    .toEqual([{ name: name + '-theme.mp3', loop: true }]);
+  expect(await page.evaluate(() => window.overlappingThemes)).toEqual([]);
+}
 
 async function moveTo(page: Page, [x, z]: Point, mode: 'walk' | 'jump' | 'fall' = 'walk', reach = mode === 'jump' ? 0.35 : 0.72) {
   return page.evaluate(async ({ x, z, mode, reach, sensitivity, onRiver }) => {
@@ -182,7 +216,7 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
   try {
     await expect(page.getByRole('region', { name: 'Loading FLORAL MEOW' })).toBeVisible();
     await expect(page.getByRole('progressbar', { name: 'Loading progress' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Begin exploring' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(0);
   } finally { load(); }
   await expect(page.locator('.brand')).toBeVisible();
   await begin(page);
@@ -203,6 +237,37 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   expect((await state(page)).progress.active).toBeNull();
   await acceptQuest(page, quests[0], 1, 1);
+  expect((await state(page)).progress.active).toBe(quests[0].id);
+});
+
+test('switches menu and game music and continues saved progress from the main menu', async ({ page }) => {
+  await trackMusic(page);
+  await denyPointerLock(page);
+  await page.goto(url);
+  const start = page.locator('#start');
+  const resume = start.getByRole('button', { name: 'Continue' });
+  const newGame = start.getByRole('button', { name: 'New game' });
+  await expect(resume).toBeDisabled();
+  await start.locator('p').click();
+  await expectTheme(page, 'main-menu');
+  await begin(page);
+  await expectTheme(page, 'main');
+  await approachNpc(page, npcs[0].at);
+  await acceptQuest(page, quests[0]);
+  await expectTheme(page, 'main');
+  await page.keyboard.press('p');
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await expectTheme(page, 'main-menu');
+  await expect(resume).toBeEnabled();
+  const saved = await state(page);
+  await newGame.click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await resume.click();
+  await expectTheme(page, 'main');
+  expect((await state(page)).progress).toEqual(saved.progress);
+  expect((await state(page)).z).toBeCloseTo(saved.z, 1);
+  await page.reload();
+  await resume.click();
   expect((await state(page)).progress.active).toBe(quests[0].id);
 });
 
@@ -259,6 +324,7 @@ test('drowns and returns to the bank if the kitten stays on a sinking stone', as
 test('plays the river quest first, crosses both ways and opens Pip’s quest', async ({ page }) => {
   test.setTimeout(290_000);
   const errors: string[] = [];
+  await trackMusic(page);
   page.on('pageerror', error => errors.push(error.message));
   await denyPointerLock(page);
   await page.goto(url);
@@ -320,6 +386,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await visit(page, [3.3, -21]);
   await approachNpc(page, npcs[1].at);
   await acceptQuest(page, quests[1], 1);
+  await expectTheme(page, 'pip');
   await expect(page.locator('#count')).toHaveText('0/10');
   expect((await state(page)).progress.completed).toEqual(['yellow-flowers']);
   await page.keyboard.press('b');
@@ -436,7 +503,7 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   await expect.poll(() => page.evaluate(() => document.pointerLockElement?.id === 'view'
     || getComputedStyle(document.querySelector('#view')!).cursor === 'none')).toBe(true);
   const yaw = (await state(page)).yaw;
-  await page.mouse.move(570, 310, { steps: 3 });
+  await page.mouse.move(720, 310, { steps: 3 });
   await expect.poll(async () => Math.abs((await state(page)).yaw - yaw)).toBeGreaterThan(0.025);
   await page.keyboard.press('ArrowRight');
   await expect.poll(locked).toBe('view');
@@ -450,8 +517,10 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
     if (!localStorage.getItem(key)) localStorage.setItem(key, save);
   }, { key: SAVE_KEY, save: JSON.stringify({ version: SAVE_VERSION, progress, settings: { ...defaultSettings, quality: 'low' } }) });
   await denyPointerLock(page);
+  await trackMusic(page);
   await page.goto(url);
   await begin(page);
+  await expectTheme(page, 'pip');
   await approachNpc(page, npcs[1].at);
   await interact(page, 'Give flowers');
   const reward = page.getByRole('dialog', { name: 'Choose a gift' });
@@ -468,10 +537,12 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
   expect(await page.evaluate(id => window.floralDebug.checkpoint(id), mountainEntry.id)).toBe(true);
   await approachNpc(page, mountain.npcs[0].at);
   await acceptQuest(page, quests[2]);
+  await expectTheme(page, 'hazel');
 });
 
 test('survives the summit collapse and cave, chooses Hazel’s accessory, and catches a fish', async ({ page }) => {
   await trackEffects(page);
+  await trackMusic(page);
   await page.addInitScript(() => {
     const originalPlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
@@ -504,10 +575,13 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await page.evaluate(() => {
     const shade = document.querySelector<HTMLElement>('#shade')!;
     let darkAt: number | undefined;
+    let color = '';
     const observer = new MutationObserver(() => {
-      if (Number(shade.style.opacity) === 1) darkAt ??= performance.now();
-      else if (darkAt !== undefined) {
-        window.caveReveal = { darkAt, revealedAt: performance.now(), state: window.floralDebug.snapshot().state };
+      if (Number(shade.style.opacity) === 1 && darkAt === undefined) {
+        darkAt = performance.now();
+        color = getComputedStyle(shade).backgroundColor;
+      } else if (Number(shade.style.opacity) < 1 && darkAt !== undefined) {
+        window.caveReveal = { darkAt, revealedAt: performance.now(), state: window.floralDebug.snapshot().state, color };
         observer.disconnect();
       }
     });
@@ -535,6 +609,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   }
   await expect.poll(async () => (await state(page)).state).toBe('idle');
   const timing = await page.evaluate(() => ({ theme: window.caveThemeStart!, reveal: window.caveReveal! }));
+  expect(timing.reveal.color).toBe('rgb(7, 8, 16)');
   expect(timing.reveal.state).toBe('tripping');
   expect(timing.reveal.revealedAt - timing.reveal.darkAt).toBeGreaterThan(1900);
   expect(timing.theme.requestedAt).toBeLessThan(timing.reveal.darkAt);
@@ -619,6 +694,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   }, { route: caveRoute, sensitivity: cameraConfig.sensitivity });
 
   await expect(page.locator('#objective')).toHaveText('Return to Hazel');
+  await expectTheme(page, 'main');
   expect((await state(page)).progress.expedition).toBe('escaped');
   expect((await state(page)).progress.achievements).not.toContain('clean-cave');
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
@@ -673,6 +749,39 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await expect(book.locator('.fish-slot:empty')).toHaveCount(11);
   await expect(book.locator('.fish-count')).toHaveText('×1');
   expect((await state(page)).progress.accessory).toBe('bow');
+});
+
+test('fades out before the second drop through the summit opening and fades back in underground', async ({ page }) => {
+  const progress: Progress = {
+    ...fresh(), active: 'pink-flowers', completed: ['yellow-flowers', 'blue-flowers'],
+    checkpoint: summitRest.id, collected: flowers.map(flower => flower.id), inventory: { yellow: 0, blue: 0, pink: 5 },
+    rewards: ['shield', 'frog'], expedition: 'escaped',
+  };
+  await page.addInitScript(({ key, save }) => localStorage.setItem(key, save), {
+    key: SAVE_KEY, save: JSON.stringify({ version: SAVE_VERSION, progress, settings: { ...defaultSettings, quality: 'low' } }),
+  });
+  await denyPointerLock(page);
+  await page.goto(url);
+  await begin(page);
+  await expect.poll(async () => (await state(page)).grounded).toBe(true);
+  await page.evaluate(() => {
+    const shade = document.querySelector<HTMLElement>('#shade')!;
+    window.summitFadeSamples = [];
+    new MutationObserver(() => {
+      if (shade.classList.contains('cave-transition')) {
+        window.summitFadeSamples!.push({ opacity: Number(shade.style.opacity), cave: window.floralDebug.snapshot().cave });
+      }
+    }).observe(shade, { attributes: true, attributeFilter: ['style'] });
+  });
+  await page.keyboard.down('w');
+  try { await expect.poll(async () => (await state(page)).cave).toBe(true); }
+  finally { await page.keyboard.up('w'); }
+  await expect(page.locator('#shade')).toHaveCSS('opacity', '0');
+  const samples = await page.evaluate(() => window.summitFadeSamples!);
+  const partial = ({ opacity }: { opacity: number }) => opacity > 0.02 && opacity < 0.98;
+  expect(samples.filter(sample => !sample.cave && partial(sample)).length).toBeGreaterThan(1);
+  expect(samples.some(sample => !sample.cave && sample.opacity === 1)).toBe(true);
+  expect(samples.filter(sample => sample.cave && partial(sample)).length).toBeGreaterThan(1);
 });
 
 test('animates an empty retrieve and reveals the caught fish before returning to play', async ({ page }) => {
@@ -730,7 +839,7 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await expect(nice).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(nice).toBeFocused();
-  await expect(nice).toHaveCSS('outline-style', 'solid');
+  await expect(nice).toHaveCSS('outline-style', 'none');
   await nice.click();
   await expect(prompt).toContainText('Cast the line');
   await page.keyboard.press('b');
@@ -759,7 +868,7 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   });
   await page.goto('/fixture');
   const frame = page.frameLocator('iframe');
-  await expect(frame.getByRole('button', { name: 'Begin exploring' })).toBeVisible();
+  await expect(frame.getByRole('button', { name: 'New game' })).toBeVisible();
   const screens = [[1920, 1080], [1366, 768], [2560, 1440], [3440, 1440], [1024, 640], [390, 640]];
   for (const [width, height] of screens) {
     await page.setViewportSize({ width, height });
@@ -767,20 +876,23 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
     expect(bounds?.width).toBe(width); expect(bounds?.height).toBe(height);
     const objective = await frame.locator('.objective').boundingBox(), map = await frame.locator('.map-shell').boundingBox();
     expect(objective!.x + objective!.width).toBeLessThan(map!.x);
-    await expect(frame.getByRole('button', { name: 'Begin exploring' })).toBeInViewport();
+    await expect(frame.getByRole('button', { name: 'New game' })).toBeInViewport();
   }
   await page.setViewportSize({ width: 1366, height: 768 });
-  await frame.getByRole('button', { name: 'Begin exploring' }).screenshot({ path: testInfo.outputPath('start-button.png') });
+  await frame.getByRole('button', { name: 'New game' }).screenshot({ path: testInfo.outputPath('start-button.png') });
   await page.screenshot({ path: testInfo.outputPath('meadow.png') });
   const iframe = page.frames()[1];
   const yaw = await iframe.evaluate(() => window.floralDebug.snapshot().yaw);
-  await frame.getByRole('button', { name: 'Begin exploring' }).click();
+  await frame.getByRole('button', { name: 'New game' }).click();
   await expect.poll(() => iframe.evaluate(() => document.pointerLockElement)).toBeNull();
   await page.mouse.move(650, 365); await page.mouse.down(); await page.mouse.move(765, 390, { steps: 6 }); await page.mouse.up();
   await expect.poll(() => iframe.evaluate(() => window.floralDebug.snapshot().yaw)).toBeGreaterThan(yaw);
   for (const key of ['M', 'P']) await expect(frame.locator('.buttons kbd', { hasText: key })).toBeVisible();
   await page.keyboard.press('p');
   await expect(frame.getByRole('dialog', { name: 'Taking a breather' })).toBeVisible();
+  const resume = frame.getByRole('button', { name: 'Resume' });
+  await expect(resume).toBeFocused();
+  await expect(resume).toHaveCSS('outline-style', 'none');
   await page.keyboard.press('p');
   await expect(frame.getByRole('dialog')).toBeHidden();
   await page.keyboard.press('b');
@@ -807,6 +919,13 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await page.keyboard.press('Space');
   await expect(pouch).toHaveAttribute('aria-pressed', 'true');
   expect((await state(page)).grounded).toBe(true);
+  const firstSlot = page.getByRole('button', { name: '1 · Empty' });
+  await page.keyboard.press('1');
+  await expect(firstSlot).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#view')).toBeFocused();
+  await page.keyboard.press('4');
+  await expect(pouch).toHaveAttribute('aria-pressed', 'true');
 
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   await pause.focus();
@@ -819,6 +938,7 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await music.focus();
   await page.keyboard.press('Shift+Tab');
   await expect(newGame).toBeFocused();
+  await expect(newGame).toHaveCSS('outline-style', 'none');
   await page.keyboard.press('Tab');
   await expect(music).toBeFocused();
   await page.keyboard.press('Space');
@@ -838,7 +958,7 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await expect(pause).toBeFocused();
 });
 
-test('offers Hazel’s cave guidance when a migrated save has all five flowers', async ({ page }) => {
+test('continues inside Hush Cave when a migrated save already has all five flowers', async ({ page }) => {
   const progress = { ...fresh(), completed: quests.map(quest => quest.id), checkpoint: mountainEntry.id,
     collected: flowers.map(flower => flower.id), rewards: ['shield', 'frog'] };
   await page.addInitScript(({ key, save }) => localStorage.setItem(key, save), {
@@ -847,13 +967,12 @@ test('offers Hazel’s cave guidance when a migrated save has all five flowers',
   await denyPointerLock(page);
   await page.goto(url);
   await begin(page);
-  await expect(page.locator('#objective')).toHaveText('Reach the center of the summit');
-  await approachNpc(page, mountain.npcs[0].at);
-  await page.keyboard.press('e');
-  await expect(page.locator('#line')).toContainText('Hush Cave');
-  await expect(page.getByRole('button', { name: 'Give flowers' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  expect((await state(page)).progress.inventory.pink).toBe(5);
+  await expect(page.locator('#objective')).toContainText('Find the side passage');
+  const resumed = await state(page);
+  expect(resumed.cave).toBe(true);
+  expect(resumed.progress.expedition).toBe('trapped');
+  expect(resumed.progress.checkpoint).toBe('cave-entry');
+  expect(resumed.progress.inventory.pink).toBe(5);
 });
 
 test('shows a retry screen when WebGL throws during the first rendered frame', async ({ page }) => {

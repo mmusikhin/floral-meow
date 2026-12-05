@@ -60,15 +60,46 @@ const ripples = [
   [0.80, 0.35, 0.12], [0.13, 0.76, 0.073], [0.64, 0.72, 0.148], [0.97, 0.91, 0.10],
 ];
 
+function meadowStrokes(u: number, v: number) {
+  const x = u * 47, y = v * 39;
+  const col = Math.floor(x), row = Math.floor(y);
+  const seed = hash(col, row);
+  const dx = x - col - 0.47 + (seed - 0.5) * 0.30;
+  const dy = y - row - 0.55 + (hash(row, col) - 0.5) * 0.27;
+  const bend = dy * (0.35 + seed * 0.54);
+  const tip = smooth(dy, -0.33, -0.19) * (1 - smooth(dy, 0.11, 0.28));
+  return tip * Math.max(1 - smooth(Math.abs(dx + bend), 0.025, 0.13),
+    1 - smooth(Math.abs(dx - bend - 0.13), 0.018, 0.094));
+}
+
 export const surfaces = {
   fur: texture('Animals · soft fur', 64, (u, v) => {
     const shade = tileNoise(u, v, 7) * 0.69 + tileNoise(u, v, 13, 9) * 0.31;
     return mix([220, 212, 206], [255, 250, 243], shade);
   }),
-  meadow: texture('Meadow · painted washes', 64, (u, v) =>
-    mix([231, 238, 213], [255, 255, 246], washes(u, v))),
-  path: texture('Trail · warm sand', 64, (u, v) =>
-    mix([232, 222, 201], [255, 251, 236], washes(u, v))),
+  meadow: texture('Meadow · painted grass', 256, (u, v) => {
+    const patches = smooth(washes(u, v) * 0.65 + tileNoise(u + v, v, 12, 11) * 0.35, 0.17, 0.83);
+    const flecks = tileNoise(u, v, 45, 44);
+    const tufts = meadowStrokes(u, v);
+    return mix([171, 195, 147], [255, 254, 222], patches * 0.61 + flecks * 0.10 + tufts * 0.29);
+  }),
+  path: texture('Trail · brushed sand', 128, (u, v) => {
+    const patches = washes(u, v) * 0.68 + tileNoise(u + v, v, 14, 11) * 0.2;
+    const grit = smooth(tileNoise(u, v, 84), 0.30, 0.82);
+    return mix([217, 191, 157], [255, 249, 226], patches + 0.12 * grit);
+  }),
+  bark: texture('Tree · painted bark', 128, (u, v) => {
+    const drift = tileNoise(u, v, 3, 5);
+    const ridges = smooth(tileNoise(u + drift * 0.11, v, 14, 3), 0.27, 0.81);
+    return mix([166, 140, 123], [255, 235, 208], 0.15 + ridges * 0.63 + washes(u, v) * 0.22);
+  }),
+  canopy: texture('Tree · overlapping leaves', 128, (u, v) => {
+    const row = Math.floor(v * 7), column = u * 9 + (row % 2) * 0.5;
+    const x = (column % 1 - 0.5) * 2, y = (v * 7 % 1 - 0.5) * 2;
+    const leaf = 1 - smooth(Math.hypot((x + 0.34 * y) * 1.65, y * 1.05), 0.52, 0.93);
+    const wash = 0.17 + washes(u, v) * 0.56 + leaf * 0.27;
+    return mix([186, 202, 172], [255, 255, 231], wash);
+  }),
   wood: texture('Wood · satin grain', 64, (u, v) => {
     const drift = tileNoise(u, v, 3, 2);
     const grain = Math.cos(tau * (u * 5 + drift * 0.46));
@@ -95,21 +126,24 @@ export const surfaces = {
     mix([221, 232, 211], [255, 255, 244], washes(u, v))),
   stone: texture('Stone · mineral washes', 64, (u, v) => {
     const tint = washes(u, v);
-    const seam = smooth(Math.cos(tau * (v + 0.31 * tileNoise(u, v, 4, 3))), 0.83, 0.99);
-    return mix([207, 207, 212], [255, 247, 231], 0.18 + tint * 0.68 + seam * 0.12);
+    const vein = smooth(Math.cos(tau * (2 * v + u + 0.39 * tileNoise(u, v, 5, 3))), 0.55, 0.99);
+    const grain = tileNoise(u, v, 24, 21);
+    return mix([186, 186, 196], [255, 247, 232], 0.12 + tint * 0.62 + vein * 0.16 + grain * 0.10);
   }),
   water: texture('River · tapered glints', 64, (u, v) => {
-    let crest = 0;
+    let crest = 0, sparkle = 0;
     for (const [x, y, length] of ripples) {
       const dx = u - x - Math.round(u - x);
       const dz = v - y - Math.round(v - y);
       const taper = 1 - (dx / length) ** 2;
-      const arc = 0.029 * (1 - taper);
-      crest = Math.max(crest, smooth(taper, 0, 0.37)
-        * (1 - smooth(Math.abs(dz - arc), 0.006, 0.021)));
+      const arc = 0.052 * (1 - taper) + 0.012 * Math.sin(dx * 22);
+      const distance = Math.abs(dz - arc);
+      crest = Math.max(crest, smooth(taper, 0, 0.37) * (1 - smooth(distance, 0.006, 0.026)));
+      sparkle = Math.max(sparkle, (1 - smooth(Math.abs(dx), 0.011, 0.040))
+        * (1 - smooth(distance, 0.004, 0.017)));
     }
     const shade = 155 + 84 * washes(u, v);
-    return [shade, 255 * crest, shade];
+    return [shade, 255 * crest, 255 * sparkle];
   }),
 };
 
@@ -120,3 +154,22 @@ export const softMask = texture('Soft radial falloff', 32, (u, v) => {
   return [opacity, opacity, opacity];
 });
 softMask.colorSpace = NoColorSpace;
+
+const crownShadows = [
+  [-0.46, 0.26, 0.36, 0.28], [-0.18, 0.44, 0.37, 0.31], [0.20, 0.49, 0.42, 0.29],
+  [0.52, 0.30, 0.37, 0.32], [0.26, 0.05, 0.43, 0.34], [-0.21, 0.08, 0.40, 0.31],
+  [0.60, 0.03, 0.25, 0.22], [-0.52, -0.02, 0.25, 0.28],
+];
+export const canopyShadow = texture('Canopy · dappled shade', 64, (u, v) => {
+  const x = u * 2 - 1, y = v * 2 - 1;
+  const edge = 1 - smooth(Math.hypot(x, y), 0.81, 1);
+  let shape = 0;
+  for (const [cx, cy, width, length] of crownShadows) {
+    const distance = Math.hypot((x - cx) / width, (y - cy) / length);
+    shape = Math.max(shape, 1 - smooth(distance, 0.47, 1.10));
+  }
+  const holes = smooth(tileNoise(u, v, 8, 7), 0.37, 0.71);
+  const opacity = 255 * edge * shape * (1 - holes * 0.75);
+  return [opacity, opacity, opacity];
+});
+canopyShadow.colorSpace = NoColorSpace;

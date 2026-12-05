@@ -119,9 +119,9 @@ export class PhysicsWorld {
     });
   }
   restSurface(x: number, feet: number, z: number, exclude: Collider) {
-    const y = feet + 0.20;
+    const y = feet + 0.32;
     let surface: number | undefined;
-    this.world.intersectionsWithRay(new RAPIER.Ray({ x, y, z }, down), 0.96, false, hit => {
+    this.world.intersectionsWithRay(new RAPIER.Ray({ x, y, z }, down), 1.08, false, hit => {
       if (hit.normal.y >= 0.55) surface = Math.max(surface ?? -Infinity, y - hit.timeOfImpact);
       return true;
     }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, exclude, undefined,

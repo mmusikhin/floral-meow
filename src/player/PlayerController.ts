@@ -399,11 +399,8 @@ export class PlayerController {
     this.riderLift += rise * (hit?.time_of_impact ?? 1);
   }
 
-  tripSurface(x: number, feet: number, z: number) {
-    const dx = Math.sin(this.facing), dz = Math.cos(this.facing);
-    const torso = this.physics.restSurface(x + dx * 0.56, feet, z + dz * 0.56, this.collider);
-    const head = this.physics.restSurface(x + dx, feet, z + dz, this.collider);
-    return torso === undefined ? head ?? feet : Math.max(torso, head ?? torso);
+  restSurface(x: number, feet: number, z: number) {
+    return this.physics.restSurface(x, feet, z, this.collider);
   }
 
   private frogOverlap() {

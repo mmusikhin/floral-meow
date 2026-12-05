@@ -1,11 +1,13 @@
 import { ExtrudeGeometry, MathUtils, Mesh, Quaternion, Shape, Vector3 } from 'three';
 import type { Group } from 'three';
+import { shieldPose } from '../content/equipment';
 import type { Equipment } from '../content/equipment';
 import { bake } from '../world/Batch';
 import { branch, joint, paint, part } from '../world/Models';
 import { surfaces } from '../world/Textures';
 
 const bladeAxis = new Vector3(0, 1, 0);
+export const pogoPedalTop = 0.188;
 const swordPose = [
   { at: 0, armPitch: -1.28, armRoll: -0.71, bladeYaw: -0.84, bladePitch: 0.36 },
   { at: 0.12, armPitch: -1.50, armRoll: -0.32, bladeYaw: 0, bladePitch: 0.13 },
@@ -65,9 +67,9 @@ export class EquipmentVisual {
       0xdab27c, -0.028, 0.056, 0.014);
     part(sword, 'cylinder', 0xa27352, 0, -0.129, 0, 0.048, 0.029, 0.045, surfaces.wood);
 
-    const shield = joint(body, 'shield', 0.43, 0.53, 0.34);
-    shield.rotation.set(-0.08, 0.52, -0.14);
-    const outline = [[-0.337, 0.24], [-0.237, 0.35], [0.237, 0.35], [0.337, 0.24],
+    const shield = joint(body, 'shield', shieldPose.x, shieldPose.y, shieldPose.z);
+    shield.rotation.set(-0.08, shieldPose.yaw, -0.14);
+    const outline = [[-shieldPose.halfWidth, 0.24], [-0.237, 0.35], [0.237, 0.35], [shieldPose.halfWidth, 0.24],
       [0.29, -0.14], [0.18, -0.32], [0, -0.435], [-0.18, -0.32], [-0.29, -0.14]] as const;
     carvedWood(shield, outline, 0xd7b383, -0.08, 0.098, 0.021);
     carvedWood(shield, outline, 0xb87b4b, 0.027, 0.02, 0.01, 0.84);
@@ -101,13 +103,16 @@ export class EquipmentVisual {
       this.hindLegs.push(leg);
     }
 
-    const pogo = joint(body, 'pogo', 0, 0, 0.25);
-    part(pogo, 'cylinder', 0x888c78, 0, 0.389, 0, 0.035, 0.75, 0.035);
-    part(pogo, 'box', 0xb0665a, 0, 0.753, 0, 0.49, 0.066, 0.077);
-    part(pogo, 'box', 0xa15c53, 0, 0.178, 0, 0.49, 0.048, 0.099);
-    part(pogo, 'cylinder', 0x444f43, 0, 0.013, 0, 0.06, 0.06, 0.06);
+    const pogo = joint(mounts, 'pogo', 0, 0, 0.36);
+    part(pogo, 'cylinder', 0x888c78, 0, 0.375, 0, 0.037, 0.70, 0.037);
+    part(pogo, 'cylinder', 0xb0665a, 0, 0.72, 0, 0.038, 0.60, 0.038).rotation.z = Math.PI / 2;
+    for (const side of [-1, 1]) {
+      part(pogo, 'cylinder', 0x52584d, side * 0.29, 0.72, 0, 0.052, 0.11, 0.052).rotation.z = Math.PI / 2;
+      part(pogo, 'box', 0xa15c53, side * 0.18, pogoPedalTop - 0.026, -0.035, 0.293, 0.052, 0.26);
+    }
+    part(pogo, 'cylinder', 0x444f43, 0, 0.021, 0, 0.06, 0.043, 0.06);
     for (let i = 0; i < 4; i++) {
-      part(pogo, 'ring', 0xe2ba74, 0, 0.23 + i * 0.042, 0, 0.066, 0.066, 0.18).rotation.x = Math.PI / 2;
+      part(pogo, 'ring', 0xe2ba74, 0, 0.053 + i * 0.027, 0, 0.058, 0.058, 0.13).rotation.x = Math.PI / 2;
     }
 
     const rod = joint(body, 'fishing-rod', -0.34, 0.47, 0.27);

@@ -2,6 +2,7 @@ import { slotKeys } from '../content/equipment';
 import { shortcuts } from '../game/GameConfig';
 
 const globalCodes = new Set(['Escape', ...Object.values(shortcuts).map(key => 'Key' + key)]);
+const slotCodes = new Set<string>(slotKeys);
 const codes = new Set([...globalCodes, ...slotKeys, 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'Space', 'KeyE', 'ShiftLeft', 'ShiftRight']);
 export class Input {
@@ -21,11 +22,17 @@ export class Input {
 
   constructor(readonly surface: HTMLCanvasElement, onShortcut: (code: string) => boolean, immediateClick: () => boolean) {
     window.addEventListener('keydown', event => {
-      if (!codes.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (this.enabled && event.code === 'Tab') {
+        event.preventDefault();
+        this.surface.focus({ preventScroll: true });
+        return;
+      }
+      if (!codes.has(event.code)) return;
       const control = event.target instanceof Element
         ? event.target.closest('input,select,button,textarea,a[href],[contenteditable],[tabindex="0"]') : null;
-      if ((!this.enabled || control) && !globalCodes.has(event.code)) return;
+      const slotShortcut = slotCodes.has(event.code) && control instanceof HTMLButtonElement;
+      if ((!this.enabled || control && !slotShortcut) && !globalCodes.has(event.code)) return;
       if (control?.matches('textarea,[contenteditable],input:not([type="range"]):not([type="checkbox"])')
         && event.code !== 'Escape') return;
       event.preventDefault();

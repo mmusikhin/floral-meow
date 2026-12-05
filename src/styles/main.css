@@ -16,7 +16,7 @@ body { margin: 0; overflow: hidden; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 #game.restoring-pointer-lock, #game.restoring-pointer-lock button { cursor: none; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #75522d; outline-offset: 3px; }
+button:focus, input:focus, select:focus { outline: none; }
 [hidden] { display: none !important; }
 .vignette, #hud, #shade { position: absolute; inset: 0; pointer-events: none; }
 .vignette { background: linear-gradient(0deg, #172e2166, transparent 29%), linear-gradient(135deg, #21382931, transparent 38%); }
@@ -81,7 +81,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 .primary:hover { background: #f6d995; translate: 0 -1px; }
 #start button { font-size: clamp(15px, 1.4vw, 20px); padding: 13px 22px; }
-#start button span { margin-left: 8px; }
+.start-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+#start button:disabled { opacity: 0.53; cursor: default; }
+#start .ghost:disabled:hover { background: #ebebcf; }
 .controls {
   display: flex; flex-wrap: wrap; gap: 10px; bottom: var(--gutter); left: var(--gutter);
   font-size: 11px; font-weight: 650; background: #294532e8; padding: 7px 10px;
@@ -193,6 +195,7 @@ kbd {
   .achievement-notice { animation: none; }
 }
 #shade { background: #294955; opacity: 0; }
+#shade.cave-transition { background: #070810; }
 #modal { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; }
 #modal:is(.pause,.confirm,.book,.reward,.catch) { background: #21372f8c; }
 #modal.dialogue { align-items: end; background: linear-gradient(0deg, #1b3829a1, transparent 55%); padding-bottom: max(23px, 7vh); }
@@ -208,7 +211,7 @@ kbd {
   display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--ink);
   background: #fff6df; border: 1px solid #d4bf90; border-radius: 14px; padding: clamp(8px, 2.5vw, 16px);
 }
-.reward-option:hover, .reward-option:focus-visible { background: #f8e9bc; }
+.reward-option:hover { background: #f8e9bc; }
 .reward-option canvas { width: clamp(42px, 8vw, 68px); height: auto; }
 .reward-option strong { font: bold clamp(15px, 2.45vw, 20px)/1.1 Georgia, serif; }
 .reward-option span { font-size: 13px; line-height: 1.4; }

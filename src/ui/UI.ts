@@ -15,7 +15,7 @@ import { drawFish, fishArtHeight, fishArtWidth } from '../world/FishArt';
 import { Minimap } from './Minimap';
 
 export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward' | 'catch';
-const actions = ['begin', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
+const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
 export type Action = typeof actions[number];
 export class UI {
   readonly surface: HTMLCanvasElement;
@@ -23,6 +23,8 @@ export class UI {
   readonly debug: HTMLPreElement;
   private readonly overlay: HTMLElement;
   private readonly start: HTMLElement;
+  private readonly continueButton: HTMLButtonElement;
+  private readonly newGameButton: HTMLButtonElement;
   private readonly modalRoot: HTMLElement;
   private readonly objective: HTMLElement;
   private readonly prompt: HTMLElement;
@@ -84,7 +86,13 @@ export class UI {
           </button>
         </div>
       </div>
-      <div id="start"><button class="primary" data-action="begin">${text.begin} <span aria-hidden="true">↗</span></button><p>${text.enter}</p></div>
+      <div id="start">
+        <div class="start-actions">
+          <button class="primary" data-action="newGame" type="button">${text.newGame}</button>
+          <button class="ghost" data-action="continueGame" type="button" disabled>${text.continue}</button>
+        </div>
+        <p>${text.enter}</p>
+      </div>
       <div id="shade" aria-hidden="true"></div>
       <div id="modal" hidden></div>
       <div id="achievement-notices" role="status" aria-live="polite"></div><pre id="debug" hidden></pre>`;
@@ -92,6 +100,8 @@ export class UI {
     this.surface = get<HTMLCanvasElement>('#view');
     this.minimap = new Minimap(get<HTMLCanvasElement>('#map'));
     this.debug = get('#debug'); this.overlay = get('#hud'); this.start = get('#start'); this.modalRoot = get('#modal');
+    this.continueButton = get('#start [data-action="continueGame"]');
+    this.newGameButton = get('#start [data-action="newGame"]');
     this.objective = get('#objective'); this.prompt = get('#prompt'); this.notice = get('#notice');
     this.achievementNotices = get('#achievement-notices');
     this.zone = get('#zone'); this.musician = get<HTMLButtonElement>('#music'); this.label = get('#npc-label');
@@ -125,6 +135,11 @@ export class UI {
     this.start.hidden = value;
     this.overlay.classList.toggle('playing', value);
     if (value) this.surface.focus({ preventScroll: true });
+  }
+  mainMenu(canContinue: boolean) {
+    this.started(false);
+    this.continueButton.disabled = !canContinue;
+    (canContinue ? this.continueButton : this.newGameButton).focus({ preventScroll: true });
   }
   setInventory(items: readonly (Equipment | null)[], selected: number, flowers: { kind: FlowerKind; count: number } | undefined, journal: boolean) {
     this.bookButton.hidden = !journal;
@@ -176,7 +191,10 @@ export class UI {
     if (this.label.textContent !== message) this.label.textContent = message;
     this.label.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
   }
-  fade(value: number) { this.shade.style.opacity = String(value); }
+  fade(value: number, caveTransition = false) {
+    this.shade.classList.toggle('cave-transition', caveTransition);
+    this.shade.style.opacity = String(value);
+  }
   toast(message: string, duration = 2750) {
     window.clearTimeout(this.toastTimer);
     this.notice.textContent = message; this.notice.hidden = false;
@@ -302,7 +320,7 @@ export class UI {
       slot.append(icon, name, rarity, total);
     });
   }
-  pause(settings: Settings) {
+  pause(settings: Settings, playing: boolean) {
     this.show('pause', `<section class="panel menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <h2 id="pause-title">${text.paused}</h2>
       <div class="fields">
@@ -314,6 +332,7 @@ export class UI {
           `<option value="${value}" ${settings.quality === value ? 'selected' : ''}>${text[value]}</option>`).join('')}</select></label>
       </div>
       <div class="modal-actions"><button class="primary" data-action="resume">${text.resume}</button>
+        ${playing ? `<button class="ghost" data-action="mainMenu">${text.mainMenu}</button>` : ''}
         <button class="ghost" data-action="newGame">${text.newGame}</button></div>
       </section>`, '[data-action="resume"]');
     for (const element of this.modalRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-setting]')) {

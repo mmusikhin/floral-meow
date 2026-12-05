@@ -17,18 +17,18 @@ import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
 import { flowerModel, joint, paint, part } from './Models';
-import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, updateWater, vegetation } from './Environment';
+import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, updateEnvironment, vegetation } from './Environment';
 import type { GroundCoverBatch, VegetationExclusion } from './Environment';
 import { bake } from './Batch';
 import { surfaces } from './Textures';
 import { Wilderness } from './Wilderness';
-import { shieldBlocks, swordReaches } from '../systems/Equipment';
+import { shieldBlocks, shieldReach, swordReaches } from '../systems/Equipment';
 import { Snapflower } from '../systems/Snapflower';
 import { SnapflowerVisual } from './SnapflowerVisual';
-import { steppingStone } from './SteppingStone';
+import { steppingStone, trailRock } from './SteppingStone';
 import { stoneFootprintArea } from '../content/stoneShapes';
 
-const daylight = { sky: 0xfff3df, bounce: 0xc4cdd1, ambient: 1.66, sun: 1.76, near: 25, far: 72 };
+const daylight = { sky: 0xe7f3ff, bounce: 0xb4c6d3, ambient: 1.53, sun: 2.08, near: 22, far: 83 };
 const wildflowerScale = 1.18;
 const markerRadius = 0.74;
 const pipAt = glade.npcs.find(npc => npc.id === 'pip')!.at;
@@ -60,7 +60,7 @@ export class World {
   private readonly cavern: Cave;
   private readonly peak: ReturnType<typeof cedarPeak>;
   private readonly ambient = new HemisphereLight(daylight.sky, daylight.bounce, daylight.ambient);
-  private readonly sun = new DirectionalLight(0xffe9c9, daylight.sun);
+  private readonly sun = new DirectionalLight(0xffe5bd, daylight.sun);
   private inside = false;
   private open = false;
   private readonly wilderness: Wilderness;
@@ -72,7 +72,7 @@ export class World {
   constructor(private readonly physics: PhysicsWorld, private readonly resources?: Resources) {
     this.scene.background = new Color(horizonColor);
     this.scene.fog = new Fog(horizonColor, daylight.near, daylight.far);
-    this.sun.position.set(-16, 29, 16);
+    this.sun.position.set(-20, 32, 16);
     this.scene.add(this.ambient, this.sun, this.root);
     this.physicsLines.visible = false; this.physicsLines.frustumCulled = false;
     this.scene.add(this.physicsLines);
@@ -108,7 +108,6 @@ export class World {
       const trees = zone.trees.filter(([x, z]) => clearsCedarPeak(x, z));
       this.foliage.push(...vegetation(this.root, { ...zone, trees }, excludesVegetation, this.outdoorObstacles, (x, z, radius, height) => {
         this.physics.characterBody(x, z, radius, height);
-        this.root.add(shadow(x, z, 1.18, 0.86));
       }));
       for (const obstacle of zone.obstacles) this.obstacle(obstacle, sinksBySize.has(obstacle.id));
       for (const point of zone.checkpoints) if (point.radius > 0) this.restPoint(point.at, point.elevation);
@@ -161,14 +160,15 @@ export class World {
   }
   private showRegion(inside: boolean) {
     this.root.visible = !inside; this.cavern.root.visible = inside;
-    (this.scene.background as Color).setHex(inside ? 0x35404f : horizonColor);
+    (this.scene.background as Color).setHex(inside ? 0x2d3051 : horizonColor);
     const fog = this.scene.fog as Fog;
-    fog.color.setHex(inside ? 0x48546a : horizonColor);
-    fog.near = inside ? 16 : daylight.near; fog.far = inside ? 52 : daylight.far;
-    this.ambient.intensity = inside ? 1.43 : daylight.ambient;
-    this.ambient.color.setHex(inside ? 0xe4e8fa : daylight.sky);
-    this.ambient.groundColor.setHex(inside ? 0x8a93ac : daylight.bounce);
-    this.sun.intensity = inside ? 0.68 : daylight.sun;
+    fog.color.setHex(inside ? 0x575778 : horizonColor);
+    fog.near = inside ? 12 : daylight.near; fog.far = inside ? 60 : daylight.far;
+    this.ambient.intensity = inside ? 1.45 : daylight.ambient;
+    this.ambient.color.setHex(inside ? 0xe5e5ff : daylight.sky);
+    this.ambient.groundColor.setHex(inside ? 0x7d7eaf : daylight.bounce);
+    this.sun.intensity = inside ? 0.55 : daylight.sun;
+    this.sun.color.setHex(inside ? 0xffd5ec : 0xffe5bd);
   }
 
   render(renderer: WebGLRenderer, camera: PerspectiveCamera) {
@@ -228,19 +228,15 @@ export class World {
     let caught = false;
     for (const [i, plant] of this.plants.entries()) {
       const phase = plant.phase;
-      const bite = plant.step(dt, position.x, position.y - halfHeight, position.z, vulnerable && !caught);
+      const guard = shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)
+        ? shieldReach(shieldFacing, plant.facing) : undefined;
+      const bite = plant.step(dt, position.x, position.y - halfHeight, position.z, vulnerable && !caught, guard);
       if (phase !== plant.phase) {
         if (plant.phase === 'windup') sound?.('warning', plant.at);
         if (plant.phase === 'bite') sound?.('lunge', plant.at);
-        if (phase === 'bite' && !bite) sound?.('snap', plant.at);
+        if (phase === 'bite' && !bite) sound?.(plant.deflected ? 'shield' : 'snap', plant.at);
       }
-      if (bite) {
-        if (shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)) {
-          plant.deflect();
-          sound?.('shield', plant.at);
-        }
-        else caught = true;
-      }
+      caught ||= bite;
       this.syncPlantHead(plant, this.plantHeads[i]);
     }
     return caught;
@@ -249,7 +245,7 @@ export class World {
   private syncPlantHead(plant: Snapflower, collider: Collider) {
     // The moving lunge is handled by the bite sweep. The resting and folded plant still has a solid head.
     const { forward, height } = plant.pose;
-    const solid = plant.phase !== 'bite' && (plant.phase !== 'recover' || forward < 0.40);
+    const solid = plant.phase !== 'bite' && (plant.phase !== 'recover' || plant.deflected || forward < 0.40);
     this.physics.setColliderEnabled(collider, solid);
     if (!solid) return;
     const x = plant.at[0] + Math.sin(plant.facing) * forward;
@@ -330,30 +326,33 @@ export class World {
       }
       return;
     }
-    if (obstacle.look === 'log' || obstacle.look === 'root') {
-      const root = obstacle.look === 'root';
-      const trunk = part(model, 'cylinder', root ? 0x9a785e : 0xad825d,
+    if (obstacle.kind === 'trip') {
+      const rock = trailRock(obstacle);
+      model.add(rock.model);
+      this.physics.propBody(x, z, rock.vertices, true);
+    } else if (obstacle.look === 'log') {
+      const trunk = part(model, 'cylinder', 0xad825d,
         0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood);
       trunk.rotation.z = Math.PI / 2;
-      this.addPropCollider(x, z, trunk, obstacle.kind === 'trip', 'wood');
+      this.addPropCollider(x, z, trunk, 'wood');
       const end = part(model, 'cylinder', 0xcfab83, 0, h / 2, 0, h * 0.40, w + 0.012, d * 0.39, surfaces.endGrain);
       end.rotation.z = Math.PI / 2;
     } else {
-      const rock = part(model, 'leaf', 0xb3afa0, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone);
+      const rock = part(model, 'leaf', 0xb5ab9a, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone);
       rock.rotation.y = 0.38;
       this.addPropCollider(x, z, rock);
     }
     this.root.add(shadow(x, z, w * 0.62, d * 0.6));
   }
 
-  private addPropCollider(x: number, z: number, mesh: Mesh, trip = false, surface: 'wood' | 'stone' = 'stone') {
+  private addPropCollider(x: number, z: number, mesh: Mesh, surface: 'wood' | 'stone' = 'stone') {
     mesh.updateMatrix();
     const positions = mesh.geometry.getAttribute('position');
     const vertices = new Float32Array(positions.count * 3), vertex = new Vector3();
     for (let i = 0; i < positions.count; i++) {
       vertex.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrix).toArray(vertices, i * 3);
     }
-    this.physics.propBody(x, z, vertices, trip, surface);
+    this.physics.propBody(x, z, vertices, false, surface);
   }
 
   inWater(position: Vector3, halfHeight: number) {
@@ -401,7 +400,9 @@ export class World {
   setQuality(quality: Quality) {
     const level = profiles[quality];
     setGroundCoverDensity(this.foliage, level.vegetation);
+    for (const batch of this.foliage) if (batch.effectsOnly) batch.mesh.visible = level.effects;
     this.wilderness.setDensity(level.vegetation);
+    this.cavern.setEffects(level.effects);
     this.effects = level.effects;
   }
   applyCollected(collected: string[]) {
@@ -417,22 +418,19 @@ export class World {
   setDebug(visible: boolean) { this.physicsLines.visible = visible; }
 
   update(dt: number, time: number, collapse: number | null = null, cave?: CaveChallenge) {
-    updateWater(time, this.effects);
+    updateEnvironment(time, this.effects);
     if (this.physicsLines.visible) this.updatePhysicsLines();
     if (this.inside) { this.cavern.update(time, cave); return; }
     if (collapse !== null) this.peak.update(this.open, collapse);
     this.plantVisuals.forEach(plant => plant.update(time));
     for (const animal of this.animals) animal.update(dt, time);
-    this.flowers.forEach(({ root, picked, elevation }, i) => {
-      if (!root.visible) return;
-      if (elevation === 0) root.rotation.y = Math.sin(time * 1.3 + i) * 0.17;
-      if (picked !== null) {
-        const progress = Math.min(1, (time - picked) / 0.29);
-        root.position.y = elevation + progress * 0.45;
-        root.scale.setScalar(wildflowerScale * Math.max(0.01, 1 - progress));
-        if (progress === 1) root.visible = false;
-      }
-    });
+    for (const { root, picked, elevation } of this.flowers) {
+      if (!root.visible || picked === null) continue;
+      const progress = Math.min(1, (time - picked) / 0.29);
+      root.position.y = elevation + progress * 0.45;
+      root.scale.setScalar(wildflowerScale * Math.max(0.01, 1 - progress));
+      if (progress === 1) root.visible = false;
+    }
   }
   private updatePhysicsLines() {
     const { vertices, colors } = this.physics.world.debugRender();

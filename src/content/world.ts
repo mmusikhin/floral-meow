@@ -76,9 +76,9 @@ export const river: Zone = {
   ],
   obstacles: [
     ...stones.map((stone, i): Obstacle => ({ ...stone, id: 'stone-' + (i + 1), kind: 'jumpable', look: 'stone' })),
-    { id: 'river-root', kind: 'trip', look: 'root', at: [5.2, -23.5], size: [1.6, 0.24, 0.5] },
+    { id: 'river-root', kind: 'trip', look: 'rock', at: [5.2, -23.5], size: [1.6, 0.24, 0.61] },
     { id: 'far-rock', kind: 'solid', look: 'rock', at: [8.8, -66.1], size: [2.7, 1.7, 2.1] },
-    { id: 'willow-root', kind: 'trip', look: 'root', at: [-6, -6.2], size: [1.5, 0.23, 0.48] },
+    { id: 'willow-root', kind: 'trip', look: 'rock', at: [-6, -6.2], size: [1.5, 0.23, 0.59] },
     { id: 'old-log', kind: 'jumpable', look: 'log', at: [5.4, 0.1], size: [3.1, 0.62, 0.68] },
   ],
   checkpoints: [start, nearBank, farBank],

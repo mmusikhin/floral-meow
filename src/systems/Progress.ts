@@ -162,28 +162,28 @@ const records = (value: unknown): value is string[] => Array.isArray(value)
 const bounded = (value: unknown, fallback: number) => typeof value === 'number' && Number.isFinite(value)
   ? Math.max(0, Math.min(1, value)) : fallback;
 
-function validateProgress(value: unknown, version = 3): Progress {
+function validateProgress(value: unknown, version = 3): Progress | undefined {
   if (!object(value) || !records(value.completed) || !records(value.collected) || !object(value.inventory)
-    || typeof value.checkpoint !== 'string') return fresh();
+    || typeof value.checkpoint !== 'string') return undefined;
   const candidate = fresh();
   if (version >= 6) {
     const { expedition, accessory, fish: caught, kitClaimed } = value;
-    if (expedition !== 'sealed' && expedition !== 'trapped' && expedition !== 'escaped') return fresh();
-    if (accessory !== null && !accessoryChoices.some(item => item === accessory)) return fresh();
+    if (expedition !== 'sealed' && expedition !== 'trapped' && expedition !== 'escaped') return undefined;
+    if (accessory !== null && !accessoryChoices.some(item => item === accessory)) return undefined;
     candidate.expedition = expedition;
     candidate.accessory = accessory as Accessory | null;
     if (version === 6) {
-      if (!records(caught) || caught.some(id => !fish.some(entry => entry.id === id))) return fresh();
+      if (!records(caught) || caught.some(id => !fish.some(entry => entry.id === id))) return undefined;
       candidate.fish = caught.map(id => ({ id: id as FishId, count: 1 }));
       candidate.kitClaimed = value.completed.includes(summitQuest.id) && candidate.accessory !== null;
     } else {
-      if (!Array.isArray(caught) || typeof kitClaimed !== 'boolean') return fresh();
+      if (!Array.isArray(caught) || typeof kitClaimed !== 'boolean') return undefined;
       const seen = new Set<FishId>();
       for (const record of caught) {
-        if (!object(record)) return fresh();
+        if (!object(record)) return undefined;
         const entry = fish.find(fish => fish.id === record.id);
         const count = record.count;
-        if (!entry || seen.has(entry.id) || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) return fresh();
+        if (!entry || seen.has(entry.id) || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) return undefined;
         seen.add(entry.id);
         candidate.fish.push({ id: entry.id, count });
       }
@@ -192,38 +192,38 @@ function validateProgress(value: unknown, version = 3): Progress {
   }
   const log = new QuestLog(candidate);
   const collected = value.collected, completed = value.completed;
-  if (collected.some(id => !flowers.some(flower => flower.id === id))) return fresh();
+  if (collected.some(id => !flowers.some(flower => flower.id === id))) return undefined;
   for (const quest of quests) {
     const picked = flowers.filter(flower => flower.quest === quest.id && collected.includes(flower.id));
     const complete = completed.includes(quest.id);
     if (!complete && value.active !== quest.id) {
-      if (picked.length) return fresh();
+      if (picked.length) return undefined;
       continue;
     }
-    if (!log.accept(quest, quest.giver)) return fresh();
-    for (const flower of picked) if (!log.gather(flower.id)) return fresh();
-    if (complete && !log.deliver(quest, quest.receiver)) return fresh();
+    if (!log.accept(quest, quest.giver)) return undefined;
+    for (const flower of picked) if (!log.gather(flower.id)) return undefined;
+    if (complete && !log.deliver(quest, quest.receiver)) return undefined;
   }
   if (value.active !== candidate.active || completed.length !== candidate.completed.length
     || !candidate.completed.every(id => completed.includes(id))
     || value.inventory.blue !== candidate.inventory.blue || value.inventory.yellow !== candidate.inventory.yellow
     || (version >= 5 ? value.inventory.pink !== candidate.inventory.pink
-      : candidate.inventory.pink !== 0 || candidate.completed.includes(summitQuest.id) || candidate.active === summitQuest.id)) return fresh();
+      : candidate.inventory.pink !== 0 || candidate.completed.includes(summitQuest.id) || candidate.active === summitQuest.id)) return undefined;
   if (checkpoints.some(entry => entry.id === value.checkpoint)) candidate.checkpoint = value.checkpoint;
   if (candidate.expedition === 'trapped') candidate.checkpoint = caveEntry.id;
   else if (candidate.checkpoint === caveEntry.id || (candidate.checkpoint === caveMouth.id && candidate.expedition === 'sealed')) {
     candidate.checkpoint = start.id;
   }
   if (candidate.expedition !== 'sealed' && !log.hazelComplete
-    && (candidate.active !== summitQuest.id || candidate.inventory[summitQuest.item] !== summitQuest.count)) return fresh();
+    && (candidate.active !== summitQuest.id || candidate.inventory[summitQuest.item] !== summitQuest.count)) return undefined;
   if ((!log.hazelComplete && (candidate.accessory || candidate.kitClaimed))
-    || (candidate.kitClaimed && !candidate.accessory) || (!log.hasRod && candidate.fish.length)) return fresh();
+    || (candidate.kitClaimed && !candidate.accessory) || (!log.hasRod && candidate.fish.length)) return undefined;
   if (version >= 4) {
-    if (!Array.isArray(value.rewards) || value.rewards.length !== rewardGroups.length) return fresh();
+    if (!Array.isArray(value.rewards) || value.rewards.length !== rewardGroups.length) return undefined;
     for (const [index, group] of rewardGroups.entries()) {
       const item = value.rewards[index];
       if (item === null) continue;
-      if (!completed.includes(group.quest) || !group.items.some(option => option === item)) return fresh();
+      if (!completed.includes(group.quest) || !group.items.some(option => option === item)) return undefined;
       candidate.rewards[index] = item;
     }
   }
@@ -238,7 +238,7 @@ function validateProgress(value: unknown, version = 3): Progress {
 }
 
 function migratePreviousRoute(value: unknown) {
-  if (!object(value) || !records(value.completed) || !records(value.collected) || !object(value.inventory)) return fresh();
+  if (!object(value) || !records(value.completed) || !records(value.collected) || !object(value.inventory)) return undefined;
   const completed = value.completed;
   const collected = value.collected;
   // Yellow specimens carry over. The old blue specimens belonged to the original meadow.
@@ -253,10 +253,10 @@ function migratePreviousRoute(value: unknown) {
 
 function migrateExpandedGlade(value: unknown) {
   if (!object(value) || !records(value.completed) || !value.completed.includes('blue-flowers')) return validateProgress(value);
-  if (value.active !== null || !object(value.inventory) || value.inventory.blue !== 0 || !records(value.collected)) return fresh();
+  if (value.active !== null || !object(value.inventory) || value.inventory.blue !== 0 || !records(value.collected)) return undefined;
   const previousIds = ['blue-fern', 'blue-garden', 'blue-boulder', 'blue-willow', 'blue-gate'];
   const picked = value.collected;
-  if (!previousIds.every(id => picked.includes(id))) return fresh();
+  if (!previousIds.every(id => picked.includes(id))) return undefined;
   return validateProgress({
     ...value,
     active: 'blue-flowers',
@@ -269,7 +269,7 @@ function migrateSummit(value: unknown) {
   if (!object(value) || !records(value.completed) || !value.completed.includes(summitQuest.id) || !object(value.inventory)) {
     return validateProgress(value, 5);
   }
-  if (value.active !== null || value.inventory.pink !== 0) return fresh();
+  if (value.active !== null || value.inventory.pink !== 0) return undefined;
   return validateProgress({
     ...value, active: summitQuest.id, completed: value.completed.filter(id => id !== summitQuest.id),
     inventory: { ...value.inventory, pink: summitQuest.count },
@@ -277,7 +277,7 @@ function migrateSummit(value: unknown) {
 }
 
 export function decodeSave(raw: string | null) {
-  const fallback = { progress: fresh(), settings: { ...defaultSettings } };
+  const fallback = { progress: fresh(), settings: { ...defaultSettings }, hasSave: false };
   if (!raw) return fallback;
   try {
     const data: unknown = JSON.parse(raw);
@@ -294,11 +294,14 @@ export function decodeSave(raw: string | null) {
           ? settings.quality as Quality : defaultSettings.quality,
       };
     }
-    fallback.progress = data.version === 1 ? migratePreviousRoute(data.progress)
+    const progress = data.version === 1 ? migratePreviousRoute(data.progress)
       : data.version === 2 ? migrateExpandedGlade(data.progress)
         : data.version === 5 ? migrateSummit(data.progress) : validateProgress(data.progress, data.version);
+    if (!progress) return fallback;
+    fallback.progress = progress;
+    fallback.hasSave = true;
+    const log = new QuestLog(progress);
     if (data.version < 8) {
-      const progress = fallback.progress, log = new QuestLog(progress);
       if (progress.expedition !== 'sealed') log.unlock('summit');
       if (progress.fish.length) log.unlock('first-fish');
       if (fish.some(entry => entry.rarity === 'legendary' && progress.fish.some(caught => caught.id === entry.id))) log.unlock('legendary-fish');
@@ -306,6 +309,8 @@ export function decodeSave(raw: string | null) {
       if (progress.active === 'blue-flowers') log.failRun('clean-glade');
       if (progress.expedition === 'trapped') log.failRun('clean-cave');
     }
+    // Older builds could save all five flowers before the summit collapsed.
+    if (log.enterCave()) log.unlock('summit');
   } catch { /* LocalStorage may contain incomplete JSON. */ }
   return fallback;
 }
@@ -313,7 +318,7 @@ export function decodeSave(raw: string | null) {
 export function readSave() {
   try { return decodeSave(localStorage.getItem(SAVE_KEY)); } catch { return decodeSave(null); }
 }
-export function writeSave(progress: Progress, settings: Settings) {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, progress, settings })); }
+export function writeSave(progress: Progress | null, settings: Settings) {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, progress: progress ?? undefined, settings })); }
   catch { /* Continue playing if storage is unavailable or full. */ }
 }

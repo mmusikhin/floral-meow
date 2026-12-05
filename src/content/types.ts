@@ -14,7 +14,7 @@ interface ObstacleBase {
 export type StoneObstacle = ObstacleBase & {
   look: 'stone'; shape: 'oval' | 'shelf' | 'wedge' | 'crag'; angle: number;
 };
-export type Obstacle = StoneObstacle | (ObstacleBase & { look: 'rock' | 'root' | 'log' });
+export type Obstacle = StoneObstacle | (ObstacleBase & { look: 'rock' | 'log' });
 export interface Checkpoint { id: string; at: Point; facing: number; radius: number; cameraPitch?: number; elevation?: number }
 export interface Zone {
   id: string; name: string; bounds: readonly [left: number, right: number, north: number, south: number];

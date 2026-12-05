@@ -7,16 +7,16 @@ import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { bake } from './Batch';
 import { cavePassagePane } from './CavePassage';
 import type { VegetationExclusion } from './Environment';
-import { joint, part } from './Models';
+import { bloom, joint, part } from './Models';
 import { surfaces } from './Textures';
 
 const material = new MeshLambertMaterial({ vertexColors: true, map: surfaces.stone });
 const cameraSurface = new MeshBasicMaterial({ side: DoubleSide });
 type Ring = { outline: ReturnType<typeof terraceOutline>; y: number };
 
-const stone = new Color(0xaea899), slate = new Color(0x849497), seam = new Color(0x807c75);
-const moss = new Color(0x83a365), bareTop = new Color(0xcbbd9d);
-const summitTint = 0xc8bd9c;
+const stone = new Color(0xada291), slate = new Color(0x78838d), seam = new Color(0x777481);
+const moss = new Color(0x91a648), bareTop = new Color(0xddc4a0);
+const summitTint = 0xd0bb97;
 
 function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, camera: Group) {
   const positions: number[] = [], colors: number[] = [], uv: number[] = [], faces: number[] = [];
@@ -31,7 +31,8 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
     for (let i = 0; i < lower.length; i++) {
       if (i === gap) continue;
       const next = (i + 1) % lower.length;
-      faces.push(lower[i], upper[i], lower[next], lower[next], upper[i], upper[next]);
+      if (lower[i] !== lower[next]) faces.push(lower[i], upper[i], lower[next]);
+      if (upper[i] !== upper[next]) faces.push(lower[next], upper[i], upper[next]);
     }
   };
   const triangulate = (rim: number[]) => {
@@ -66,10 +67,10 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
         const inset = (fold * 0.42 + groove) * Math.min(1, (summit.elevation - y) / 1.35);
         const scale = 1 - inset / Math.hypot(x - cx, z - cz);
         const damp = 0.5 + 0.5 * Math.sin(a * 5.0 - band * 0.79 + t);
-        tone.copy(stone).lerp(slate, 0.15 + fold * 0.49);
-        if (layer === 2) tone.lerp(seam, 0.67);
-        if (layer === 3) tone.lerp(bareTop, 0.34);
-        if (band === 0 || (layer < 2 && damp > 0.62)) tone.lerp(moss, damp * (band === 0 ? 0.77 : 0.42));
+        tone.copy(stone).lerp(slate, 0.13 + fold * 0.52);
+        if (layer === 2) tone.lerp(seam, 0.23 + damp * 0.11);
+        if (layer === 3) tone.lerp(bareTop, 0.19);
+        if (band === 0 || (layer < 2 && damp > 0.72)) tone.lerp(moss, damp * (band === 0 ? 0.74 : 0.33));
         row.push(append(cx + (x - cx) * scale, y, cz + (z - cz) * scale, tone));
       }
       if (rows.length) {
@@ -156,6 +157,7 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
 
   // Each landing keeps its rim. The face spreads into the cliff below it like a rock rib.
   const buttresses: { at: number; blend: number }[] = [];
+  const shelfFaces: { start: number; count: number; ribs: number[][]; index: number }[] = [];
   for (const [i, [, lip, top]] of shelves.entries()) {
     const [lx, lz] = ledges[i].at;
     const bands = [
@@ -168,17 +170,15 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
       const wx = lx + (x - lx) * spread, wz = lz + (z - lz) * spread;
       const inset = cliffInset(wx, y, wz);
       const scale = inset + (1 - inset) * exposure;
-      const at = append(cx + (wx - cx) * scale, y, cz + (wz - cz) * scale, tone.setHex(tint));
-      buttresses.push({ at, blend: 0.85 });
-      return at;
+      return append(cx + (wx - cx) * scale, y, cz + (wz - cz) * scale, tone.setHex(tint));
     }));
-    const shoulder = ringAt(lip, lip.y, tone.copy(stone).lerp(moss, 0.21));
-    shoulder.forEach(at => buttresses.push({ at, blend: 0.68 }));
+    const shoulder = ringAt(lip, lip.y, tone.copy(stone).lerp(moss, 0.31));
     const landing = ringAt(top, top.y, bareTop);
     const flatTop = ringAt(top, top.y, bareTop);
     ribs.push(shoulder, landing);
     start = faces.length;
     for (let band = 1; band < ribs.length; band++) connect(ribs[band - 1], ribs[band]);
+    shelfFaces.push({ start, count: faces.length - start, ribs, index: i });
     for (let face = start; face < faces.length; face++) rockFaces.push(faces[face]);
     start = faces.length;
     triangulate(flatTop);
@@ -194,24 +194,29 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
   cameraWall.setIndex([...rockFaces, ...topFaces]);
   camera.add(new Mesh(cameraWall, cameraSurface));
 
-  // Fine cracks follow short runs of the existing rock faces and taper to a point.
-  const fissure = new Color(0x6c756e);
-  for (let crack = 0; crack < 18; crack++) {
-    const start = 1 + crack * 11 % (rows.length - 6);
-    const column = (7 + crack * 13) % columns;
-    const points = Array.from({ length: 4 }, (_, i) => {
-      const row = rows[start + i], index = row[(column + Math.floor(i / 2)) % columns] * 3;
-      return new Vector3(positions[index], positions[index + 1], positions[index + 2]);
-    });
-    const strips = points.map(({ x, y, z }, i) => {
-      const dx = x - cx, dz = z - cz, length = Math.hypot(dx, dz);
-      const width = i === 0 || i === points.length - 1 ? 0.002 : 0.044 + crack % 4 * 0.012;
-      return [-1, 1].map(side => append(x + (dx * 0.051 + dz * width * side) / length,
-        y, z + (dz * 0.051 - dx * width * side) / length, fissure));
-    });
-    for (let i = 1; i < strips.length; i++) {
-      const [a, b] = strips[i - 1], [c, d] = strips[i];
-      faces.push(b, c, a, d, c, b);
+  // Bevel only the visible side of each ledge. Physics and the flat landing retain their original vertices.
+  const ledgeTone = new Color();
+  for (const { start, count, ribs, index } of shelfFaces.reverse()) {
+    faces.splice(start, count);
+    const rounded = ribs.map((ring, band) => ring.flatMap((vertex, corner) => {
+      const offset = vertex * 3;
+      if (band === ribs.length - 1) return [vertex, vertex];
+      const blend = [0.19, 0.24, 0.22, 0.14][band];
+      return [-1, 1].map(side => {
+        const neighbor = ring[(corner + side + ring.length) % ring.length] * 3;
+        const [x, y, z] = [0, 1, 2].map(axis => MathUtils.lerp(positions[offset + axis], positions[neighbor + axis], blend));
+        tone.fromArray(colors, offset).lerp(ledgeTone.fromArray(colors, neighbor), blend);
+        if (band === 3) {
+          const patch = MathUtils.smoothstep(Math.sin(index * 2.4 + corner * 1.37 + side * 0.23), -0.22, 0.95);
+          tone.lerp(bareTop, 0.25).lerp(moss, patch * 0.67);
+        }
+        const at = append(x, y, z, tone);
+        buttresses.push({ at, blend: band === 3 ? 0.22 : 0.55 });
+        return at;
+      });
+    }));
+    for (let band = 1; band < rounded.length; band++) {
+      connect(rounded[band - 1], rounded[band]);
     }
   }
   const geometry = new BufferGeometry();
@@ -397,6 +402,23 @@ export function cedarPeak(root: Group, physics: PhysicsWorld, excluded: Vegetati
   group.add(mountainSkin(tiers, shelves, physics, camera));
 
   const trim = joint(root, 'cedar-peak-talus');
+  for (const [i, ledge] of ledges.entries()) {
+    const rim = terraceOutline(ledge, true);
+    const corner = rim[i % 2 ? 3 : 4];
+    const y = ledge.elevation;
+    for (let j = 0; j < 3; j++) {
+      const t = 0.09 + 0.12 * j;
+      const x = MathUtils.lerp(corner[0], ledge.at[0], t);
+      const z = MathUtils.lerp(corner[1], ledge.at[1], t);
+      if (excluded(x, z, 0.18, y)) continue;
+      const blade = part(trim, 'leaf', j % 2 ? 0xa2b24e : 0x809944, x, y + 0.066, z, 0.047, 0.14, 0.061);
+      blade.rotation.set(0.13 * j, i * 0.73, 0.20 - j * 0.20);
+      if (j === 1 && i % 2 === 0) {
+        part(trim, 'cylinder', 0x859e53, x + 0.10, y + 0.107, z, 0.014, 0.21, 0.014);
+        bloom(trim, x + 0.10, y + 0.215, z, 0xfff0d7, 0.073);
+      }
+    }
+  }
   for (const [i, [x, z]] of [[46.9, 8.8], [48.7, 5.65], [50.8, 5.15], [52.05, 6.95],
     [54.15, 8.5], [52.4, 11.2], [49.7, 12.45], [47.05, 10.9]].entries()) {
     for (let blade = 0; blade < 4; blade++) {
@@ -433,7 +455,7 @@ export function cedarPeak(root: Group, physics: PhysicsWorld, excluded: Vegetati
       part(trim, 'leaf', 0x819d63, x - size, 0.01, z + size * 0.4, size * 1.4, 0.048, size * 1.2);
     }
   }
-  bake(trim);
+  bake(trim, true);
   const intact = summitFloor(group);
   const shaft = mountainShaft(group);
   const updateDebris = summitDebris(group);

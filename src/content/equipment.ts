@@ -5,6 +5,7 @@ export const equipment = {
   rod: { name: 'Fishing Rod', description: 'Left-click from the riverbank to cast. Click again when the float dips.' },
   frog: { name: 'Riding Frog', description: 'Ride the frog and press Space for a high jump. Land to jump again.' },
 } as const;
+export const shieldPose = { x: 0.43, y: 0.53, z: 0.34, yaw: 0.52, halfWidth: 0.337, faceDepth: 0.078 };
 
 export type Equipment = keyof typeof equipment;
 export const accessories = {

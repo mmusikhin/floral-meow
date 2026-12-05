@@ -31,8 +31,8 @@ import type { Quality } from './GameConfig';
 
 const riverDrowning = { fadeStart: 0.12, duration: 0.57 };
 const stoneDrowning = { fadeStart: 0, duration: 0.38 };
-const summitFadeStart = 1.38;
-const summitFadeEnd = 1.90;
+const collapseTiming = { dropAt: summitDropAt, fadeStart: 1.38, fadeEnd: 1.90, enterAt: 2.0 };
+const repeatFallTiming = { dropAt: 0, fadeStart: 0, fadeEnd: 0.52, enterAt: 0.62 };
 const caveArrivalHold = 2;
 const caveArrivalFadeTime = 0.36;
 
@@ -48,7 +48,7 @@ export class Game {
   private readonly fishingVisual = new FishingVisual();
   private readonly rodTip = new Vector3();
   private readonly cameraPoint = new Vector3();
-  private collapse: { elapsed: number; y: number } | null = null;
+  private summitFall: { elapsed: number; y: number; speed: number; breaksFloor: boolean; timing: typeof collapseTiming } | null = null;
   private caveArrivalRemaining = 0;
   private insideCave = false;
   private riverBank = nearBank;
@@ -60,6 +60,7 @@ export class Game {
   private readonly projected = new Vector3();
   private readonly settings: Settings;
   private log: QuestLog;
+  private hasSave: boolean;
   private started = false;
   private selectedSlot = 0;
   private restorePointerLock = false;
@@ -74,6 +75,7 @@ export class Game {
   constructor(root: HTMLElement, physics: PhysicsWorld, private readonly onReady: () => void, onError: (cause: unknown) => void) {
     const save = readSave();
     this.settings = save.settings; this.log = new QuestLog(save.progress);
+    this.hasSave = save.hasSave;
     this.audio = new Audio(this.settings);
     this.ui = new UI(root, action => this.action(action), (key, value) => this.setting(key, value),
       index => { if (this.input.enabled) this.selectSlot(index, true); }, () => this.audio.play('ui'));
@@ -81,7 +83,7 @@ export class Game {
       () => this.heldItem === 'sword' || this.heldItem === 'rod' && this.fishing.phase === 'bite');
     this.renderer = new WebGLRenderer({ canvas: this.ui.surface, antialias: this.settings.quality !== 'low', powerPreference: 'low-power' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.93;
+    this.renderer.toneMappingExposure = 0.99;
     const resources = new Resources();
     this.world = new World(physics, resources);
     if (playerModel) void this.avatar.useModel(resources, playerModel);
@@ -91,6 +93,7 @@ export class Game {
     this.world.scene.add(this.avatar.root, this.blob, this.fishingVisual.root);
     this.applySave();
     this.applySettings();
+    this.ui.mainMenu(this.hasSave);
     this.loop = new GameLoop(dt => this.simulate(dt), (dt, alpha) => this.render(dt, alpha), cause => {
       this.failed = true;
       this.input.enabled = false; this.input.release(); this.input.clear();
@@ -123,6 +126,10 @@ export class Game {
     });
     this.configureDebug();
     this.loop.start();
+    const unlockMenuMusic = () => { if (!this.started && !this.failed) this.audio.unlock(); };
+    window.addEventListener('pointerdown', unlockMenuMusic);
+    window.addEventListener('keydown', unlockMenuMusic);
+    this.audio.unlock();
   }
 
   private resize = () => {
@@ -132,7 +139,7 @@ export class Game {
     this.camera.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
   };
-  private save() { writeSave(this.log.progress, this.settings); }
+  private save() { writeSave(this.hasSave ? this.log.progress : null, this.settings); }
   private award(id: Achievement) {
     if (!this.log.unlock(id)) return false;
     this.save();
@@ -172,7 +179,7 @@ export class Game {
     this.syncInventory();
   }
   private applySave() {
-    this.collapse = null;
+    this.summitFall = null;
     this.riverBank = nearBank;
     this.drowning = riverDrowning;
     this.selectedSlot = 0;
@@ -187,6 +194,7 @@ export class Game {
     this.footTravel = 0;
     this.insideCave = id === caveEntry.id;
     this.audio.setCave(this.insideCave);
+    this.syncMusic();
     this.cave.reset();
     this.ui.setPrompt();
     this.fishing.cancel();
@@ -206,20 +214,8 @@ export class Game {
 
   private action(action: Action) {
     const modal = this.ui.modal;
-    if (action === 'begin') {
-      if (this.started || modal !== 'none') return;
-      this.started = true; this.input.enabled = true; this.ui.started(true);
-      this.audio.unlock();
-      this.audio.play('begin');
-      if (this.log.pendingReward >= 0 || this.log.hazelComplete && !this.log.hasRod) {
-        this.freeze();
-        this.restorePointerLock = true;
-        if (this.log.pendingReward >= 0) this.showReward();
-        else this.showHazelReward();
-      } else {
-        this.input.lock();
-        this.award('story-complete');
-      }
+    if (action === 'continueGame' && !this.started && this.hasSave && modal === 'none') {
+      this.begin();
     } else if (action === 'music') {
       this.setting('music', !this.settings.music);
       this.audio.play('ui');
@@ -227,14 +223,53 @@ export class Game {
     else if (action === 'book') this.openBook();
     else if (action === 'close' && (modal === 'dialogue' || modal === 'book' || modal === 'catch')
       || action === 'resume' && modal === 'pause') this.close(true);
-    else if (action === 'newGame' && modal === 'pause') { this.audio.play('menu'); this.ui.confirm(); }
-    else if (action === 'cancel' && modal === 'confirm') this.pause();
+    else if (action === 'mainMenu' && this.started && modal === 'pause') this.returnToMenu();
+    else if (action === 'newGame' && (modal === 'pause' || !this.started && modal === 'none')) {
+      if (this.hasSave) { this.audio.play('menu'); this.ui.confirm(); }
+      else this.reset();
+    } else if (action === 'cancel' && modal === 'confirm') {
+      if (this.started) this.pause();
+      else this.close();
+    }
     else if (action === 'reset' && modal === 'confirm') this.reset();
   }
-  private reset() {
-    this.log = new QuestLog(fresh()); this.applySave(); this.save();
-    this.ui.clearToast(); this.ui.clearAchievements(); this.ui.fade(0); this.close();
+  private syncMusic(restart = false) {
+    const { expedition, active, completed } = this.log.progress;
+    const theme = !this.started ? 'menu' : this.insideCave ? 'cave' : expedition === 'escaped' ? 'main'
+      : active === summitQuest.id ? 'hazel'
+        : active === 'blue-flowers' || completed.includes('blue-flowers') ? 'pip' : 'main';
+    this.audio.setTheme(theme, restart);
+  }
+  private begin(restart = false) {
+    this.started = this.hasSave = true;
+    this.input.enabled = true;
+    this.ui.started(true);
+    this.syncMusic(restart);
+    this.audio.unlock();
     this.audio.play('begin');
+    this.save();
+    if (this.log.pendingReward >= 0 || this.log.hazelComplete && !this.log.hasRod) {
+      this.freeze();
+      this.restorePointerLock = true;
+      if (this.log.pendingReward >= 0) this.showReward();
+      else this.showHazelReward();
+    } else {
+      this.input.lock();
+      this.award('story-complete');
+    }
+  }
+  private returnToMenu() {
+    this.save();
+    this.started = false;
+    this.close();
+    this.ui.clearToast(); this.ui.clearAchievements(); this.ui.fade(0);
+    this.ui.mainMenu(this.hasSave);
+    this.syncMusic();
+  }
+  private reset() {
+    this.log = new QuestLog(fresh()); this.applySave();
+    this.ui.clearToast(); this.ui.clearAchievements(); this.ui.fade(0); this.close();
+    this.begin(true);
   }
   private freeze() {
     if (this.ui.modal === 'none') this.restorePointerLock = this.input.hasMouseLook;
@@ -246,23 +281,23 @@ export class Game {
     this.ui.setPrompt();
   }
   private pause(audible = true) {
-    if (this.collapse || (this.ui.modal !== 'none' && this.ui.modal !== 'confirm')) return;
+    if (this.summitFall || (this.ui.modal !== 'none' && this.ui.modal !== 'confirm')) return;
     if (audible) this.audio.play('menu');
     this.freeze();
-    this.ui.pause(this.settings);
+    this.ui.pause(this.settings, this.started);
   }
   private openBook() {
-    if (!this.log.hasRod || !this.started || this.collapse || this.ui.modal !== 'none') return;
+    if (!this.log.hasRod || !this.started || this.summitFall || this.ui.modal !== 'none') return;
     this.audio.play('book');
     this.freeze();
     this.ui.book(this.log.progress.fish);
   }
   private closeFromShortcut(code: string) {
     const modal = this.ui.modal;
-    if (this.collapse || modal === 'none' || modal === 'reward') return false;
+    if (this.summitFall || modal === 'none' || modal === 'reward') return false;
     if (modal === 'confirm') {
       if (code !== 'Escape') return false;
-      this.pause();
+      this.action('cancel');
       return true;
     }
     if (code !== 'Escape' && !(modal === 'book' && code === 'Key' + shortcuts.book)
@@ -301,6 +336,7 @@ export class Game {
             label: text.accept,
             action: () => {
               if (this.log.accept(quest, npc.id)) {
+                this.syncMusic();
                 this.save(); this.refreshHud(); this.audio.play('quest');
               }
               this.close(true);
@@ -311,8 +347,7 @@ export class Game {
       return;
     }
     const message = state === 'locked' ? dialogue.locked ?? dialogue.offer
-      : quest === summitQuest && state === 'ready' && !deliverable ? text.caveBeforeDelivery
-        : dialogue[state === 'completed' ? 'complete' : state];
+      : dialogue[state === 'completed' ? 'complete' : state];
     this.ui.dialogue(npc.name, npc.role, message, [{
       label: deliverable ? text.deliver : text.continue,
       action: () => {
@@ -370,42 +405,51 @@ export class Game {
   private startCollapse() {
     if (!this.log.enterCave()) return;
     this.award('summit');
-    this.collapse = { elapsed: 0, y: this.player.position.y };
-    this.player.halt();
-    this.fishing.cancel();
-    this.input.enabled = false;
-    this.input.clear();
-    this.ui.setPrompt();
+    this.startSummitFall(true);
     this.world.setCave(false, true);
     this.save();
     this.audio.play('crack');
   }
 
-  private advanceCollapse(dt: number) {
-    const sequence = this.collapse!;
-    const wasHolding = sequence.elapsed < summitDropAt;
-    const wasBright = sequence.elapsed < summitFadeStart;
+  private startSummitFall(breaksFloor: boolean) {
+    this.summitFall = {
+      elapsed: 0, y: this.player.position.y, speed: breaksFloor ? 0.66 : Math.max(0.66, -this.player.velocity.y),
+      breaksFloor, timing: breaksFloor ? collapseTiming : repeatFallTiming,
+    };
+    this.player.halt();
+    this.fishing.cancel();
+    this.input.enabled = false;
+    this.input.clear();
+    this.ui.setPrompt();
+    if (!breaksFloor) this.audio.setTheme('cave');
+  }
+
+  private advanceSummitFall(dt: number) {
+    const sequence = this.summitFall!;
+    const { timing, breaksFloor, speed } = sequence;
+    const wasHolding = sequence.elapsed < timing.dropAt;
+    const wasBright = sequence.elapsed < timing.fadeStart;
     sequence.elapsed += dt;
-    if (wasBright && sequence.elapsed >= summitFadeStart) this.audio.setCave(true);
+    if (wasBright && sequence.elapsed >= timing.fadeStart) this.audio.setTheme('cave');
     this.player.previous.copy(this.player.position);
-    const drop = Math.max(0, sequence.elapsed - summitDropAt);
-    if (drop > 0 && wasHolding) {
+    const drop = Math.max(0, sequence.elapsed - timing.dropAt);
+    if (breaksFloor && drop > 0 && wasHolding) {
       this.ui.toast('The summit is crumbling!');
       this.audio.play('collapse');
     }
-    this.player.position.y = sequence.y - drop * (0.66 + drop * 8.7);
+    this.player.position.y = sequence.y - drop * (speed + drop * 8.7);
     if (drop > 0) {
       this.player.state = 'falling';
       this.player.grounded = false;
-      this.player.velocity.y = -0.66 - drop * 17.4;
+      this.player.velocity.y = -speed - drop * 17.4;
     }
-    if (sequence.elapsed < 2.0) return;
-    this.collapse = null;
-    this.arriveFromSummit(sequence.elapsed - summitFadeEnd);
+    if (sequence.elapsed < timing.enterAt) return;
+    this.summitFall = null;
+    this.arriveFromSummit(sequence.elapsed - timing.fadeEnd);
   }
 
-  private arriveFromSummit(darkElapsed = 0) {
-    this.ui.fade(1);
+  private arriveFromSummit(darkElapsed: number) {
+    this.ui.fade(1, true);
     this.teleport(caveEntry.id, undefined, 2.35);
     this.selectSlot(flowerSlot);
     this.player.dropFaceFirst(5.6);
@@ -512,7 +556,7 @@ export class Game {
 
   private simulate(dt: number) {
     if (this.input.take('Key' + shortcuts.music)) this.action('music');
-    if (this.collapse) { this.advanceCollapse(dt); return; }
+    if (this.summitFall) { this.advanceSummitFall(dt); return; }
     if (this.ui.modal === 'reward') return;
     if (this.input.take('Key' + shortcuts.pause)) {
       if (this.ui.modal === 'none') this.pause();
@@ -615,15 +659,10 @@ export class Game {
       this.tickCave(dt, descending, struck && !caveAttack ? this.player.facing : undefined);
       return;
     }
-    if (this.log.readyToCollapse && position.y - this.player.height >= summit.elevation - 0.16
-      && insideSummitOpening(position.x, position.z)) {
-      this.startCollapse();
-      return;
-    }
     if (this.log.progress.expedition === 'escaped' && previousState === 'falling'
       && this.player.previous.y - this.player.height >= summit.elevation - 0.60
       && position.y - this.player.height < summit.elevation - 0.60 && insideSummitOpening(position.x, position.z)) {
-      this.arriveFromSummit();
+      this.startSummitFall(false);
       return;
     }
     if (this.drownInRiver()) return;
@@ -679,9 +718,14 @@ export class Game {
     }
     if (interact && target?.type === 'flower' && this.player.state !== 'interacting' && this.log.gather(target.data.id)) {
       this.player.interact(); this.world.pick(target.data.id, this.time);
-      this.refreshHud(); this.audio.play('gather');
-      if (this.log.readyToCollapse && insideSummitOpening(position.x, position.z)) this.startCollapse();
-      else { this.save(); this.ui.toast(text.gathered(target.data.kind)); }
+      this.audio.play('gather');
+      if (this.log.readyToCollapse) {
+        this.syncInventory();
+        this.startCollapse();
+      } else {
+        this.refreshHud();
+        this.save(); this.ui.toast(text.gathered(target.data.kind));
+      }
     }
   }
 
@@ -699,7 +743,6 @@ export class Game {
     this.syncInventory();
     const quest = this.log.current;
     if (this.insideCave) this.ui.setObjective(text.caveObjective);
-    else if (this.log.readyToCollapse) this.ui.setObjective('Reach the center of the summit');
     else if (this.log.pendingReward >= 0) this.ui.setObjective('Choose your gift');
     else if (!quest) this.ui.setObjective(text.wander);
     else {
@@ -719,11 +762,11 @@ export class Game {
       this.ui.setZone('Hush Cave');
       return;
     }
-    const quest = this.log.current;
+    const quest = this.summitFall ? undefined : this.log.current;
     const state = quest && this.log.state(quest);
     const visible = state === 'active' ? flowers.filter(flower => this.log.canGather(flower)) : [];
-    const npc = !this.log.readyToCollapse && quest ? npcs.find(entry => entry.id === (state === 'ready' ? quest.receiver : quest.giver)) : undefined;
-    const target = this.log.readyToCollapse ? summit.at : state === 'active' ? nearestPoint(visible, x, z)?.at : npc?.at;
+    const npc = quest ? npcs.find(entry => entry.id === (state === 'ready' ? quest.receiver : quest.giver)) : undefined;
+    const target = state === 'active' ? nearestPoint(visible, x, z)?.at : npc?.at;
     const markers: Marker[] = visible.length ? visible.map(flower => ({ at: flower.at, type: flower.kind }))
       : npc ? [{ at: npc.at, type: 'npc' as const }] : [];
     for (const plant of this.world.plants) {
@@ -751,20 +794,23 @@ export class Game {
     this.blob.scale.set(0.58 * blobScale, 0.41 * blobScale, 1);
     this.cameraPoint.copy(this.avatar.root.position);
     this.cameraPoint.y += this.player.height;
-    const collapsing = this.collapse ? this.collapse.elapsed + alpha * STEP : 0;
+    const fall = this.summitFall;
+    const falling = fall ? fall.elapsed + alpha * STEP : 0;
+    const collapsing = fall?.breaksFloor ? falling : 0;
     const crackShake = MathUtils.smoothstep(collapsing, 0.03, 0.17) * (1 - MathUtils.smoothstep(collapsing, 0.47, 1.14));
     this.cameraPoint.y += Math.sin(collapsing * 61) * 0.07 * crackShake;
     this.camera.update(this.cameraPoint, dt, false, !this.started);
     if (crackShake) this.camera.camera.rotateZ((Math.sin(collapsing * 39) + Math.sin(collapsing * 75) * 0.31) * 0.015 * crackShake);
     this.avatar.root.visible = this.camera.avatarVisible;
     this.world.renderRiverStones(alpha);
-    this.world.update(dt, this.time, this.collapse?.elapsed ?? null, this.cave);
+    this.world.update(dt, this.time, fall?.breaksFloor ? fall.elapsed : null, this.cave);
     this.audio.update(riverAmbience(this.avatar.root.position.z, this.insideCave));
     const { state, transition } = this.player;
     const fade = state === 'drowning' ? MathUtils.smoothstep(transition, this.drowning.fadeStart, this.drowning.duration - 0.01)
       : state === 'eaten' ? Math.min(1, transition / 0.5) : state === 'respawning' ? Math.max(0, 1 - transition / 0.32) : 0;
     const arrivalFade = MathUtils.smoothstep(this.caveArrivalRemaining, 0, caveArrivalFadeTime);
-    this.ui.fade(this.collapse ? MathUtils.smoothstep(collapsing, summitFadeStart, summitFadeEnd) : Math.max(fade, arrivalFade));
+    const opacity = fall ? MathUtils.smoothstep(falling, fall.timing.fadeStart, fall.timing.fadeEnd) : Math.max(fade, arrivalFade);
+    this.ui.fade(this.started ? opacity : 0, this.started && (fall !== null || arrivalFade > 0));
     this.marker();
     this.world.render(this.renderer, this.camera.camera);
     this.world.loadNextChunk();
@@ -782,7 +828,7 @@ export class Game {
   }
   private marker() {
     const { x, z } = this.player.position;
-    const npc = this.insideCave || this.collapse ? undefined : nearestPoint(npcs, x, z);
+    const npc = this.insideCave || this.summitFall ? undefined : nearestPoint(npcs, x, z);
     if (!npc || this.ui.modal !== 'none' || distance(x, z, npc.at) > 10) { this.ui.npcLabel(); return; }
     this.projected.set(npc.at[0], npc.animal === 'rabbit' ? 2.06 : npc.animal === 'squirrel' ? 1.72 : 1.86, npc.at[1]).project(this.camera.camera);
     const { x: sx, y: sy, z: depth } = this.projected;
@@ -801,7 +847,7 @@ export class Game {
     Object.assign(window, { floralDebug: {
       snapshot,
       checkpoint: (id: string) => {
-        if (this.collapse || !checkpoints.some(entry => entry.id === id)
+        if (this.summitFall || !checkpoints.some(entry => entry.id === id)
           || id === caveEntry.id && this.log.progress.expedition === 'sealed') return false;
         this.teleport(id); return true;
       },

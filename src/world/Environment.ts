@@ -3,20 +3,21 @@ import {
   InstancedMesh, LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry,
   ShaderMaterial, SphereGeometry, UniformsLib, UniformsUtils, Vector2, Vector3,
 } from 'three';
+import type { Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Point, Zone } from '../content/types';
 import { glade, river, water } from '../content/world';
 import { clearsCedarPeak } from '../content/mountain';
 import { stoneOutline } from '../content/stoneShapes';
-import { paint, shapes } from './Models';
-import { smooth, softMask, surfaces, tileNoise } from './Textures';
+import { paint, sculptSphere, shapes } from './Models';
+import { canopyShadow, smooth, softMask, surfaces, tileNoise } from './Textures';
 
 export function random(seed: number) {
   return () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 }
 type Instance = [x: number, y: number, z: number, sx: number, sy: number, sz: number, rotation: number, color: number, tilt?: number];
 const pivot = new Object3D(), color = new Color();
-function instances(root: Group, geometry: BufferGeometry, entries: Instance[], material = paint(0xffffff)) {
+function instances(root: Group, geometry: BufferGeometry, entries: Instance[], material: Material = paint(0xffffff)) {
   const batch = new InstancedMesh(geometry, material, entries.length);
   entries.forEach(([x, y, z, sx, sy, sz, angle, tint, tilt = 0], index) => {
     pivot.position.set(x, y, z); pivot.scale.set(sx, sy, sz); pivot.rotation.set(0, angle, tilt, 'YXZ');
@@ -28,13 +29,13 @@ function instances(root: Group, geometry: BufferGeometry, entries: Instance[], m
 }
 
 const groundMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.meadow });
-const meadowDark = new Color(0x86ab69), meadowLight = new Color(0xb9cf7d);
-const gladeGreen = new Color(0x8fba7e);
+const meadowDark = new Color(0x759c45), meadowLight = new Color(0xd0d96b);
+const gladeGreen = new Color(0x91b365);
 
 function meadowTint(x: number, z: number) {
   const broad = tileNoise(x / 1430, z / 1430, 103);
   const patches = tileNoise((x + z * 0.36) / 860, z / 860, 101);
-  const shade = smooth(broad * 0.69 + patches * 0.31, 0.12, 0.83);
+  const shade = smooth(broad * 0.59 + patches * 0.41, 0.19, 0.76);
   const [west, east, top, bottom] = glade.bounds;
   const edge = Math.min(x - west, east - x, z - top, bottom - z);
   return color.copy(meadowDark).lerp(meadowLight, shade)
@@ -45,16 +46,17 @@ export function ground(root: Group, zone: Pick<Zone, 'bounds'>, north: number, s
   const [left, right] = zone.bounds, width = right - left, depth = south - north;
   const centerX = (left + right) / 2, centerZ = (north + south) / 2;
   // Use the same world grid for authored terrain and streamed chunks, including along their edges.
-  const columns = Math.ceil(width / 4);
-  const firstRow = Math.floor(north / 4) + 1;
-  const rows = Math.ceil(south / 4) - firstRow + 1;
+  const stride = 4;
+  const columns = Math.ceil(width / stride);
+  const firstRow = Math.floor(north / stride) + 1;
+  const rows = Math.ceil(south / stride) - firstRow + 1;
   const geometry = new PlaneGeometry(width, depth, columns, rows);
   geometry.rotateX(-Math.PI / 2);
   const position = geometry.getAttribute('position');
   const colors = new Float32Array(position.count * 3), uv = new Float32Array(position.count * 2);
   for (let i = 0; i < position.count; i++) {
     const row = Math.floor(i / (columns + 1));
-    const z = row === 0 ? north : row === rows ? south : (firstRow + row - 1) * 4;
+    const z = row === 0 ? north : row === rows ? south : (firstRow + row - 1) * stride;
     const x = position.getX(i) + centerX;
     meadowTint(x, z).toArray(colors, i * 3);
     position.setZ(i, z - centerZ);
@@ -71,7 +73,14 @@ export function ground(root: Group, zone: Pick<Zone, 'bounds'>, north: number, s
 const trailMaterial = new MeshLambertMaterial({
   vertexColors: true, transparent: true, depthWrite: false, map: surfaces.path,
 });
-const trailSand = new Color(0xe7bf8a), trailEdge = new Color(0xcda679);
+trailMaterial.onBeforeCompile = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+    #include <color_fragment>
+    float fringe = smoothstep(0.0, 0.27, diffuseColor.a) * (1.0 - smoothstep(0.55, 0.92, diffuseColor.a));
+    diffuseColor.a = clamp(diffuseColor.a + (sampledDiffuseColor.r - 0.67) * fringe * 0.55, 0.0, 1.0);
+  `);
+};
+const trailSand = new Color(0xf5c78b), trailEdge = new Color(0xc79f6a);
 export type VegetationExclusion = (x: number, z: number, footprint: number, elevation?: number) => boolean;
 
 export function trail(root: Group, points: readonly Point[]) {
@@ -139,29 +148,57 @@ export function trail(root: Group, points: readonly Point[]) {
   };
 }
 
-const blossom = new CircleGeometry(1, 8);
+const blossom = new CircleGeometry(1, 6);
 blossom.rotateX(-Math.PI / 2);
 const blossomPositions = blossom.getAttribute('position');
 blossomPositions.setY(0, -0.22);
 for (let i = 1; i < blossomPositions.count; i++) blossomPositions.setY(i, 0.42 * blossomPositions.getX(i));
 blossom.computeVertexNormals();
-const flowerStem = new CylinderGeometry(0.65, 1, 1, 5, 1, true);
-const grassMaterial = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true });
+const flowerStem = new CylinderGeometry(0.65, 1, 1, 4, 1, true);
+const grassMaterial = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true, forceSinglePass: true });
+const breeze = { value: new Vector2() };
+const grassMotion = 0.045;
+function foliageBounce(fragment: string) {
+  return fragment.replace('#include <emissivemap_fragment>', `
+    #include <emissivemap_fragment>
+    totalEmissiveRadiance += diffuseColor.rgb * 0.23;
+  `);
+}
+grassMaterial.onBeforeCompile = shader => {
+  shader.uniforms.breeze = breeze;
+  shader.fragmentShader = foliageBounce(shader.fragmentShader);
+  shader.vertexShader = 'uniform vec2 breeze;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+    #include <begin_vertex>
+    if (breeze.y > 0.0) {
+      vec2 tuftOrigin = instanceMatrix[3].xz;
+      float gust = sin(dot(tuftOrigin, vec2(0.39, 0.53)) + breeze.x);
+      transformed.xz += vec2(1.0, 0.46) * gust * position.y * position.y * breeze.y;
+    }
+  `);
+};
+const clover = mergeGeometries([0, 1, 2].map(i => {
+  const a = i * Math.PI * 2 / 3;
+  const leaflet = blossom.clone().scale(0.073, 0.021, 0.058).rotateY(-a);
+  leaflet.translate(Math.cos(a) * 0.065, 0.075, Math.sin(a) * 0.065);
+  return leaflet;
+}))!;
 
 function grassTuft() {
   const positions: number[] = [], colors: number[] = [], faces: number[] = [];
-  for (const [angle, height, bend, width] of [[0.23, 0.43, 0.16, 0.074], [2.34, 0.32, 0.25, 0.052], [4.31, 0.36, 0.18, 0.055]]) {
+  for (const [angle, height, bend, width] of [[0.23, 0.42, 0.22, 0.094], [2.34, 0.32, 0.23, 0.071], [4.31, 0.35, 0.25, 0.076]]) {
     const x = Math.cos(angle), z = Math.sin(angle), first = positions.length / 3;
     for (const [reach, lift, halfWidth, tint] of [
-      [0.027, 0, width, 0.75], [bend * 0.39, height * 0.64, width * 0.81, 0.9],
-      [bend * 0.91, height, width * 0.17, 1],
+      [0.018, 0, width * 0.58, 0.66], [bend * 0.21, height * 0.53, width, 0.83],
+      [bend * 0.74, height * 0.88, width * 0.49, 0.94],
     ]) {
       positions.push(x * reach - z * halfWidth, lift, z * reach + x * halfWidth,
         x * reach + z * halfWidth, lift, z * reach - x * halfWidth);
       colors.push(tint, tint, tint, tint, tint, tint);
     }
+    positions.push(x * bend, height * 0.98, z * bend);
+    colors.push(1, 1, 0.89);
     faces.push(first, first + 1, first + 2, first + 1, first + 3, first + 2,
-      first + 2, first + 3, first + 4, first + 3, first + 5, first + 4);
+      first + 2, first + 3, first + 4, first + 3, first + 5, first + 4, first + 4, first + 5, first + 6);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
@@ -177,24 +214,26 @@ function horizontalRadius(geometry: BufferGeometry) {
   for (let i = 0; i < vertices.count; i++) radius = Math.max(radius, Math.hypot(vertices.getX(i), vertices.getZ(i)));
   return radius;
 }
-const grassRadius = horizontalRadius(grassGeometry);
+const grassRadius = horizontalRadius(grassGeometry) + 0.011; // Wind displacement at the tallest blade tip.
 const maxGrassScale = 1.05;
 const flowerRadius = 0.056 + 0.067;
 const flowerClearance = 0.03;
-const grassTints = [0x86a657, 0x9fb963, 0xb4c674, 0x789e63, 0x85a963];
-const wildflowerTints = [0xf7efcf, 0xffdc83, 0xe4a5b1, 0xc9b4df];
+const grassTints = [0x7d9d3e, 0x8aab47, 0xb7c94d, 0x709646, 0x9fba55];
+const wildflowerTints = [0xfff8df, 0xfff5dc, 0xffefd7, 0xf3bacc];
 
 type AddTrunk = (x: number, z: number, radius: number, height: number) => void;
 
 export function vegetation(root: Group, zone: Zone, excluded: VegetationExclusion, cameraObstacles: Set<Object3D>, addTrunk: AddTrunk) {
   const rand = random(4937);
-  for (const mesh of forestTrees(root, zone.trees, rand, false, addTrunk, excluded)) cameraObstacles.add(mesh);
-  return groundCover(root, zone.bounds, zone.ground, rand, 1.06, excluded);
+  const shade: GroundCoverBatch[] = [];
+  for (const mesh of forestTrees(root, zone.trees, rand, false, addTrunk, excluded, shade)) cameraObstacles.add(mesh);
+  return [...shade, ...groundCover(root, zone.bounds, zone.ground, rand, 1.13, excluded)];
 }
 
-export type GroundCoverBatch = { mesh: InstancedMesh; capacity: number; partsPerPlant: number };
+export type GroundCoverBatch = { mesh: InstancedMesh; capacity: number; partsPerPlant: number; effectsOnly?: boolean };
 export function setGroundCoverDensity(batches: readonly GroundCoverBatch[], density: number) {
-  for (const { mesh, capacity, partsPerPlant } of batches) {
+  for (const { mesh, capacity, partsPerPlant, effectsOnly } of batches) {
+    if (effectsOnly) continue;
     mesh.count = Math.floor(capacity / partsPerPlant * density) * partsPerPlant;
   }
 }
@@ -204,7 +243,7 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
   const [left, right, north, south] = bounds;
   const length = dry.reduce((total, [north, south]) => total + south - north, 0);
   if (length === 0) return [];
-  const blades: Instance[] = [], stems: Instance[] = [], petals: Instance[] = [], flowerCenters: Instance[] = [];
+  const blades: Instance[] = [], stems: Instance[] = [], petals: Instance[] = [], flowerCenters: Instance[] = [], clovers: Instance[] = [];
   const cellSize = 0.5, columns = Math.ceil((right - left) / cellSize) + 3;
   const flowerCells = new Map<number, Point[]>();
   const column = (x: number) => Math.floor((x - left) / cellSize);
@@ -231,13 +270,13 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
   for (let i = 0; i < amount; i++) {
     const x = left + rand() * (right - left), z = positionZ(rand() * length);
     const patch = tileNoise((x + z * 0.37) / 775, z / 775, 137, 119);
-    if (rand() > 0.12 + 0.78 * smooth(patch, 0.27, 0.67)) continue;
+    if (rand() > 0.09 + 0.83 * smooth(patch, 0.26, 0.66)) continue;
     if (!clearsCedarPeak(x, z, 0)) continue;
     const s = 0.43 + rand() * (maxGrassScale - 0.43);
-    const tuft: Instance = [x, 0.008, z, s, s * (1.02 + rand() * 0.47), s, rand() * 6.28,
+    const tuft: Instance = [x, 0.008, z, s, s * (0.95 + rand() * 0.41), s, rand() * 6.28,
       grassTints[Math.floor(rand() * grassTints.length)]];
     if (!excluded(x, z, s * grassRadius)) blades.push(tuft);
-    if (i % 8 !== 0) continue;
+    if (i % 6 !== 0) continue;
     const h = 0.23 + rand() * 0.24, bearing = rand() * Math.PI * 2;
     const tint = wildflowerTints[Math.floor(rand() * wildflowerTints.length)];
     if (Math.min(x - left, right - x, z - north, south - z) < boundaryMargin
@@ -254,23 +293,32 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
     }
   }
 
+  // Sample small patches separately so the stream of ground-cover positions stays reproducible.
+  if (density > 1) for (const [x, , z, scale, , , angle] of blades) {
+    if (Math.sin(x * 13 + z * 7) < 0.74 || scale > 0.72 || nearFlower(x, z, grassRadius)) continue;
+    clovers.push([x, 0.013, z, 1, 0.84, 1, angle, scale > 0.56 ? 0xb1c45b : 0x87a446]);
+  }
   const batches = [
     instances(root, grassGeometry, blades.filter(([x, , z, scale]) => !nearFlower(x, z, scale * grassRadius)), grassMaterial),
     instances(root, flowerStem, stems),
     instances(root, blossom, flowerCenters),
     instances(root, blossom, petals),
+    ...(clovers.length ? [instances(root, clover, clovers)] : []),
   ];
-  const names = ['grass-tufts', 'wildflower-stems', 'wildflower-centers', 'wildflower-petals'];
+  const names = ['grass-tufts', 'wildflower-stems', 'wildflower-centers', 'wildflower-petals', 'meadow-clover'];
   return batches.map((mesh, i) => {
     mesh.name = names[i];
     return { mesh, capacity: mesh.count, partsPerPlant: mesh.name === 'wildflower-petals' ? 5 : 1 };
   });
 }
 
-export const horizonColor = 0xb6d9e3;
+export const horizonColor = 0xa6cfdc;
 const skyMaterial = new ShaderMaterial({
   side: BackSide, depthWrite: false, depthTest: false, toneMapped: false,
-  uniforms: { horizon: { value: new Color(horizonColor) }, zenith: { value: new Color(0x639fc7) } },
+  uniforms: {
+    horizon: { value: new Color(horizonColor) }, zenith: { value: new Color(0x68b4ed) },
+    sunlight: { value: new Color(0xffe6bc) },
+  },
   vertexShader: `
     varying vec3 direction;
     void main() {
@@ -281,11 +329,13 @@ const skyMaterial = new ShaderMaterial({
   `,
   fragmentShader: `
     uniform vec3 horizon;
-    uniform vec3 zenith;
+    uniform vec3 zenith, sunlight;
     varying vec3 direction;
     void main() {
-      float elevation = normalize(direction).y;
-      gl_FragColor = vec4(mix(horizon, zenith, smoothstep(-0.05, 0.62, elevation)), 1.0);
+      vec3 ray = normalize(direction);
+      vec3 sky = mix(horizon, zenith, smoothstep(-0.06, 0.54, ray.y));
+      float glow = pow(max(0.0, dot(ray, normalize(vec3(-0.55, 0.65, 0.38)))), 5.0);
+      gl_FragColor = vec4(mix(sky, sunlight, glow * 0.25), 1.0);
       #include <colorspace_fragment>
     }
   `,
@@ -299,21 +349,21 @@ export function scenery(root: Group) {
   const rand = random(713);
   const clouds: Instance[] = [];
 
-  for (let i = 0; i < 11; i++) {
-    const a = i / 11 * Math.PI * 2, x = Math.cos(a) * 51, z = Math.sin(a) * 56 - 15, y = 9.5 + rand() * 8;
-    for (let j = 0; j < 4; j++) {
-      const lift = Math.sin(j * Math.PI / 4);
-      const spread = (j - 1.5) * 2.9;
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2, x = Math.cos(a) * 56, z = Math.sin(a) * 61 - 15, y = 8.5 + rand() * 9;
+    const profile = [0.28, 0.75, 1.0, 0.66, 0.34];
+    for (const [j, lift] of profile.entries()) {
+      const spread = (j - 2) * 2.75;
       clouds.push([x + Math.sin(a) * spread, y + lift * 0.62, z - Math.cos(a) * spread,
-        2.5 + rand() * 1.15, 0.52 + lift * 1.22, 1.3 + rand() * 0.85, a - Math.PI / 2, 0xfff7eb]);
+        2.5 + rand() * 1.15, 0.50 + lift * 1.92, 1.7 + rand() * 0.9, a - Math.PI / 2, 0xfff5e8]);
     }
   }
-  instances(root, treeLeaves, clouds, cloudMaterial);
+  instances(root, cloudPuff, clouds, cloudMaterial);
 }
 
 const shadowGeometry = new PlaneGeometry(2, 2);
 const shadowMaterial = new MeshBasicMaterial({
-  color: 0x485647, alphaMap: softMask, transparent: true, opacity: 0.30,
+  color: 0x354450, alphaMap: softMask, transparent: true, opacity: 0.40,
   depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
 });
 export function shadow(x: number, z: number, sx: number, sz: number) {
@@ -321,13 +371,18 @@ export function shadow(x: number, z: number, sx: number, sz: number) {
   mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0.02, z); mesh.scale.set(sx, sz, 1);
   return mesh;
 }
+const shadeGeometry = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+const dappleMaterial = new MeshBasicMaterial({
+  color: 0x3c5451, alphaMap: canopyShadow, transparent: true, opacity: 0.53, depthWrite: false,
+});
 
 const shorelineMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.meadow });
 const waterUniforms = UniformsUtils.merge([UniformsLib.fog, {
   riverNorth: { value: water.north }, riverSouth: { value: water.south },
-  deep: { value: new Color(0x3991a5) }, shallow: { value: new Color(0x82c6bd) },
-  crest: { value: new Color(0xd3e9d9) }, foam: { value: new Color(0xffecd2) },
-  flow: { value: 0 }, ripples: { value: null },
+  deep: { value: new Color(0x157aa8) }, shallow: { value: new Color(0x65bfbb) },
+  crest: { value: new Color(0xc0e5f2) }, foam: { value: new Color(0xfaf3e3) },
+  reflection: { value: new Color(0x7ec5e5) },
+  flow: { value: 0 }, detail: { value: 0 }, ripples: { value: null },
 }]);
 waterUniforms.ripples.value = surfaces.water;
 const waterMaterial = new ShaderMaterial({
@@ -335,9 +390,9 @@ const waterMaterial = new ShaderMaterial({
   vertexShader: `
     #include <clipping_planes_pars_vertex>
     #include <fog_pars_vertex>
-    varying vec2 bankPosition;
+    varying vec3 waterPosition;
     void main() {
-      bankPosition = (modelMatrix * vec4(position, 1.0)).xz;
+      waterPosition = (modelMatrix * vec4(position, 1.0)).xyz;
       vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
       gl_Position = projectionMatrix * mvPosition;
       #include <clipping_planes_vertex>
@@ -347,20 +402,28 @@ const waterMaterial = new ShaderMaterial({
   fragmentShader: `
     #include <clipping_planes_pars_fragment>
     #include <fog_pars_fragment>
-    uniform float riverNorth, riverSouth, flow;
-    uniform vec3 deep, shallow, crest, foam;
+    uniform float riverNorth, riverSouth, flow, detail;
+    uniform vec3 deep, shallow, crest, foam, reflection;
     uniform sampler2D ripples;
-    varying vec2 bankPosition;
+    varying vec3 waterPosition;
     void main() {
       #include <clipping_planes_fragment>
-      float edge = min(bankPosition.y - riverNorth, riverSouth - bankPosition.y);
-      vec2 brush = texture2D(ripples, (bankPosition - vec2(flow, 0.0)) / vec2(11.5, 8.7)).rg;
-      float shallows = 1.0 - smoothstep(0.06, 3.3, edge + brush.r * 0.55);
-      vec3 tint = mix(deep * (0.78 + 0.43 * brush.r), shallow, shallows);
-      tint = mix(tint, crest, brush.g * (0.27 + 0.08 * shallows));
-      float lip = 0.28 + 0.12 * sin(bankPosition.x * 1.35) + 0.13 * brush.r;
-      float wash = 1.0 - smoothstep(0.024, 0.094, abs(edge - lip));
-      tint = mix(tint, foam, wash * (0.13 + 0.39 * smoothstep(0.36, 0.66, brush.r)));
+      vec2 bank = waterPosition.xz;
+      float edge = min(bank.y - riverNorth, riverSouth - bank.y);
+      vec3 brush = texture2D(ripples, (bank - vec2(flow, 0.0)) / vec2(11.5, 6.7)).rgb;
+      float shallows = 1.0 - smoothstep(0.16, 3.4, edge + (brush.r - 0.73) * 1.7);
+      vec3 tint = mix(deep * (0.71 + 0.43 * brush.r), shallow, shallows);
+      float grazing = 1.0 - max(0.0, normalize(cameraPosition - waterPosition).y);
+      tint = mix(tint, reflection, grazing * grazing * (0.17 + 0.18 * brush.r));
+      tint = mix(tint, crest, brush.g * (0.34 + 0.14 * shallows));
+      if (detail > 0.0) {
+        vec3 ripplesSmall = texture2D(ripples, (bank + vec2(flow * 0.5, 1.4)) / vec2(5.75, 3.35)).rgb;
+        tint = mix(tint, crest, ripplesSmall.g * 0.12);
+        tint = mix(tint, foam, brush.b * ripplesSmall.r * 0.74);
+      }
+      float lip = 0.20 + 0.10 * sin(bank.x * 1.5) + 0.10 * brush.r;
+      float wash = 1.0 - smoothstep(0.022, 0.105, abs(edge - lip));
+      tint = mix(tint, foam, wash * (0.28 + 0.55 * smoothstep(0.62, 0.88, brush.r)));
       gl_FragColor = vec4(tint, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -369,17 +432,19 @@ const waterMaterial = new ShaderMaterial({
   `,
 });
 
-export function updateWater(time: number, effects: boolean) {
-  waterUniforms.flow.value = effects ? (time * 0.22) % 11.5 : 0;
+export function updateEnvironment(time: number, effects: boolean) {
+  waterUniforms.flow.value = effects ? (time * 0.53) % 11.5 : 0;
+  waterUniforms.detail.value = Number(effects);
+  breeze.value.set((time * 1.56) % (2 * Math.PI), effects ? grassMotion : 0);
 }
 
-const bankSand = new Color(0xc8b18a), wetSand = new Color(0xae987c);
+const bankSand = new Color(0xe4c18c), wetSand = new Color(0x9d8e74);
 function addBank(root: Group, left: number, right: number, bank: number, intoRiver: number) {
-  const width = right - left, steps = Math.ceil(width / 4);
+  const width = right - left, steps = Math.ceil(width / 2);
   const points: number[] = [], uv: number[] = [], tones: number[] = [], triangles: number[] = [];
   for (let i = 0; i <= steps; i++) {
     const x = left + i / steps * width;
-    const bevel = 0.10 + 0.034 * Math.sin(x * 0.91) + 0.022 * Math.sin(x * 2.13);
+    const bevel = 0.15 + 0.068 * Math.sin(x * 0.91) + 0.032 * Math.sin(x * 2.13);
     points.push(x, 0, bank, x, water.surface * 0.48, bank + intoRiver * bevel,
       x, water.surface - 0.024, bank + intoRiver * (bevel + 0.14));
     uv.push(x / 19, bank / 17, x / 19, (bank + intoRiver * bevel) / 17,
@@ -423,7 +488,7 @@ export function riverSurface(root: Group, left: number, right: number) {
   waterPlane(root, left, right, water.north, water.south);
   const points: number[] = [], tones: number[] = [], triangles: number[] = [];
   const rings = new Map<string, { start: number; end: number; opacity: number }>();
-  const pearl = new Color(0xffedd6), wash = new Color(0x90d4ce);
+  const pearl = new Color(0xe7f5ee), wash = new Color(0x96dce5);
   for (const stone of river.obstacles) {
     if (stone.look !== 'stone') continue;
     const outline = stoneOutline(stone);
@@ -435,8 +500,8 @@ export function riverSurface(root: Group, left: number, right: number) {
       for (const radius of [waterline - 0.02, waterline + 0.14 + curl, waterline + 0.28 + curl]) {
         points.push(cx + x * radius, water.surface + 0.005, cz + z * radius);
       }
-      const bright = 0.33 + 0.30 * (0.5 + 0.5 * Math.sin(i * 1.7 + cz));
-      tones.push(wash.r, wash.g, wash.b, 0.31, pearl.r, pearl.g, pearl.b, bright, wash.r, wash.g, wash.b, 0);
+      const bright = 0.29 + 0.43 * (0.5 + 0.5 * Math.sin(i * 0.97 + cz));
+      tones.push(wash.r, wash.g, wash.b, 0.23, pearl.r, pearl.g, pearl.b, bright, wash.r, wash.g, wash.b, 0);
       for (let row = 0; row < 2; row++) {
         const a = start + i * 3 + row, next = start + ((i + 1) % outline.length) * 3 + row;
         triangles.push(a, next, a + 1, next, next + 1, a + 1);
@@ -467,21 +532,22 @@ const trunkPositions = treeTrunk.getAttribute('position');
 for (let i = 0; i < trunkPositions.count; i++) {
   const y = trunkPositions.getY(i);
   const flare = y < 0 ? 1.39 : 0.97;
-  trunkPositions.setX(i, trunkPositions.getX(i) * flare + y * 0.19);
-  trunkPositions.setZ(i, trunkPositions.getZ(i) * flare);
+  trunkPositions.setX(i, trunkPositions.getX(i) * flare + y * 0.22 + 0.10 * Math.cos(y * Math.PI));
+  trunkPositions.setZ(i, trunkPositions.getZ(i) * flare + 0.23 * y * y - 0.0575);
 }
+treeTrunk.computeVertexNormals();
 function forkedTrunk(spread: number, rise: number) {
   const sections = [treeTrunk.toNonIndexed()];
   for (const [i, angle] of [0, 2.67].entries()) {
-    const branch = new CylinderGeometry(0.10, 0.35, 1, 7, 4, true);
+    const branch = new CylinderGeometry(0.10, 0.35, 1, 7, 3, true);
     const vertices = branch.getAttribute('position');
     const start = 0.14 + i * 0.045;
     for (let vertex = 0; vertex < vertices.count; vertex++) {
       const t = vertices.getY(vertex) + 0.5;
       const y = start + t * rise;
-      const outward = spread * t ** 1.18;
-      vertices.setXYZ(vertex, vertices.getX(vertex) + y * 0.19 + Math.cos(angle) * outward, y,
-        vertices.getZ(vertex) - Math.sin(angle) * outward);
+      const outward = spread * t ** 1.44;
+      vertices.setXYZ(vertex, vertices.getX(vertex) + y * 0.22 + 0.10 * Math.cos(y * Math.PI) + Math.cos(angle) * outward, y,
+        vertices.getZ(vertex) - Math.sin(angle) * outward + 0.23 * y * y - 0.0575);
     }
     branch.computeVertexNormals();
     sections.push(branch.toNonIndexed());
@@ -493,45 +559,54 @@ function forkedTrunk(spread: number, rise: number) {
 }
 const broadleafTrunk = forkedTrunk(3.2, 0.34);
 const birchTrunk = forkedTrunk(3.05, 0.35);
-// Keep the source normals smooth across the UV seams after deforming the silhouettes.
-const treeLeaves = new SphereGeometry(1, 8, 4);
-const leafPositions = treeLeaves.getAttribute('position');
-for (let i = 0; i < leafPositions.count; i++) {
-  const x = leafPositions.getX(i), y = leafPositions.getY(i), z = leafPositions.getZ(i);
-  const swell = 1 + 0.13 * Math.sin(x * 3.4 + z * 2.8 + y);
-  leafPositions.setXYZ(i, x * swell + 0.15 * y, y + x * 0.08, z * swell);
+function broadleafCrown(sides: number, rings: number) {
+  return sculptSphere(sides, rings, (x, y, z) => {
+    const swell = 1 + 0.093 * Math.sin(x * 4 + y * 2.6 + z * 3) + 0.05 * Math.cos(z * 5 - x * 3);
+    return [x * swell + y * 0.09, y * swell + 0.06 * x, z * swell];
+  });
 }
-const cloudMaterial = new MeshLambertMaterial({ emissive: 0xa7bed2, emissiveIntensity: 0.18 });
+const treeLeaves = broadleafCrown(12, 6), wildLeaves = broadleafCrown(8, 4);
+const cloudPuff = new SphereGeometry(1, 9, 5);
+const cloudMaterial = new MeshLambertMaterial({ emissive: 0xc3d2e8, emissiveIntensity: 0.31, fog: false });
 const pineCrown = new LatheGeometry([
-  new Vector2(0, -0.58), new Vector2(0.72, -0.59), new Vector2(1, -0.36),
-  new Vector2(0.62, 0.11), new Vector2(0.30, 0.58), new Vector2(0, 1.04),
+  new Vector2(0, -0.51), new Vector2(0.68, -0.58), new Vector2(1, -0.40),
+  new Vector2(0.92, -0.20), new Vector2(0.52, 0.30), new Vector2(0.21, 0.76), new Vector2(0, 1.04),
 ], 8);
 const pinePositions = pineCrown.getAttribute('position');
 for (let i = 0; i < pinePositions.count; i++) {
   const x = pinePositions.getX(i), y = pinePositions.getY(i), z = pinePositions.getZ(i);
   const radius = Math.hypot(x, z);
   const twist = Math.sin(Math.atan2(z, x) * 3 + y * 2);
-  pinePositions.setXYZ(i, x * (1 + twist * 0.1) + y * 0.16, y + radius * (0.12 * twist + 0.08 * x), z);
+  pinePositions.setXYZ(i, x * (1 + twist * 0.1) + y * 0.16, y + radius * (0.091 * twist + 0.07 * x), z);
 }
-const shrubCrown = new SphereGeometry(1, 7, 3);
-const shrubPositions = shrubCrown.getAttribute('position');
-for (let i = 0; i < shrubPositions.count; i++) {
-  const x = shrubPositions.getX(i), y = shrubPositions.getY(i), z = shrubPositions.getZ(i);
-  shrubPositions.setXYZ(i, x + y * 0.25, Math.max(y, -0.5) + 0.16 * x, z * (1 + x * 0.21));
+const shrubCrown = sculptSphere(8, 4, (x, y, z) =>
+  [x * (1 + 0.1 * y) + 0.2 * y, Math.max(y, -0.53) + 0.13 * x, z * (1 + x * 0.16)]);
+const foliageMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.canopy });
+foliageMaterial.onBeforeCompile = shader => { shader.fragmentShader = foliageBounce(shader.fragmentShader); };
+for (const geometry of [treeLeaves, wildLeaves, pineCrown, shrubCrown]) {
+  const positions = geometry.getAttribute('position');
+  const tones = new Float32Array(positions.count * 3);
+  const underside = new Color(0xc0caca), crown = new Color(0xfff7c1);
+  for (let i = 0; i < positions.count; i++) {
+    const height = positions.getY(i), wash = 0.08 * Math.sin(positions.getX(i) * 5 + positions.getZ(i) * 4);
+    color.copy(underside).lerp(crown, smooth(height + wash, -0.78, 0.67)).toArray(tones, i * 3);
+  }
+  geometry.setAttribute('color', new BufferAttribute(tones, 3));
 }
 const shrubRadius = horizontalRadius(shrubCrown);
 const crownColors = {
-  oak: [0x83a653, 0x779953, 0x95b061, 0x749c59],
-  birch: [0xa4ba68, 0x8ea75c, 0x9cb662, 0x85a45b],
-  cherry: [0xde9aa8, 0xcf8599, 0xeeb2b1, 0xda93a0],
-  pine: [0x548466, 0x658f6b, 0x75996b],
+  oak: [0xa8bc50, 0x83a34a, 0x97b449, 0x88aa49],
+  birch: [0xc1cc66, 0x9cb453, 0xadc15e, 0x99b55f],
+  cherry: [0xf3b5b5, 0xdc909f, 0xf1a9ad, 0xe098a7],
+  pine: [0x4d8460, 0x608f60, 0x75a273],
 } as const;
 
 export function forestTrees(root: Group, trees: readonly Point[], rand: () => number, wild: boolean, addTrunk: AddTrunk,
-  excluded: VegetationExclusion) {
+  excluded: VegetationExclusion, shade?: GroundCoverBatch[]) {
   if (!trees.length) return [];
   const trunks: Instance[] = [], birches: Instance[] = [], pines: Instance[] = [], crowns: Instance[] = [];
   const conifers: Instance[] = [], bushes: Instance[] = [];
+  const contacts: Instance[] = [], dapples: Instance[] = [];
   for (const [x, z] of trees) {
     const kindRoll = rand(), angle = rand() * Math.PI * 2;
     const kind = kindRoll < (wild ? 0.46 : 0.30) ? 'pine' : kindRoll < 0.59 ? 'birch'
@@ -541,6 +616,14 @@ export function forestTrees(root: Group, trees: readonly Point[], rand: () => nu
     const width = (kind === 'birch' ? 0.225 : 0.34) * scale;
     const trunkClear = !excluded(x, z, width * 1.10);
     if (trunkClear) addTrunk(x, z, width * 0.93, height);
+    if (shade && trunkClear) {
+      contacts.push([x, 0.019, z, scale * 1.10, 1, scale * 0.82, -0.5, 0xffffff]);
+      const sx = x + 1.50 * scale, sz = z - 1.21 * scale;
+      const reach = 2.95 * scale;
+      if (sz - reach > water.south || sz + reach < water.north) {
+        dapples.push([sx, 0.017, sz, reach, 1, 2.22 * scale, -0.46, 0xffffff]);
+      }
+    }
     const bark = kind === 'birch' ? 0xf5ead7 : kind === 'pine' ? 0x997a60 : 0xa77b5c;
     const trunkBatch = kind === 'birch' ? birches : kind === 'pine' ? pines : trunks;
     if (trunkClear) trunkBatch.push([x, height * 0.5, z, width, height, width, angle, bark]);
@@ -558,27 +641,33 @@ export function forestTrees(root: Group, trees: readonly Point[], rand: () => nu
         const bearing = angle + i * 2.26;
         const spread = i === 0 ? 0 : (0.74 + rand() * 0.48) * scale * slender;
         const lift = i === 0 ? crownLift : 0.17 + rand() * 0.65;
-        const size = (i === 0 ? 1.48 : 1.12 + i * 0.047) * scale;
+        const size = (i === 0 ? 1.51 : 1.14 + i * 0.047) * scale;
         if (trunkClear) crowns.push([x + Math.cos(bearing) * (spread + crownLean), height + lift * scale, z + Math.sin(bearing) * spread,
-          size * slender, size * (kind === 'birch' ? 0.96 : 0.82), size * slender * 0.93, bearing, colors[i]]);
+          size * slender, size * (kind === 'birch' ? 0.97 : 0.84), size * slender * 0.93, bearing, colors[i]]);
       }
     }
     if (rand() > 0.25) {
       const dx = Math.sin(angle) * 0.87, dz = Math.cos(angle) * 0.87;
-      const cluster: Instance[] = [[x + dx, 0.23, z + dz, 0.59, 0.43, 0.51, angle, 0x769e60],
-        [x + dx * 1.2 + dz * 0.42, 0.16, z + dz * 1.2 - dx * 0.42, 0.43, 0.31, 0.36, angle + 1, 0x8aaa68]];
+      const cluster: Instance[] = [[x + dx, 0.20, z + dz, 0.62, 0.40, 0.50, angle, 0x83aa51],
+        [x + dx * 1.2 + dz * 0.42, 0.15, z + dz * 1.2 - dx * 0.42, 0.45, 0.30, 0.38, angle + 1, 0x9db657]];
       for (const shrub of cluster) if (!excluded(shrub[0], shrub[2], shrubRadius * Math.max(shrub[3], shrub[5]))) bushes.push(shrub);
     }
   }
   const stems = new Group(), canopies = new Group();
   stems.name = 'forest-stems'; canopies.name = 'forest-canopies';
   root.add(stems, canopies);
-  if (trunks.length) instances(stems, broadleafTrunk, trunks, paint(0xffffff, surfaces.wood)).name = 'tree-trunks';
-  if (pines.length) instances(stems, treeTrunk, pines, paint(0xffffff, surfaces.wood)).name = 'pine-trunks';
+  if (trunks.length) instances(stems, broadleafTrunk, trunks, paint(0xffffff, surfaces.bark)).name = 'tree-trunks';
+  if (pines.length) instances(stems, treeTrunk, pines, paint(0xffffff, surfaces.bark)).name = 'pine-trunks';
   if (birches.length) instances(stems, birchTrunk, birches, paint(0xffffff, surfaces.birch)).name = 'birch-trunks';
-  if (crowns.length) instances(canopies, treeLeaves, crowns).name = 'tree-crowns';
-  if (conifers.length) instances(canopies, pineCrown, conifers).name = 'pine-crowns';
-  if (bushes.length) instances(root, shrubCrown, bushes).name = 'forest-shrubs';
+  if (crowns.length) instances(canopies, wild ? wildLeaves : treeLeaves, crowns, foliageMaterial).name = 'tree-crowns';
+  if (conifers.length) instances(canopies, pineCrown, conifers, foliageMaterial).name = 'pine-crowns';
+  if (bushes.length) instances(root, shrubCrown, bushes, foliageMaterial).name = 'forest-shrubs';
+  if (contacts.length) instances(root, shadeGeometry, contacts, shadowMaterial).name = 'tree-shadows';
+  if (shade && dapples.length) {
+    const mesh = instances(root, shadeGeometry, dapples, dappleMaterial);
+    mesh.name = 'canopy-shadows';
+    shade.push({ mesh, capacity: mesh.count, partsPerPlant: 1, effectsOnly: true });
+  }
   stems.userData.cameraBounds = new Box3().setFromObject(stems);
   canopies.userData.cameraBounds = new Box3().setFromObject(canopies);
   return [stems, canopies];

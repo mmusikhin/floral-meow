@@ -1,11 +1,10 @@
 export const text = {
-  caveBeforeDelivery: 'Take the pink flowers to the center of the summit and find your way through Hush Cave.',
   diary: 'Field notes', objective: 'Your next step', talk: 'Talk', collect: 'Gather',
-  begin: 'Begin exploring', clickCamera: 'Click the meadow to use mouse look',
+  clickCamera: 'Click the meadow to use mouse look',
   enter: 'Click to look around. You can also drag the meadow.',
   map: 'Minimap', music: 'Music', pause: 'Pause', paused: 'Taking a breather',
   book: 'Fish journal',
-  resume: 'Resume', newGame: 'New game', confirm: 'Start a new adventure?',
+  resume: 'Resume', newGame: 'New game', mainMenu: 'Main menu', confirm: 'Start a new adventure?',
   resetWarning: 'Your field notes and collected flowers will be cleared.',
   cancel: 'Cancel', accept: 'Accept quest', deliver: 'Give flowers', continue: 'Continue',
   close: 'Close', volume: 'Music volume', effects: 'Sound effects', fxVolume: 'Effects volume',

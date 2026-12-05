@@ -212,8 +212,14 @@ describe('world collision and platforming', () => {
     expect(plant.phase).toBe('stunned');
     expect(stepPlants()).toBe(false);
     expect(plant.phase).toBe('idle');
-    for (let i = 0; i < 72; i++) expect(stepPlants(Math.PI)).toBe(false);
+    for (let i = 0; i < 72 && !plant.deflected; i++) expect(stepPlants(Math.PI)).toBe(false);
     expect(plant.phase).toBe('recover');
+    expect(plant.deflected).toBe(true);
+    const contact = plant.pose.forward;
+    expect(contact).toBeGreaterThan(0.35);
+    expect(contact).toBeLessThan(0.55);
+    expect(stepPlants(Math.PI)).toBe(false);
+    expect(plant.pose.forward).toBeLessThan(contact);
     expect(sounds.slice(0, 3)).toEqual(['warning', 'lunge', 'shield']);
     world.resetPlants();
     let bitten = false;
@@ -353,6 +359,28 @@ describe('world collision and platforming', () => {
     }
     expect(jumps).toBeGreaterThanOrEqual(2);
     expect(player.velocity.x).toBeGreaterThan(movement.speed);
+  });
+
+  it('keeps the kitten’s paws on the pogo grips and pedals while bouncing', () => {
+    spawn(0, 8);
+    const visual = new PlayerVisual();
+    const cat = visual.root.getObjectByName('cat')!;
+    const pogo = visual.root.getObjectByName('pogo')!;
+    const paws = cat.children.filter(child => child.name === 'paw');
+    const bounds = new Box3();
+    for (let tick = 0; tick < 40; tick++) {
+      player.update(STEP, 0, 0, 0, false, false, 'pogo');
+      visual.update(player, STEP, tick * STEP, 0.5, true, false, 'pogo');
+      visual.root.updateMatrixWorld(true);
+      expect(pogo.visible).toBe(true);
+      for (const [i, side] of [-1, 1].entries()) {
+        const grip = pogo.localToWorld(new Vector3(side * 0.29, 0.72, 0));
+        bounds.setFromObject(paws[i * 2 + 1], true);
+        expect(bounds.distanceToPoint(grip)).toBeLessThan(0.008);
+        const pedal = pogo.localToWorld(new Vector3(side * 0.18, 0.188, -0.035));
+        expect(bounds.setFromObject(paws[i * 2], true).min.y).toBeCloseTo(pedal.y, 2);
+      }
+    }
   });
 
   it('shows the frog only once the rider is seated, on the first step in open space', () => {
@@ -542,13 +570,15 @@ describe('world collision and platforming', () => {
     for (let i = 0; i < 60 && !player.blocked; i++) step(0, 1);
     expect(player.state).toBe('tripping');
     const visual = new PlayerVisual();
+    const rod = visual.root.getObjectByName('fishing-rod')!;
     const pose = () => {
-      visual.update(player, STEP, 0, 1, true, false);
+      visual.update(player, STEP, 0, 1, true, false, 'rod');
       return visual.root.getObjectByName('cat')!.rotation.x;
     };
     idle(Math.ceil(tripTiming.fall / STEP) + 1);
     const down = pose();
     expect(down).toBeGreaterThan(1);
+    expect(rod.visible).toBe(false);
     const restSteps = Math.floor(1 / STEP) - 2;
     for (let i = 0; i < restSteps; i++) step(0, 1, 0, i === 0, true);
     expect(player.grounded).toBe(true);
@@ -560,6 +590,7 @@ describe('world collision and platforming', () => {
     idle(Math.ceil(tripDuration / STEP) - Math.round(player.transition / STEP) + 1);
     expect(player.state).toBe('idle');
     expect(pose()).toBe(0);
+    expect(rod.visible).toBe(true);
   });
 
   it('trips on a low obstacle once while pushing against it, and clears it with a jump', () => {
@@ -592,7 +623,7 @@ describe('world collision and platforming', () => {
     const body = visual.root.getObjectByName('cat')!;
     expect(kitten.position.y - kitten.height).toBeGreaterThan(0.35);
     expect(body.rotation.x).toBeGreaterThan(1);
-    expect(body.getWorldPosition(new Vector3()).y).toBeCloseTo(0.385, 2);
+    expect(body.getWorldPosition(new Vector3()).y).toBeCloseTo(0.38, 2);
   });
 
   it('finishes the fall while jumping into a bed with movement still held against it', () => {
