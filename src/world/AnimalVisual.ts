@@ -1,28 +1,29 @@
 import { CatmullRomCurve3, Group, MathUtils, Mesh, TubeGeometry, Vector3 } from 'three';
 import type { Animal, NPC } from '../content/types';
 import { bake } from './Batch';
-import { characterCoat, coatUV } from './CharacterCoats';
+import { characterCoat } from './CharacterCoats';
 import { face, joint, paint, sculptSphere } from './Models';
+import { smoothWrappedNormals } from './SurfaceGeometry';
 
 const styles = {
   fox: { fur: 0xce784a, pale: 0xf4c9a5, head: [0.50, 0.36, 0.385], ear: [0.16, 0.235, 0.105], earY: 0.14 },
   rabbit: { fur: 0xebc9b9, pale: 0xf8ded1, head: [0.464, 0.365, 0.376], ear: [0.129, 0.345, 0.098], earY: 0.23 },
   squirrel: { fur: 0xc68158, pale: 0xf0c49d, head: [0.47, 0.365, 0.375], ear: [0.13, 0.207, 0.09], earY: 0.12 },
 } as const;
-const headShape = coatUV(sculptSphere(18, 12, (x, y, z) => {
+const headShape = sculptSphere(18, 12, (x, y, z) => {
   const cheeks = Math.exp(-9 * (y + 0.30) ** 2);
   const muzzle = Math.max(0, z) * Math.exp(-12 * x * x - 15 * (y + 0.43) ** 2);
   return [x * (1 + cheeks * 0.14 - y * 0.09), Math.sign(y) * Math.abs(y) ** 0.82, z + muzzle * 0.28];
-}), 'head');
-const bodyShape = coatUV(sculptSphere(12, 9, (x, y, z) => [x * (1 - y * 0.17), y, z]), 'body');
-const pawShape = coatUV(sculptSphere(10, 7, (x, y, z) => [
+});
+const bodyShape = sculptSphere(12, 9, (x, y, z) => [x * (1 - y * 0.17), y, z]);
+const pawShape = sculptSphere(10, 7, (x, y, z) => [
   x * (1 - 0.16 * y), y < -0.58 ? -0.58 + (y + 0.58) * 0.23 : y, z,
-]), 'paw');
-const earShape = coatUV(sculptSphere(10, 8, (x, y, z) => [
+]);
+const earShape = sculptSphere(10, 8, (x, y, z) => [
   x * (1 - 0.43 * y), y, z * (1 - 0.25 * y),
-]), 'ear');
+]);
 
-const rabbitEarShape = coatUV(sculptSphere(10, 8, (x, y, z) => [x * (1 - 0.12 * y), y, z]), 'ear');
+const rabbitEarShape = sculptSphere(10, 8, (x, y, z) => [x * (1 - 0.12 * y), y, z]);
 
 function tailShape(animal: Animal) {
   const points = animal === 'fox'
@@ -44,8 +45,8 @@ function tailShape(animal: Animal) {
       position.setXYZ(i, point.x, point.y, point.z);
     }
   }
-  geometry.computeVertexNormals();
-  return coatUV(geometry, 'tail');
+  smoothWrappedNormals(geometry, segments, sides);
+  return geometry;
 }
 const tails = { fox: tailShape('fox'), squirrel: tailShape('squirrel') };
 const recoilTime = 0.54;
@@ -67,27 +68,27 @@ export class AnimalVisual {
     this.root.position.set(at[0], 0.022, at[1]);
     this.root.rotation.y = angle;
     const { fur, pale, head, ear, earY } = styles[animal];
-    const map = characterCoat(animal);
-    const add = (parent: Group, shape: typeof headShape, tint: number, x: number, y: number, z: number,
+    const coat = characterCoat(animal);
+    const add = (parent: Group, shape: typeof headShape, region: keyof NonNullable<typeof coat>, tint: number, x: number, y: number, z: number,
       scale: readonly [number, number, number]) => {
-      const mesh = new Mesh(shape, paint(map ? 0xffffff : tint, map));
+      const mesh = new Mesh(shape, paint(coat ? 0xffffff : tint, coat?.[region]));
       mesh.position.set(x, y, z); mesh.scale.set(...scale);
       parent.add(mesh);
     };
-    add(this.pose, bodyShape, fur, 0, 0.43, 0, [0.329, 0.38, 0.268]);
-    add(this.head, headShape, fur, 0, 0, 0, head);
-    if (!map) face(this.head, 0.18, -0.045, 0.35, pale, 0x80514b);
+    add(this.pose, bodyShape, 'body', fur, 0, 0.43, 0, [0.329, 0.38, 0.268]);
+    add(this.head, headShape, 'head', fur, 0, 0, 0, head);
+    if (!coat) face(this.head, 0.18, -0.045, 0.35, pale, 0x80514b);
     for (const side of [-1, 1]) {
       const earJoint = joint(this.head, 'ear', side * (animal === 'rabbit' ? 0.192 : 0.30), 0.244, -0.038);
-      add(earJoint, animal === 'rabbit' ? rabbitEarShape : earShape, fur, 0, earY, 0, ear);
+      add(earJoint, animal === 'rabbit' ? rabbitEarShape : earShape, 'ear', fur, 0, earY, 0, ear);
       this.ears.push(earJoint);
       const arm = joint(this.pose, 'arm', side * 0.256, 0.624, 0.021);
-      add(arm, pawShape, fur, 0, -0.132, 0.053, [0.112, 0.205, 0.105]);
+      add(arm, pawShape, 'paw', fur, 0, -0.132, 0.053, [0.112, 0.205, 0.105]);
       this.arms.push(arm);
-      add(this.pose, pawShape, fur, side * 0.127, 0.139, 0.047, [0.139, 0.215, 0.135]);
+      add(this.pose, pawShape, 'paw', fur, side * 0.127, 0.139, 0.047, [0.139, 0.215, 0.135]);
     }
-    if (animal === 'rabbit') add(this.tail, pawShape, pale, 0, -0.045, -0.12, [0.165, 0.151, 0.159]);
-    else this.tail.add(new Mesh(tails[animal], paint(map ? 0xffffff : fur, map)));
+    if (animal === 'rabbit') add(this.tail, pawShape, 'tail', pale, 0, -0.045, -0.12, [0.165, 0.151, 0.159]);
+    else this.tail.add(new Mesh(tails[animal], paint(coat ? 0xffffff : fur, coat?.tail)));
     for (const group of [this.pose, this.head, ...this.ears, ...this.arms]) bake(group);
     this.update(0, 0);
   }

@@ -5,6 +5,7 @@ import type { Equipment } from '../content/equipment';
 import { bake } from '../world/Batch';
 import { branch, joint, paint, part } from '../world/Models';
 import { surfaces } from '../world/Textures';
+import { projectSurface } from '../world/SurfaceGeometry';
 
 const bladeAxis = new Vector3(0, 1, 0);
 export const pogoPedalTop = 0.188;
@@ -31,7 +32,9 @@ function carvedWood(root: Group, outline: readonly (readonly [number, number])[]
   const shape = new Shape();
   outline.forEach(([x, y], i) => i ? shape.lineTo(x * scale, y * scale) : shape.moveTo(x * scale, y * scale));
   shape.closePath();
-  const geometry = new ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 });
+  const geometry = projectSurface(new ExtrudeGeometry(shape, {
+    depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1,
+  }));
   const model = new Mesh(geometry, paint(color, surfaces.wood));
   model.position.z = z;
   root.add(model);

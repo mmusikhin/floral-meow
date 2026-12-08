@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const root = realpathSync(fileURLToPath(new URL('../../dist/', import.meta.url)));
 const mount = '/arcade/floral-meow/';
 const types = { html: 'text/html; charset=utf-8', js: 'application/javascript', css: 'text/css', json: 'application/json',
-  wasm: 'application/wasm', mp3: 'audio/mpeg', webp: 'image/webp', png: 'image/png', glb: 'model/gltf-binary', txt: 'text/plain; charset=utf-8' };
+  wasm: 'application/wasm', mp3: 'audio/mpeg', webm: 'video/webm', webp: 'image/webp', png: 'image/png', glb: 'model/gltf-binary',
+  txt: 'text/plain; charset=utf-8' };
 createServer((request, response) => {
   let path;
   try { path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); }

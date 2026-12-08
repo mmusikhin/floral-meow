@@ -16,6 +16,8 @@ import { Minimap } from './Minimap';
 
 export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward' | 'catch';
 const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
+const menuVideo = new URL('../art/menu-fishing.webm', import.meta.url).href;
+const menuPoster = new URL('../art/menu-fishing.webp', import.meta.url).href;
 export type Action = typeof actions[number];
 export class UI {
   readonly surface: HTMLCanvasElement;
@@ -23,6 +25,8 @@ export class UI {
   readonly debug: HTMLPreElement;
   private readonly overlay: HTMLElement;
   private readonly start: HTMLElement;
+  private readonly backdrop: HTMLVideoElement;
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly continueButton: HTMLButtonElement;
   private readonly newGameButton: HTMLButtonElement;
   private readonly modalRoot: HTMLElement;
@@ -46,6 +50,7 @@ export class UI {
     selectSlot: (index: number) => void, controlSound: () => void) {
     root.innerHTML = `
       <canvas id="view" aria-label="${TITLE}" tabindex="-1"></canvas>
+      <video id="menu-backdrop" muted loop playsinline preload="none" poster="${menuPoster}" aria-hidden="true"></video>
       <div class="vignette" aria-hidden="true"></div>
       <div id="hud">
         <header class="brand">
@@ -91,7 +96,6 @@ export class UI {
           <button class="primary" data-action="newGame" type="button">${text.newGame}</button>
           <button class="ghost" data-action="continueGame" type="button" disabled>${text.continue}</button>
         </div>
-        <p>${text.enter}</p>
       </div>
       <div id="shade" aria-hidden="true"></div>
       <div id="modal" hidden></div>
@@ -100,6 +104,8 @@ export class UI {
     this.surface = get<HTMLCanvasElement>('#view');
     this.minimap = new Minimap(get<HTMLCanvasElement>('#map'));
     this.debug = get('#debug'); this.overlay = get('#hud'); this.start = get('#start'); this.modalRoot = get('#modal');
+    this.backdrop = get<HTMLVideoElement>('#menu-backdrop');
+    this.reducedMotion.addEventListener('change', () => this.updateMenuBackdrop());
     this.continueButton = get('#start [data-action="continueGame"]');
     this.newGameButton = get('#start [data-action="newGame"]');
     this.objective = get('#objective'); this.prompt = get('#prompt'); this.notice = get('#notice');
@@ -134,7 +140,24 @@ export class UI {
   started(value: boolean) {
     this.start.hidden = value;
     this.overlay.classList.toggle('playing', value);
+    this.updateMenuBackdrop();
     if (value) this.surface.focus({ preventScroll: true });
+  }
+  private updateMenuBackdrop() {
+    const video = this.backdrop;
+    video.hidden = this.start.hidden;
+    if (video.hidden) {
+      video.pause();
+    } else if (this.reducedMotion.matches) {
+      if (video.hasAttribute('src')) {
+        video.removeAttribute('src');
+        video.load();
+      }
+    } else {
+      if (!video.hasAttribute('src')) video.src = menuVideo;
+      video.currentTime = 0;
+      void video.play().catch(() => { /* Keep the poster if playback is unavailable. */ });
+    }
   }
   mainMenu(canContinue: boolean) {
     this.started(false);

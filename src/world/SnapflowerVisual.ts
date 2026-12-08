@@ -4,11 +4,12 @@ import type { Snapflower } from '../systems/Snapflower';
 import { bake } from './Batch';
 import { joint, paint, part } from './Models';
 import { surfaces } from './Textures';
+import { projectSurface } from './SurfaceGeometry';
 
 const halfShell = [
   new SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2),
   new SphereGeometry(1, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
-];
+].map(projectSurface);
 const inner = new MeshLambertMaterial({ color: 0x704052, side: DoubleSide });
 const disc = new CircleGeometry(1, 14);
 const up = new Vector3(0, 1, 0);

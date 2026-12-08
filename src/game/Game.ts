@@ -778,6 +778,10 @@ export class Game {
 
   private render(dt: number, alpha: number) {
     if (document.hidden) return;
+    if (!this.started && this.ui.surface.dataset.ready) {
+      this.audio.update(0);
+      return;
+    }
     this.time += dt;
     const orbit = this.input.orbit();
     if (this.input.enabled) this.camera.input(orbit.dx, orbit.dy, orbit.zoom);

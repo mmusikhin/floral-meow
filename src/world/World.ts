@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight,
+  BufferAttribute, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight,
   LineBasicMaterial, LineSegments, MathUtils, Mesh, PlaneGeometry, Scene, Vector3,
 } from 'three';
 import { Cave } from './Cave';
@@ -335,8 +335,13 @@ export class World {
         0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood);
       trunk.rotation.z = Math.PI / 2;
       this.addPropCollider(x, z, trunk, 'wood');
-      const end = part(model, 'cylinder', 0xcfab83, 0, h / 2, 0, h * 0.40, w + 0.012, d * 0.39, surfaces.endGrain);
-      end.rotation.z = Math.PI / 2;
+      const endGeometry = new CircleGeometry(0.40, 10, Math.PI / 10);
+      for (const side of [-1, 1]) {
+        const end = new Mesh(endGeometry, paint(0xcfab83, surfaces.endGrain));
+        end.position.y = side * (0.5 + 0.003 / w);
+        end.rotation.x = -side * Math.PI / 2;
+        trunk.add(end);
+      }
     } else {
       const rock = part(model, 'leaf', 0xb5ab9a, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone);
       rock.rotation.y = 0.38;

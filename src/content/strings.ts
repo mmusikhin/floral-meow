@@ -1,7 +1,6 @@
 export const text = {
   diary: 'Field notes', objective: 'Your next step', talk: 'Talk', collect: 'Gather',
   clickCamera: 'Click the meadow to use mouse look',
-  enter: 'Click to look around. You can also drag the meadow.',
   map: 'Minimap', music: 'Music', pause: 'Pause', paused: 'Taking a breather',
   book: 'Fish journal',
   resume: 'Resume', newGame: 'New game', mainMenu: 'Main menu', confirm: 'Start a new adventure?',

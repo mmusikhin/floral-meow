@@ -11,6 +11,7 @@ import { clearsCedarPeak } from '../content/mountain';
 import { stoneOutline } from '../content/stoneShapes';
 import { paint, sculptSphere, shapes } from './Models';
 import { canopyShadow, smooth, softMask, surfaces, tileNoise } from './Textures';
+import { projectSurface, smoothWrappedNormals } from './SurfaceGeometry';
 
 export function random(seed: number) {
   return () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -535,7 +536,7 @@ for (let i = 0; i < trunkPositions.count; i++) {
   trunkPositions.setX(i, trunkPositions.getX(i) * flare + y * 0.22 + 0.10 * Math.cos(y * Math.PI));
   trunkPositions.setZ(i, trunkPositions.getZ(i) * flare + 0.23 * y * y - 0.0575);
 }
-treeTrunk.computeVertexNormals();
+smoothWrappedNormals(treeTrunk, 2, 7);
 function forkedTrunk(spread: number, rise: number) {
   const sections = [treeTrunk.toNonIndexed()];
   for (const [i, angle] of [0, 2.67].entries()) {
@@ -549,7 +550,7 @@ function forkedTrunk(spread: number, rise: number) {
       vertices.setXYZ(vertex, vertices.getX(vertex) + y * 0.22 + 0.10 * Math.cos(y * Math.PI) + Math.cos(angle) * outward, y,
         vertices.getZ(vertex) - Math.sin(angle) * outward + 0.23 * y * y - 0.0575);
     }
-    branch.computeVertexNormals();
+    smoothWrappedNormals(branch, 3, 7);
     sections.push(branch.toNonIndexed());
     branch.dispose();
   }
@@ -584,6 +585,7 @@ const shrubCrown = sculptSphere(8, 4, (x, y, z) =>
 const foliageMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.canopy });
 foliageMaterial.onBeforeCompile = shader => { shader.fragmentShader = foliageBounce(shader.fragmentShader); };
 for (const geometry of [treeLeaves, wildLeaves, pineCrown, shrubCrown]) {
+  projectSurface(geometry);
   const positions = geometry.getAttribute('position');
   const tones = new Float32Array(positions.count * 3);
   const underside = new Color(0xc0caca), crown = new Color(0xfff7c1);

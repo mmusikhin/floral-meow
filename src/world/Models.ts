@@ -5,14 +5,17 @@ import {
 import type { Texture } from 'three';
 import type { FlowerKind } from '../content/types';
 import { bake } from './Batch';
+import { projectSurface, smoothWrappedNormals } from './SurfaceGeometry';
 
 export const shapes = {
   ball: new SphereGeometry(1, 14, 10), leaf: new IcosahedronGeometry(1, 1),
-  rock: new IcosahedronGeometry(1, 0), box: new BoxGeometry(1, 1, 1),
+  rock: projectSurface(new IcosahedronGeometry(1, 0)), box: new BoxGeometry(1, 1, 1),
   cone: new ConeGeometry(1, 1, 4), cylinder: new CylinderGeometry(1, 1, 1, 10),
   ring: new TorusGeometry(1, 0.1, 6, 24), capsule: new CapsuleGeometry(0.5, 1, 4, 8),
 };
 type Shape = keyof typeof shapes;
+const projectedBox = projectSurface(shapes.box.clone());
+const projectedLeaf = projectSurface(shapes.leaf.clone());
 const palettes = new Map<Texture | null, Map<number, MeshLambertMaterial>>();
 export function paint(color: number, map: Texture | null = null) {
   let palette = palettes.get(map);
@@ -23,7 +26,8 @@ export function paint(color: number, map: Texture | null = null) {
 }
 export function part(root: Group, shape: Shape, color: number, x: number, y: number, z: number,
   sx: number, sy: number, sz: number, map?: Texture) {
-  const mesh = new Mesh(shapes[shape], paint(color, map));
+  const geometry = map && shape === 'box' ? projectedBox : map && shape === 'leaf' ? projectedLeaf : shapes[shape];
+  const mesh = new Mesh(geometry, paint(color, map));
   mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
   root.add(mesh);
   return mesh;
@@ -47,7 +51,7 @@ export function sculptSphere(width: number, height: number,
   for (let i = 0; i < positions.count; i++) {
     positions.setXYZ(i, ...shape(positions.getX(i), positions.getY(i), positions.getZ(i)));
   }
-  geometry.computeVertexNormals();
+  smoothWrappedNormals(geometry, height, width, true);
   return geometry;
 }
 export function face(head: Group, eyeX: number, eyeY: number, eyeZ: number, cream: number, nose: number) {

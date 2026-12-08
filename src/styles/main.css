@@ -13,6 +13,10 @@ body { margin: 0; overflow: hidden; }
 #game, #view { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game { isolation: isolate; overflow: hidden; }
 #view { display: block; outline: 0; touch-action: none; }
+#menu-backdrop {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #243c2c;
+  pointer-events: none;
+}
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 #game.restoring-pointer-lock, #game.restoring-pointer-lock button { cursor: none; }
@@ -23,6 +27,9 @@ button:focus, input:focus, select:focus { outline: none; }
 #hud > * { position: absolute; }
 .brand { top: var(--gutter); left: var(--gutter); display: flex; align-items: center; gap: 11px; color: var(--ink); }
 .playing .brand { display: none; }
+#hud:not(.playing) :is(.objective, .navigation, .controls, .npc-label, [data-action="book"]) {
+  display: none;
+}
 .playing .objective { top: var(--gutter); }
 .brand-flower {
   display: grid; place-items: center; width: 36px; height: 36px; color: #f7d891;
@@ -74,7 +81,6 @@ button:focus, input:focus, select:focus { outline: none; }
   position: absolute; bottom: max(10%, 63px); left: 50%; translate: -50%;
   display: grid; justify-items: center; width: max-content; max-width: 90vw; text-align: center;
 }
-#start p { margin: 10px 0 0; font-size: 12px; color: #fff8e8; font-weight: 550; text-shadow: 0 1px 7px #203b26, 0 1px 3px #203b26; }
 .primary {
   background: var(--honey); color: #33402c; border: 1px solid #f8e9bd; border-radius: 999px; padding: 11px 19px;
   font-weight: 750; box-shadow: 0 4px 0 #755b3c72; transition: background .18s, translate .18s; white-space: nowrap;

@@ -8,6 +8,7 @@ import type { CaveChallenge } from '../systems/CaveChallenge';
 import { bake } from './Batch';
 import { joint, paint, part, sculptSphere } from './Models';
 import { softMask, surfaces } from './Textures';
+import { projectSurface, smoothWrappedNormals } from './SurfaceGeometry';
 
 const droopingPetal = sculptSphere(16, 12, (x, y, z) => {
   const t = (1 - y) / 2;
@@ -16,6 +17,7 @@ const droopingPetal = sculptSphere(16, 12, (x, y, z) => {
   return [x * (0.37 - 0.19 * t), 0.38 - 0.55 * t + thickness * tangent,
     0.58 * Math.sin(travel) + thickness * 0.55];
 });
+projectSurface(droopingPetal);
 const petalColors: number[] = [];
 const petalPositions = droopingPetal.getAttribute('position');
 const plum = new Color(0xb26382), apricot = new Color(0xf2ae88), tint = new Color();
@@ -87,7 +89,7 @@ function bendStem(geometry: BufferGeometry, y: number, reach: number) {
     }
   }
   positions.needsUpdate = true;
-  geometry.computeVertexNormals();
+  smoothWrappedNormals(geometry, stemRows, stemSides);
   geometry.computeBoundingSphere();
 }
 

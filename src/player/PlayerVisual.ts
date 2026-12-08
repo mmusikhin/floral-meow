@@ -9,22 +9,42 @@ import type { FlowerKind } from '../content/types';
 import type { Accessory, Equipment } from '../content/equipment';
 import { swingDuration } from './PlayerController';
 import type { PlayerController } from './PlayerController';
-import { characterCoat, coatUV } from '../world/CharacterCoats';
+import { characterCoat } from '../world/CharacterCoats';
+import { smoothWrappedNormals } from '../world/SurfaceGeometry';
 
-const headGeometry = coatUV(sculptSphere(20, 14, (x, y, z) => {
+const headGeometry = sculptSphere(20, 14, (x, y, z) => {
   const cheeks = Math.exp(-11 * (y + 0.29) ** 2);
   const muzzle = Math.max(0, z) * (0.19 * Math.exp(-9 * x * x - 20 * (y + 0.49) ** 2)
     + 0.035 * cheeks);
   return [x * (1 + cheeks * 0.10 - y * 0.065), Math.sign(y) * Math.abs(y) ** 0.78, z + muzzle];
-}), 'head');
-const bodyGeometry = coatUV(sculptSphere(14, 10, (x, y, z) => [x * (1 - 0.15 * y), y, z]), 'body');
-const pawGeometry = coatUV(sculptSphere(12, 8, (x, y, z) => [x, y, z]), 'paw');
-const earGeometry = coatUV(sculptSphere(10, 8, (x, y, z) => [x * (1 - y * 0.49), y, z]), 'ear');
-const footGeometry = coatUV(sculptSphere(12, 8, (x, y, z) => [
+});
+const bodyGeometry = sculptSphere(14, 10, (x, y, z) => [x * (1 - 0.15 * y), y, z]);
+const pawGeometry = sculptSphere(12, 8, (x, y, z) => [x, y, z]);
+const earGeometry = sculptSphere(10, 8, (x, y, z) => [x * (1 - y * 0.49), y, z]);
+const footGeometry = sculptSphere(12, 8, (x, y, z) => [
   x * (1 - y * 0.19),
   y < -0.57 ? -0.57 + (y + 0.57) * 0.16 : y,
   z * (1 - 0.13 * y) - MathUtils.smoothstep(y, -0.08, 0.89) * 0.36,
-]), 'paw');
+]);
+const brush = new CatmullRomCurve3([
+  new Vector3(0, 0, 0), new Vector3(0.027, -0.055, -0.245),
+  new Vector3(0.164, -0.022, -0.458), new Vector3(0.255, 0.115, -0.526),
+  new Vector3(0.294, 0.198, -0.538),
+]);
+const tailRings = 20, tailSides = 10;
+const tailGeometry = new TubeGeometry(brush, tailRings, 0.102, tailSides, false);
+const tailPositions = tailGeometry.getAttribute('position'), tailPoint = new Vector3();
+for (let ring = 0; ring <= tailRings; ring++) {
+  const t = ring / tailRings, center = brush.getPointAt(t);
+  const cap = MathUtils.clamp((t - 0.81) / 0.19, 0, 1);
+  const width = Math.sqrt(Math.max(0.0001, 1 - cap ** 2));
+  for (let side = 0; side <= tailSides; side++) {
+    const i = ring * (tailSides + 1) + side;
+    tailPoint.fromBufferAttribute(tailPositions, i).lerp(center, 1 - width);
+    tailPositions.setXYZ(i, tailPoint.x, tailPoint.y, tailPoint.z);
+  }
+}
+smoothWrappedNormals(tailGeometry, tailRings, tailSides);
 const cupGeometry = sculptSphere(14, 10, (x, y, z) => [
   Math.sign(x) * Math.abs(x) ** 0.81, y, Math.sign(z) * Math.abs(z) ** 0.85,
 ]);
@@ -60,19 +80,19 @@ export class PlayerVisual {
   constructor() {
     const ivory = 0xffe9df;
     const coat = characterCoat('cat');
-    const fur = paint(coat ? 0xffffff : 0xa08075, coat);
-    const body = new Mesh(bodyGeometry, fur);
+    const fur = (part: keyof NonNullable<typeof coat>) => paint(coat ? 0xffffff : 0xa08075, coat?.[part]);
+    const body = new Mesh(bodyGeometry, fur('body'));
     body.position.y = 0.411;
     body.scale.set(0.31, 0.389, 0.274);
     this.body.add(body);
-    const head = new Mesh(headGeometry, fur);
+    const head = new Mesh(headGeometry, fur('head'));
     head.scale.set(0.489, 0.393, 0.396);
     this.head.add(head);
     if (!coat) face(this.head, 0.175, -0.045, 0.36, 0xe5c3ad, 0x845850);
     for (const side of [-1, 1]) {
       const ear = joint(this.head, 'ear', side * 0.322, 0.258, -0.075);
       ear.rotation.z = -side * 0.41;
-      const outer = new Mesh(earGeometry, fur);
+      const outer = new Mesh(earGeometry, fur('ear'));
       outer.position.y = 0.024;
       outer.scale.set(0.132, 0.156, 0.092);
       ear.add(outer);
@@ -81,11 +101,11 @@ export class PlayerVisual {
         const paw = joint(this.model, 'paw', side * x, y, z);
         if (front) {
           paw.rotation.z = side * 0.57;
-          const arm = new Mesh(pawGeometry, fur);
+          const arm = new Mesh(pawGeometry, fur('paw'));
           arm.position.set(0, -0.105, 0.035); arm.scale.set(0.113, 0.193, 0.112);
           paw.add(arm);
         } else {
-          const foot = new Mesh(footGeometry, fur);
+          const foot = new Mesh(footGeometry, fur('paw'));
           foot.position.set(0, -0.033, 0.022);
           foot.scale.set(0.137, 0.220, 0.133);
           paw.add(foot);
@@ -141,14 +161,7 @@ export class PlayerVisual {
       bake(head); this.flowerHeads.push(head);
     }
     this.flower.visible = false;
-    const brush = new CatmullRomCurve3([
-      new Vector3(0, 0, 0), new Vector3(0.027, -0.055, -0.245),
-      new Vector3(0.164, -0.022, -0.458), new Vector3(0.255, 0.115, -0.526),
-    ]);
-    this.tail.add(new Mesh(coatUV(new TubeGeometry(brush, 12, 0.102, 7, false), 'tail'), fur));
-    const tip = new Mesh(pawGeometry, fur);
-    tip.position.set(0.255, 0.115, -0.526); tip.scale.set(0.105, 0.109, 0.107);
-    this.tail.add(tip);
+    this.tail.add(new Mesh(tailGeometry, fur('tail')));
     bake(this.headphones, true);
     for (const ear of this.head.children) if (ear instanceof Group && ear.name === 'ear') bake(ear);
     for (const group of [this.body, this.head, this.tail, ...this.paws]) bake(group);

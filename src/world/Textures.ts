@@ -1,5 +1,5 @@
 import {
-  DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace,
+  ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace,
 } from 'three';
 
 export type RGB = readonly [number, number, number];
@@ -63,9 +63,10 @@ const ripples = [
 function meadowStrokes(u: number, v: number) {
   const x = u * 47, y = v * 39;
   const col = Math.floor(x), row = Math.floor(y);
-  const seed = hash(col, row);
-  const dx = x - col - 0.47 + (seed - 0.5) * 0.30;
-  const dy = y - row - 0.55 + (hash(row, col) - 0.5) * 0.27;
+  const tileCol = (col % 47 + 47) % 47, tileRow = (row % 39 + 39) % 39;
+  const seed = hash(tileCol, tileRow);
+  const dx = (x - col - 0.47 + (seed - 0.5) * 0.30) * 1.28;
+  const dy = y - row - 0.55 + (hash(tileRow, tileCol) - 0.5) * 0.27;
   const bend = dy * (0.35 + seed * 0.54);
   const tip = smooth(dy, -0.33, -0.19) * (1 - smooth(dy, 0.11, 0.28));
   return tip * Math.max(1 - smooth(Math.abs(dx + bend), 0.025, 0.13),
@@ -94,8 +95,8 @@ export const surfaces = {
     return mix([166, 140, 123], [255, 235, 208], 0.15 + ridges * 0.63 + washes(u, v) * 0.22);
   }),
   canopy: texture('Tree · overlapping leaves', 128, (u, v) => {
-    const row = Math.floor(v * 7), column = u * 9 + (row % 2) * 0.5;
-    const x = (column % 1 - 0.5) * 2, y = (v * 7 % 1 - 0.5) * 2;
+    const row = Math.floor(v * 8), column = u * 9 + (row % 2) * 0.5;
+    const x = (column % 1 - 0.5) * 2, y = (v * 8 % 1 - 0.5) * 2;
     const leaf = 1 - smooth(Math.hypot((x + 0.34 * y) * 1.65, y * 1.05), 0.52, 0.93);
     const wash = 0.17 + washes(u, v) * 0.56 + leaf * 0.27;
     return mix([186, 202, 172], [255, 255, 231], wash);
@@ -146,6 +147,7 @@ export const surfaces = {
     return [shade, 255 * crest, 255 * sparkle];
   }),
 };
+surfaces.endGrain.wrapS = surfaces.endGrain.wrapT = ClampToEdgeWrapping;
 
 // Alpha maps sample the green channel as linear coverage.
 export const softMask = texture('Soft radial falloff', 32, (u, v) => {

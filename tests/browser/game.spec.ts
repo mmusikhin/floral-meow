@@ -247,10 +247,19 @@ test('switches menu and game music and continues saved progress from the main me
   const start = page.locator('#start');
   const resume = start.getByRole('button', { name: 'Continue' });
   const newGame = start.getByRole('button', { name: 'New game' });
+  const backdrop = page.locator('video#menu-backdrop');
   await expect(resume).toBeDisabled();
-  await start.locator('p').click();
+  await expect.poll(() => backdrop.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
+  const clip = await backdrop.evaluate((video: HTMLVideoElement) => {
+    video.currentTime = video.duration - 0.1;
+    return video.currentSrc;
+  });
+  await expect.poll(() => backdrop.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeLessThan(3);
+  await page.mouse.click(10, 10);
   await expectTheme(page, 'main-menu');
   await begin(page);
+  await expect(backdrop).toBeHidden();
+  expect(await backdrop.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
   await expectTheme(page, 'main');
   await approachNpc(page, npcs[0].at);
   await acceptQuest(page, quests[0]);
@@ -258,6 +267,14 @@ test('switches menu and game music and continues saved progress from the main me
   await page.keyboard.press('p');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await expectTheme(page, 'main-menu');
+  await expect(backdrop).toBeVisible();
+  await expect.poll(() => backdrop.evaluate((video: HTMLVideoElement) => video.paused)).toBe(false);
+  expect(await backdrop.evaluate((video: HTMLVideoElement) => video.currentSrc)).toBe(clip);
+  await expect(page.locator('.navigation')).toBeHidden();
+  await expect(page.locator('.npc-label')).toBeHidden();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(backdrop).not.toHaveAttribute('src');
+  await expect(backdrop).toHaveAttribute('poster', /menu-fishing.*\.webp$/);
   await expect(resume).toBeEnabled();
   const saved = await state(page);
   await newGame.click();
@@ -869,13 +886,15 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   await page.goto('/fixture');
   const frame = page.frameLocator('iframe');
   await expect(frame.getByRole('button', { name: 'New game' })).toBeVisible();
+  const backdrop = frame.locator('video#menu-backdrop');
+  await expect.poll(() => backdrop.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
   const screens = [[1920, 1080], [1366, 768], [2560, 1440], [3440, 1440], [1024, 640], [390, 640]];
   for (const [width, height] of screens) {
     await page.setViewportSize({ width, height });
     const bounds = await frame.locator('#view').boundingBox();
     expect(bounds?.width).toBe(width); expect(bounds?.height).toBe(height);
-    const objective = await frame.locator('.objective').boundingBox(), map = await frame.locator('.map-shell').boundingBox();
-    expect(objective!.x + objective!.width).toBeLessThan(map!.x);
+    const video = await backdrop.boundingBox();
+    expect(video?.width).toBe(width); expect(video?.height).toBe(height);
     await expect(frame.getByRole('button', { name: 'New game' })).toBeInViewport();
   }
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -884,6 +903,12 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   const iframe = page.frames()[1];
   const yaw = await iframe.evaluate(() => window.floralDebug.snapshot().yaw);
   await frame.getByRole('button', { name: 'New game' }).click();
+  for (const [width, height] of screens) {
+    await page.setViewportSize({ width, height });
+    const objective = await frame.locator('.objective').boundingBox(), map = await frame.locator('.map-shell').boundingBox();
+    expect(objective!.x + objective!.width).toBeLessThan(map!.x);
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
   await expect.poll(() => iframe.evaluate(() => document.pointerLockElement)).toBeNull();
   await page.mouse.move(650, 365); await page.mouse.down(); await page.mouse.move(765, 390, { steps: 6 }); await page.mouse.up();
   await expect.poll(() => iframe.evaluate(() => window.floralDebug.snapshot().yaw)).toBeGreaterThan(yaw);
