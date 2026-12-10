@@ -45,6 +45,7 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
   const columns = tiers[0].outline.length * divisions;
   const strata = [0, 0.24, 0.56, 0.65, 0.82];
   const rows: number[][] = [];
+  const wallProfile: { vertex: number; x: number; z: number }[] = [];
   for (let band = 0; band < tiers.length - 1; band++) {
     const low = tiers[band], high = tiers[band + 1];
     for (const [layer, fraction] of strata.entries()) {
@@ -71,7 +72,13 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
         if (layer === 2) tone.lerp(seam, 0.23 + damp * 0.11);
         if (layer === 3) tone.lerp(bareTop, 0.19);
         if (band === 0 || (layer < 2 && damp > 0.72)) tone.lerp(moss, damp * (band === 0 ? 0.74 : 0.33));
-        row.push(append(cx + (x - cx) * scale, y, cz + (z - cz) * scale, tone));
+        const vertex = append(cx + (x - cx) * scale, y, cz + (z - cz) * scale, tone);
+        row.push(vertex);
+        if (band > 0 || Math.abs(j - mouthColumn) > 2) {
+          // Remove sculpted grooves from the collision wall so a fall cannot catch on a fold.
+          const wallScale = 1 - 0.28 * Math.min(1, (summit.elevation - y) / 1.35) / Math.hypot(x - cx, z - cz);
+          wallProfile.push({ vertex, x: cx + (x - cx) * wallScale, z: cz + (z - cz) * wallScale });
+        }
       }
       if (rows.length) {
         const previous = rows[rows.length - 1];
@@ -127,6 +134,7 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
   });
   connect(rows[rows.length - 1], rim);
   const rockFaces = faces.slice();
+  const cameraFaces = rockFaces.slice();
   const opening = terraceOutline(summit, false, summitHole);
   const inner = opening.flatMap(([x, z], i) => {
     const [nx, nz] = opening[(i + 1) % opening.length];
@@ -179,19 +187,28 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
     start = faces.length;
     for (let band = 1; band < ribs.length; band++) connect(ribs[band - 1], ribs[band]);
     shelfFaces.push({ start, count: faces.length - start, ribs, index: i });
-    for (let face = start; face < faces.length; face++) rockFaces.push(faces[face]);
+    for (let face = start; face < faces.length; face++) cameraFaces.push(faces[face]);
     start = faces.length;
     triangulate(flatTop);
-    for (let face = start; face < faces.length; face++) topFaces.push(faces[face]);
+    for (let face = start; face < faces.length; face++) cameraFaces.push(faces[face]);
+    // Keep the landing and its short shoulder on one solid hull. The long decorative
+    // buttress lies behind it and does not obstruct the fall between landings.
+    const hull = [...ribs[2], ...shoulder, ...landing].flatMap(vertex => positions.slice(vertex * 3, vertex * 3 + 3));
+    physics.terrainBody(new Float32Array(hull), new Uint32Array(0), true);
   }
 
   const solidVertices = new Float32Array(positions);
-  physics.terrainBody(solidVertices, new Uint32Array(rockFaces), false, true);
+  const wallVertices = solidVertices.slice();
+  for (const { vertex, x, z } of wallProfile) {
+    wallVertices[vertex * 3] = x;
+    wallVertices[vertex * 3 + 2] = z;
+  }
+  physics.terrainBody(wallVertices, new Uint32Array(rockFaces), false, true);
   physics.terrainBody(solidVertices, new Uint32Array(topFaces), false);
   // The camera uses a coarse copy of the walls and skips decorative cracks.
   const cameraWall = new BufferGeometry();
   cameraWall.setAttribute('position', new BufferAttribute(solidVertices, 3));
-  cameraWall.setIndex([...rockFaces, ...topFaces]);
+  cameraWall.setIndex([...cameraFaces, ...topFaces]);
   camera.add(new Mesh(cameraWall, cameraSurface));
 
   // Bevel only the visible side of each ledge. Physics and the flat landing retain their original vertices.

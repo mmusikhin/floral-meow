@@ -679,6 +679,32 @@ describe('world collision and platforming', () => {
     expect(player.position.y - player.height).toBeCloseTo(0.34, 1);
   });
 
+  it('settles near a stone rim or falls past it without a sideways kick, on foot and on the frog', () => {
+    const stone = river.obstacles.find(obstacle => obstacle.id === 'stone-10');
+    if (stone?.look !== 'stone') throw new Error('Crossing stone missing');
+    const [[ax, az], [bx, bz]] = stoneOutline(stone);
+    const rimX = (ax + bx) * stoneTopScale / 2, rimZ = (az + bz) * stoneTopScale / 2;
+    const distance = Math.hypot(rimX, rimZ);
+    for (const gear of [null, 'frog'] as const) {
+      for (const [offset, lands] of [[0.01, true], [0.06, false]] as const) {
+        const x = stone.at[0] + rimX * (1 + offset / distance);
+        const z = stone.at[1] + rimZ * (1 + offset / distance);
+        player.teleport(x, z, 0, player.height + stone.size[1] + 0.65);
+        let landed = false;
+        for (let tick = 0; tick < 42; tick++) {
+          player.update(STEP, 0, 0, 0, false, false, gear);
+          expect(player.position.y - player.previous.y).toBeLessThan(0.005);
+          expect(Math.hypot(player.position.x - player.previous.x, player.position.z - player.previous.z)).toBeLessThan(0.05);
+          if (landed) expect(player.grounded).toBe(true);
+          landed ||= player.grounded;
+        }
+        expect(landed).toBe(lands);
+        if (lands) expect(Math.hypot(player.position.x - x, player.position.z - z)).toBeLessThan(0.015);
+        else expect(player.position.y - player.height).toBeLessThan(stone.size[1] - 0.18);
+      }
+    }
+  });
+
   it('cannot stand above Finch or on the invisible corner of a boulder', () => {
     const [npcX, npcZ] = river.npcs[0].at;
     player.teleport(npcX, npcZ, 0, player.height + 1.72);
@@ -747,9 +773,13 @@ describe('world collision and platforming', () => {
       player.teleport(x, z, facing, ledge.elevation + player.height + 0.067);
       for (let tick = 0; tick < 11; tick++) player.update(STEP, 0, 0, 0, false, false, 'frog');
       expect(player.grounded, `starting ledge ${index + 1}`).toBe(true);
-      for (let tick = 0; tick < 65; tick++) player.update(STEP, 0, 1, Math.PI - facing, tick === 0, false, 'frog');
-      for (let tick = 0; tick < 65; tick++) player.update(STEP, 0, 1, Math.PI + inward, tick === 10, false, 'frog');
-      for (let tick = 0; tick < 120; tick++) player.update(STEP, 0, 0, 0, false, false, 'frog');
+      for (let tick = 0; tick < 250; tick++) {
+        const goingDown = !player.grounded && player.velocity.y < 0;
+        const before = player.position.y;
+        player.update(STEP, 0, tick < 130 ? 1 : 0, tick < 65 ? Math.PI - facing : Math.PI + inward,
+          tick === 0 || tick === 75, false, 'frog');
+        if (goingDown) expect(player.position.y - before).toBeLessThan(0.006);
+      }
       expect(player.grounded, `resting after the ledge ${index + 1} attempt`).toBe(true);
     }
   });
@@ -772,7 +802,10 @@ describe('world collision and platforming', () => {
       for (let tick = 0; tick < 46; tick++) player.update(STEP, 0, 1, Math.PI + inward, tick === 10, false, gear);
       let still = 0;
       for (let tick = 0; tick < 140; tick++) {
+        const goingDown = !player.grounded && player.velocity.y < 0;
+        const before = player.position.y;
         player.update(STEP, 0, 0, 0, false, false, gear);
+        if (goingDown) expect(player.position.y - before).toBeLessThan(0.006);
         still = !player.grounded && player.position.distanceToSquared(player.previous) < 0.000025 ? still + 1 : 0;
         expect(still, `${gear ?? 'on foot'} near ledge ${index + 1}`).toBeLessThan(45);
       }

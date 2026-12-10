@@ -4,6 +4,9 @@ import { STEP } from '../game/GameConfig';
 
 const down = { x: 0, y: -1, z: 0 };
 const footSamples = [[0, 0], [0.17, 0], [-0.17, 0], [0, 0.17], [0, -0.17]] as const;
+const edgeSamples = [[0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]] as const;
+const footProbeLift = 0.06;
+const footProbeLength = 0.11;
 
 export class PhysicsWorld {
   readonly world = new RAPIER.World({ x: 0, y: -18, z: 0 });
@@ -101,8 +104,15 @@ export class PhysicsWorld {
   }
 
   edgeFooting(collider: Collider, x: number, feet: number, z: number) {
-    const hit = collider.castRayAndGetNormal(new RAPIER.Ray({ x, y: feet + 0.14, z }, down), 0.23, false);
-    return !!hit && hit.normal.y >= 0.71;
+    const supported = (dx: number, dz: number) => {
+      const hit = collider.castRayAndGetNormal(new RAPIER.Ray({ x: x + dx, y: feet + footProbeLift, z: z + dz }, down),
+        footProbeLength, false);
+      return !!hit && hit.normal.y >= 0.71;
+    };
+    if (supported(0, 0)) return true;
+    let supports = 0;
+    for (const [dx, dz] of edgeSamples) if (supported(dx, dz) && ++supports === 2) return true;
+    return false;
   }
 
   needsEdgeFooting(collider: Collider) {
@@ -115,7 +125,8 @@ export class PhysicsWorld {
         collider => !this.cliffFaces.has(collider.handle) && (index === 0
           ? !this.isBarrier(collider)
           : !this.needsEdgeFooting(collider)));
-      return !!hit && hit.normal.y >= 0.71;
+      return !!hit && hit.normal.y >= 0.71
+        && (!this.needsEdgeFooting(hit.collider) || this.edgeFooting(hit.collider, x, feet, z));
     });
   }
   restSurface(x: number, feet: number, z: number, exclude: Collider) {
