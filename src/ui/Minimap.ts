@@ -1,6 +1,6 @@
 import type { FlowerKind, Point } from '../content/types';
 import { stoneOutline } from '../content/stoneShapes';
-import { caveCrystals, caveExit, caveX } from '../content/cave';
+import { caveBackZ, caveCrystals, caveEntry, caveOpeningX, caveOpeningZ, caveWallX, caveX } from '../content/cave';
 import { ledges, peakRings, terraceOutline } from '../content/mountain';
 import { glade, mountain, water, worldBounds, zones } from '../content/world';
 
@@ -12,6 +12,8 @@ const markerColor = { npc: '#f8deb2', blue: '#638de1', yellow: '#f1bd53', pink: 
 export class Minimap {
   private readonly context: CanvasRenderingContext2D;
   private readonly terrain = document.createElement('canvas');
+  private readonly cavern = document.createElement('canvas');
+  private readonly caveScale = 7;
   constructor(canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas 2D is unavailable.');
@@ -20,6 +22,20 @@ export class Minimap {
     this.terrain.width = Math.ceil((right - left) * scale);
     this.terrain.height = Math.ceil((south - north) * scale);
     this.drawTerrain();
+    const k = this.caveScale;
+    this.cavern.width = size;
+    this.cavern.height = Math.ceil((caveEntry.at[1] + 6 - caveBackZ) * k);
+    const cave = this.cavern.getContext('2d')!;
+    cave.setTransform(k, 0, 0, k, half, -caveBackZ * k);
+    const wall = caveWallX - caveX;
+    cave.fillStyle = '#717e80';
+    cave.fillRect(wall, caveBackZ, -2 * wall, caveEntry.at[1] + 4 - caveBackZ);
+    cave.fillStyle = '#e9c88b';
+    cave.fillRect(caveOpeningX - caveX, caveOpeningZ - 1, caveWallX - caveOpeningX, 2);
+    cave.fillStyle = '#dfb1c8';
+    for (const { at: [cx, cz] } of caveCrystals) {
+      cave.beginPath(); cave.arc(cx - caveX, cz, 0.21, 0, Math.PI * 2); cave.fill();
+    }
   }
 
   private drawTerrain() {
@@ -75,19 +91,10 @@ export class Minimap {
   }
 
   drawCave(x: number, z: number, facing: number) {
-    const ctx = this.context, ratio = 4.05;
-    ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = '#445260'; ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = '#707b7a'; ctx.fillRect(half - 5.5 * ratio, 17, 11 * ratio, 157);
-    ctx.fillStyle = '#e1b0e6';
-    for (const { at: [cx, cz] } of caveCrystals) {
-      const col = half + (cx - caveX) * ratio, row = 22 + (cz - caveExit[1]) * ratio;
-      ctx.beginPath();
-      ctx.moveTo(col, row - 2.7); ctx.lineTo(col + 2, row); ctx.lineTo(col, row + 2.7); ctx.lineTo(col - 2, row);
-      ctx.closePath(); ctx.fill();
-    }
-    ctx.fillStyle = '#efd99c'; ctx.fillRect(half - 6, 18, 12, 5);
-    const px = half + (x - caveX) * ratio, py = 22 + (z - caveExit[1]) * ratio;
+    const ctx = this.context, k = this.caveScale;
+    ctx.fillStyle = '#394c53'; ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(this.cavern, (caveX - x) * k, half - (z - caveBackZ) * k);
+    const px = half, py = half;
     ctx.save(); ctx.translate(px, py); ctx.rotate(Math.PI - facing);
     ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5);
     ctx.closePath(); ctx.fillStyle = '#fff2cd'; ctx.fill();

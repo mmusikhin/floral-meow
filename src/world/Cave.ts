@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, Color, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial,
+import { AdditiveBlending, Box3, BufferAttribute, Color, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, Object3D, PlaneGeometry, PointLight, Vector2 } from 'three';
 import { caveBackZ, caveCreatureHeight, caveCreatureRadius, caveCreatures, caveCrystals, caveOpeningWidth, caveOpeningX, caveOpeningZ, caveRoomHeight, caveWallX, caveX } from '../content/cave';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
@@ -97,6 +97,47 @@ export class Cave {
       part(rock, 'rock', i % 3 ? 0x65617f : 0x535b78, x, -0.020, z,
         0.62 + (i % 3) * 0.16, 0.068, 0.37, surfaces.stone).rotation.y = i * 1.46;
     }
+    // Overlapping strata turn into a vault above the walkable corridor.
+    const vault = joint(this.root, 'shale-vault');
+    const vaultSections = Array.from({ length: 4 }, () => joint(vault, 'vault-section'));
+    const shelves = joint(this.root, 'lantern-fungi');
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 21; i++) {
+        const z = front - i * 2.92;
+        const wave = Math.sin(i * 1.72 + side);
+        const lip = side < 0 && Math.abs(z - caveOpeningZ) < 4.5;
+        for (let layer = 0; layer < 4; layer++) {
+          if (lip && layer < 2) continue;
+          const x = caveX + side * (6.2 - layer * layer * 0.30);
+          const slab = part(vaultSections[Math.floor(i / 6)], 'leaf', [0x617079, 0x667987, 0x676f89, 0x535e78][layer],
+            x, 0.65 + layer * 2.08 + wave * 0.24, z, 0.96 + layer * 0.48, 1.53, 2.58, surfaces.stone);
+          slab.rotation.x = wave * 0.18;
+        }
+        if (lip || i % 3 === (side > 0 ? 1 : 2)) continue;
+        const y = 1.65 + 0.88 * (1 + wave);
+        for (let j = 0; j < 3; j++) {
+          const size = 0.62 - j * 0.13;
+          const x = caveX + side * (5.16 - Math.sin(i + j) * 0.14);
+          const height = y - j * 0.32;
+          part(shelves, 'leaf', 0x8ac8ba, x, height, z + j * 0.37, size, size * 0.37, size * 0.86);
+          part(shelves, 'leaf', 0xffdfa9, x - side * 0.04, height - size * 0.065, z + j * 0.37,
+            size * 0.99, size * 0.18, size * 0.86);
+          for (let fleck = 0; fleck < 3; fleck++) {
+            part(shelves, 'rock', 0xfff0c4, x - side * size * (0.50 + fleck % 2 * 0.20),
+              height + size * (fleck % 2 ? 0.23 : 0.27), z + j * 0.37 + (fleck - 1) * size * 0.23,
+              size * 0.061, size * 0.027, size * 0.055);
+          }
+        }
+      }
+    }
+    for (const section of vaultSections) {
+      bake(section);
+      section.userData.cameraBounds = new Box3().setFromObject(section);
+      cameraObstacles.add(section);
+    }
+    bake(shelves);
+    const glowCaps = new MeshLambertMaterial({ vertexColors: true, emissive: 0x5c8876, emissiveIntensity: 0.34 });
+    for (const mesh of shelves.children) if (mesh instanceof Mesh) mesh.material = glowCaps;
     bake(rock);
     const passage = cavePassageWalls(physics);
     this.root.add(passage);

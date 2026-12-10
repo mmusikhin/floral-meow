@@ -317,3 +317,103 @@ kbd {
   #modal.dialogue { padding-bottom: 10px; }
   #achievement-notices { top: calc(var(--gutter) + 132px); }
 }
+
+/* Cloth bindings, pressed flowers and warm paper run through the field guide. */
+:root {
+  --ink: #304941; --paper: #fff4dc; --binding: #456b5c; --seam: #cdb791;
+  --petal: #e8a89b; --honey: #f3cb88;
+  --paper-fill: linear-gradient(138deg, #fff8e6 12%, #f6e8cd);
+  --paper-shadow: 0 3px 0 #876e534f, 0 7px 20px #293e3326;
+}
+#start {
+  top: 50%; left: clamp(24px, 6vw, 110px); bottom: auto; translate: 0 -50%;
+  width: clamp(260px, 29vw, 420px); padding: clamp(21px, 3.2vw, 48px) 18px;
+  color: var(--ink); background: var(--paper-fill); border: 2px solid #fff9e8;
+  border-radius: 48% 48% 24px 24px / 18% 18% 24px 24px;
+  box-shadow: inset 0 0 0 4px #f4e3c3, inset 0 0 0 5px var(--seam), var(--paper-shadow);
+}
+.brand { position: static; display: grid; justify-items: center; gap: 7px; }
+.brand h1 { font: bold clamp(51px, 6.6vw, 99px)/.86 Georgia, serif; letter-spacing: -.075em; }
+.brand em { display: block; color: var(--binding); font-weight: normal; }
+.title-sprig { display: flex; align-items: center; gap: 8px; color: #b87062; font: 32px/1 Georgia, serif; }
+.title-sprig i { width: 30px; height: 9px; border-bottom: 2px solid #97a885; border-radius: 50%; rotate: 13deg; }
+.title-sprig i:last-child { scale: -1 1; rotate: -13deg; }
+.start-actions { margin-top: clamp(20px, 3vw, 40px); gap: 10px; }
+#start button { font-size: 15px; padding: 11px 20px; }
+.primary, .ghost, .reward-option, .gear-slot, .icon, .fields select, .fields input {
+  transition: transform 140ms ease-out, background-color 140ms, box-shadow 140ms, border-color 140ms;
+}
+.primary { background: var(--binding); color: #fff6df; border-color: #375748; box-shadow: inset 0 1px #ffffff38, 0 3px #2c493e; }
+.ghost { background: #f3e8cd; border-color: var(--seam); color: var(--ink); box-shadow: 0 2px #c7b18b; }
+#start button:disabled { opacity: .58; box-shadow: none; }
+.objective, .panel, .icon, .npc-label {
+  background: var(--paper-fill); border-color: var(--seam); color: var(--ink); box-shadow: var(--paper-shadow);
+}
+.objective { border-left: 6px solid var(--binding); padding: 12px 16px; border-radius: 5px 16px 16px 5px; }
+.objective-kicker { color: #597466; gap: 6px; }
+.objective-kicker span { color: #aa6659; }
+.objective p { margin-top: 5px; }
+#count, .icon kbd { background: #e8e8d0; color: #405b48; }
+.map-shell { padding: 6px; background: #efe0bb; border: 2px solid #52695a; box-shadow: inset 0 0 0 1px #fcf3df, var(--paper-shadow); }
+.north, #zone { background: var(--paper-fill); color: var(--ink); border: 1px solid var(--seam); }
+#zone { margin-top: -12px; z-index: 1; box-shadow: var(--paper-shadow); }
+.gear-bar { padding: 5px; gap: 4px; background: #39574cea; border-radius: 15px; border: 1px solid #e8d2a4; }
+.gear-slot, .gear-slot.flower-slot { background: #597161; border: 1px solid #98a58a; box-shadow: inset 0 0 0 2px #506857; border-radius: 10px; }
+.gear-slot[aria-pressed=true] { border-color: #f5ca7a; box-shadow: inset 0 0 0 2px #dca765; }
+.gear-slot[aria-pressed=true]::after { content: ''; position: absolute; bottom: 3px; width: 11px; height: 3px; background: #996239; border-radius: 2px; }
+.gear-slot:not(.flower-slot)[data-item=""]::before, .gear-slot:not(.flower-slot):not([data-item])::before {
+  content: ''; position: absolute; width: 6px; height: 6px; border: 1px solid #aeb799; rotate: 45deg; border-radius: 2px;
+}
+.controls, #prompt, #notice { background: #365447f2; color: #fff4dc; border-color: #cfba92; }
+.controls { gap: 8px; }
+#modal:not(.dialogue) { background: #243f387d; }
+.panel { border: 1px solid var(--seam); border-top: 5px solid var(--binding); border-radius: 16px; }
+.panel h2, #speaker { color: #355647; }
+.dialog-card { max-height: 100%; overflow: auto; }
+.speaker { border-bottom: 1px dashed var(--seam); padding-bottom: 10px; }
+.speaker::before { content: '✿'; color: #b26d60; font: 25px/1 Georgia, serif; }
+.reward-option, .catch-specimen { background: #fff6df; border-color: var(--seam); }
+.fields { gap: 0; margin: 15px 0 20px; }
+.fields label { min-height: 36px; border-bottom: 1px dashed #d8c8a9; }
+.fields input, .fields select { accent-color: var(--binding); cursor: pointer; }
+@media (hover: hover) {
+  button:enabled:hover { transform: translateY(-2px); }
+  .primary:enabled:hover { background: #527d66; translate: none; }
+  .ghost:enabled:hover, .icon:enabled:hover, .reward-option:hover { background: #ffe7b6; border-color: #bd9265; }
+  .gear-slot:enabled:hover { box-shadow: inset 0 0 0 2px #f4ce90; }
+  .fields label:hover { color: #815448; }
+}
+button:enabled:active { transform: translateY(1px) scale(.97); }
+#game :is(button,input,select):focus-visible { box-shadow: 0 0 0 2px #fff3da, 0 0 0 5px #ad6850; }
+.panel { animation: field-open 170ms ease-out; }
+@keyframes field-open { from { opacity: .3; transform: translateY(7px); } }
+@media (max-width: 650px) {
+  #start { top: auto; left: 50%; bottom: max(66px, 8%); translate: -50% 0; width: min(335px, 89vw); padding: 16px 14px; border-radius: 24px; }
+  .brand { display: flex; gap: 7px; }
+  .brand h1 { font-size: 39px; }
+  .brand em { display: inline; }
+  .title-sprig { font-size: 24px; }
+  .title-sprig i { display: none; }
+  .start-actions { margin-top: 13px; }
+  .objective { padding: 8px 10px; }
+  .gear-slot { min-width: 40px; }
+  .buttons { gap: 5px; }
+  .icon { min-width: 49px; }
+  .dialog-card .modal-actions { display: grid; }
+  .modal-actions button { white-space: normal; }
+}
+@media (max-height: 450px) and (min-width: 651px) {
+  .brand h1 { font-size: 47px; }
+  #start { padding-block: 18px; }
+  .start-actions { margin-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #game *, #game *::after { animation: none; transition: none; }
+  #game button:enabled:is(:hover,:active) { transform: none; translate: none; }
+}
+
+.title-sprig canvas { width: clamp(52px, 5.2vw, 78px); height: auto; }
+.speaker { align-items: center; }
+.speaker::before { content: none; }
+.speaker canvas { width: 52px; height: 52px; border-radius: 50%; background: #e7e6cc; border: 1px solid var(--seam); }
+@media (max-width: 650px) { .title-sprig canvas { width: 42px; } }

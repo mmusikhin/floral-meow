@@ -14,8 +14,8 @@ const material = new MeshLambertMaterial({ vertexColors: true, map: surfaces.sto
 const cameraSurface = new MeshBasicMaterial({ side: DoubleSide });
 type Ring = { outline: ReturnType<typeof terraceOutline>; y: number };
 
-const stone = new Color(0xada291), slate = new Color(0x78838d), seam = new Color(0x777481);
-const moss = new Color(0x91a648), bareTop = new Color(0xddc4a0);
+const stone = new Color(0xc0a895), slate = new Color(0x9194a2), seam = new Color(0x857a86);
+const moss = new Color(0x91aa78), bareTop = new Color(0xe4cba9);
 const summitTint = 0xd0bb97;
 
 function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, camera: Group) {

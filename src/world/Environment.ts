@@ -30,8 +30,8 @@ function instances(root: Group, geometry: BufferGeometry, entries: Instance[], m
 }
 
 const groundMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.meadow });
-const meadowDark = new Color(0x759c45), meadowLight = new Color(0xd0d96b);
-const gladeGreen = new Color(0x91b365);
+const meadowDark = new Color(0x65976c), meadowLight = new Color(0xc3cf83);
+const gladeGreen = new Color(0x86b084);
 
 function meadowTint(x: number, z: number) {
   const broad = tileNoise(x / 1430, z / 1430, 103);
@@ -81,7 +81,7 @@ trailMaterial.onBeforeCompile = shader => {
     diffuseColor.a = clamp(diffuseColor.a + (sampledDiffuseColor.r - 0.67) * fringe * 0.55, 0.0, 1.0);
   `);
 };
-const trailSand = new Color(0xf5c78b), trailEdge = new Color(0xc79f6a);
+const trailSand = new Color(0xf1cda0), trailEdge = new Color(0xc8ad82);
 export type VegetationExclusion = (x: number, z: number, footprint: number, elevation?: number) => boolean;
 
 export function trail(root: Group, points: readonly Point[]) {
@@ -219,8 +219,8 @@ const grassRadius = horizontalRadius(grassGeometry) + 0.011; // Wind displacemen
 const maxGrassScale = 1.05;
 const flowerRadius = 0.056 + 0.067;
 const flowerClearance = 0.03;
-const grassTints = [0x7d9d3e, 0x8aab47, 0xb7c94d, 0x709646, 0x9fba55];
-const wildflowerTints = [0xfff8df, 0xfff5dc, 0xffefd7, 0xf3bacc];
+const grassTints = [0x7b9f61, 0x8fad69, 0xb3c67d, 0x769b71, 0x9cb36c];
+const wildflowerTints = [0xffefd3, 0xfff6df, 0xffddd0, 0xe9bcc4];
 
 type AddTrunk = (x: number, z: number, radius: number, height: number) => void;
 
@@ -267,7 +267,7 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
     }
     return dry[0][0];
   };
-  const amount = Math.round((right - left) * length * density);
+  const amount = Math.round((right - left) * length * density * 0.81);
   for (let i = 0; i < amount; i++) {
     const x = left + rand() * (right - left), z = positionZ(rand() * length);
     const patch = tileNoise((x + z * 0.37) / 775, z / 775, 137, 119);
@@ -278,7 +278,7 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
       grassTints[Math.floor(rand() * grassTints.length)]];
     if (!excluded(x, z, s * grassRadius)) blades.push(tuft);
     if (i % 6 !== 0) continue;
-    const h = 0.23 + rand() * 0.24, bearing = rand() * Math.PI * 2;
+    const h = 0.15 + rand() * 0.19, bearing = rand() * Math.PI * 2;
     const tint = wildflowerTints[Math.floor(rand() * wildflowerTints.length)];
     if (Math.min(x - left, right - x, z - north, south - z) < boundaryMargin
       || excluded(x, z, flowerRadius) || nearFlower(x, z, flowerRadius)) continue;
@@ -313,12 +313,13 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
   });
 }
 
-export const horizonColor = 0xa6cfdc;
+export const horizonColor = 0xf3dbbb;
 const skyMaterial = new ShaderMaterial({
   side: BackSide, depthWrite: false, depthTest: false, toneMapped: false,
   uniforms: {
-    horizon: { value: new Color(horizonColor) }, zenith: { value: new Color(0x68b4ed) },
-    sunlight: { value: new Color(0xffe6bc) },
+    horizon: { value: new Color(horizonColor) }, zenith: { value: new Color(0x87c9d5) },
+    sunlight: { value: new Color(0xffdfac) }, hills: { value: new Color(0xb3c8b7) },
+    foothills: { value: new Color(0x96b4a3) },
   },
   vertexShader: `
     varying vec3 direction;
@@ -330,13 +331,20 @@ const skyMaterial = new ShaderMaterial({
   `,
   fragmentShader: `
     uniform vec3 horizon;
-    uniform vec3 zenith, sunlight;
+    uniform vec3 zenith, sunlight, hills, foothills;
     varying vec3 direction;
     void main() {
       vec3 ray = normalize(direction);
-      vec3 sky = mix(horizon, zenith, smoothstep(-0.06, 0.54, ray.y));
-      float glow = pow(max(0.0, dot(ray, normalize(vec3(-0.55, 0.65, 0.38)))), 5.0);
-      gl_FragColor = vec4(mix(sky, sunlight, glow * 0.25), 1.0);
+      vec3 sky = mix(horizon, zenith, smoothstep(-0.03, 0.49, ray.y));
+      float glow = pow(max(0.0, dot(ray, normalize(vec3(-0.68, 0.32, 0.51)))), 9.0);
+      sky = mix(sky, sunlight, glow * 0.65);
+      // Closed silhouettes in direction space stay on the horizon as the meadow streams.
+      float a = atan(ray.x, ray.z);
+      float farRidge = 0.102 + 0.044 * sin(3.0*a + 0.8) + 0.023 * cos(8.0*a) + 0.012 * sin(14.0*a);
+      float nearRidge = 0.048 + 0.023 * sin(5.0*a - 0.7) + 0.016 * cos(9.0*a);
+      sky = mix(hills, sky, smoothstep(farRidge - 0.003, farRidge + 0.003, ray.y));
+      sky = mix(foothills, sky, smoothstep(nearRidge - 0.003, nearRidge + 0.003, ray.y));
+      gl_FragColor = vec4(sky, 1.0);
       #include <colorspace_fragment>
     }
   `,
@@ -364,7 +372,7 @@ export function scenery(root: Group) {
 
 const shadowGeometry = new PlaneGeometry(2, 2);
 const shadowMaterial = new MeshBasicMaterial({
-  color: 0x354450, alphaMap: softMask, transparent: true, opacity: 0.40,
+  color: 0x455754, alphaMap: softMask, transparent: true, opacity: 0.43,
   depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
 });
 export function shadow(x: number, z: number, sx: number, sz: number) {
@@ -374,15 +382,15 @@ export function shadow(x: number, z: number, sx: number, sz: number) {
 }
 const shadeGeometry = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 const dappleMaterial = new MeshBasicMaterial({
-  color: 0x3c5451, alphaMap: canopyShadow, transparent: true, opacity: 0.53, depthWrite: false,
+  color: 0x496b63, alphaMap: canopyShadow, transparent: true, opacity: 0.45, depthWrite: false,
 });
 
 const shorelineMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.meadow });
 const waterUniforms = UniformsUtils.merge([UniformsLib.fog, {
   riverNorth: { value: water.north }, riverSouth: { value: water.south },
-  deep: { value: new Color(0x157aa8) }, shallow: { value: new Color(0x65bfbb) },
-  crest: { value: new Color(0xc0e5f2) }, foam: { value: new Color(0xfaf3e3) },
-  reflection: { value: new Color(0x7ec5e5) },
+  deep: { value: new Color(0x368a91) }, shallow: { value: new Color(0x88c7ae) },
+  crest: { value: new Color(0xc8e6d3) }, foam: { value: new Color(0xfff2d4) },
+  reflection: { value: new Color(0xaccfc7) },
   flow: { value: 0 }, detail: { value: 0 }, ripples: { value: null },
 }]);
 waterUniforms.ripples.value = surfaces.water;
@@ -487,6 +495,27 @@ const stoneFoam = new MeshBasicMaterial({
 });
 export function riverSurface(root: Group, left: number, right: number) {
   waterPlane(root, left, right, water.north, water.south);
+  const reeds: Instance[] = [], heads: Instance[] = [], pads: Instance[] = [];
+  const rand = random(8107);
+  for (const side of [-1, 1]) {
+    const bank = side > 0 ? water.north : water.south;
+    for (let x = left + 3; x < right - 2; x += 4 + rand() * 6) {
+      if (Math.abs(x) < 3.6) continue;
+      for (let i = 0; i < 7; i++) {
+        const rx = x + rand() * 1.4, rz = bank + side * (0.32 + rand() * 0.55);
+        const h = 0.64 + rand() * 0.52, angle = rand() * 6.28;
+        reeds.push([rx, water.surface + h / 2, rz, 0.018, h, 0.018, angle, 0x889768]);
+        heads.push([rx, water.surface + h, rz, 0.045, 0.14, 0.045, angle, 0xb47c50]);
+        if (i % 2 === 0) {
+          const size = 0.12 + rand() * 0.16;
+          pads.push([rx, water.surface + 0.014 + i * 0.001, rz + side * (0.55 + rand()), size, 1, size, angle, i % 4 ? 0x92b792 : 0x77a991]);
+        }
+      }
+    }
+  }
+  instances(root, flowerStem, reeds);
+  instances(root, shapes.leaf, heads);
+  instances(root, new CircleGeometry(1, 13, 0.18, 5.94).rotateX(-Math.PI / 2), pads);
   const points: number[] = [], tones: number[] = [], triangles: number[] = [];
   const rings = new Map<string, { start: number; end: number; opacity: number }>();
   const pearl = new Color(0xe7f5ee), wash = new Color(0x96dce5);
@@ -562,24 +591,27 @@ const broadleafTrunk = forkedTrunk(3.2, 0.34);
 const birchTrunk = forkedTrunk(3.05, 0.35);
 function broadleafCrown(sides: number, rings: number) {
   return sculptSphere(sides, rings, (x, y, z) => {
-    const swell = 1 + 0.093 * Math.sin(x * 4 + y * 2.6 + z * 3) + 0.05 * Math.cos(z * 5 - x * 3);
-    return [x * swell + y * 0.09, y * swell + 0.06 * x, z * swell];
+    const scallop = Math.cos(5 * Math.atan2(z, x) + y * 2) * (1 - y * y);
+    const swell = 1 + scallop * 0.11 + 0.07 * Math.cos(z * 5 - x * 3) - y * 0.07;
+    return [x * swell + y * 0.09, y * (0.97 + 0.06 * x) + scallop * 0.08, z * swell];
   });
 }
 const treeLeaves = broadleafCrown(12, 6), wildLeaves = broadleafCrown(8, 4);
 const cloudPuff = new SphereGeometry(1, 9, 5);
 const cloudMaterial = new MeshLambertMaterial({ emissive: 0xc3d2e8, emissiveIntensity: 0.31, fog: false });
 const pineCrown = new LatheGeometry([
-  new Vector2(0, -0.51), new Vector2(0.68, -0.58), new Vector2(1, -0.40),
-  new Vector2(0.92, -0.20), new Vector2(0.52, 0.30), new Vector2(0.21, 0.76), new Vector2(0, 1.04),
-], 8);
+  new Vector2(0, -0.45), new Vector2(0.68, -0.52), new Vector2(1, -0.35),
+  new Vector2(0.90, -0.12), new Vector2(0.58, 0.26), new Vector2(0.23, 0.71), new Vector2(0, 0.91),
+], 10);
 const pinePositions = pineCrown.getAttribute('position');
 for (let i = 0; i < pinePositions.count; i++) {
   const x = pinePositions.getX(i), y = pinePositions.getY(i), z = pinePositions.getZ(i);
   const radius = Math.hypot(x, z);
   const twist = Math.sin(Math.atan2(z, x) * 3 + y * 2);
-  pinePositions.setXYZ(i, x * (1 + twist * 0.1) + y * 0.16, y + radius * (0.091 * twist + 0.07 * x), z);
+  const skirt = Math.cos(Math.atan2(z, x) * 5) * radius;
+  pinePositions.setXYZ(i, x * (1 + twist * 0.08) + y * 0.13, y + radius * (0.08 * twist + 0.06 * x) - skirt * 0.11, z);
 }
+smoothWrappedNormals(pineCrown, 6, 10);
 const shrubCrown = sculptSphere(8, 4, (x, y, z) =>
   [x * (1 + 0.1 * y) + 0.2 * y, Math.max(y, -0.53) + 0.13 * x, z * (1 + x * 0.16)]);
 const foliageMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.canopy });
@@ -588,7 +620,7 @@ for (const geometry of [treeLeaves, wildLeaves, pineCrown, shrubCrown]) {
   projectSurface(geometry);
   const positions = geometry.getAttribute('position');
   const tones = new Float32Array(positions.count * 3);
-  const underside = new Color(0xc0caca), crown = new Color(0xfff7c1);
+  const underside = new Color(0xb4c9c4), crown = new Color(0xfff4cd);
   for (let i = 0; i < positions.count; i++) {
     const height = positions.getY(i), wash = 0.08 * Math.sin(positions.getX(i) * 5 + positions.getZ(i) * 4);
     color.copy(underside).lerp(crown, smooth(height + wash, -0.78, 0.67)).toArray(tones, i * 3);
@@ -597,10 +629,10 @@ for (const geometry of [treeLeaves, wildLeaves, pineCrown, shrubCrown]) {
 }
 const shrubRadius = horizontalRadius(shrubCrown);
 const crownColors = {
-  oak: [0xa8bc50, 0x83a34a, 0x97b449, 0x88aa49],
-  birch: [0xc1cc66, 0x9cb453, 0xadc15e, 0x99b55f],
-  cherry: [0xf3b5b5, 0xdc909f, 0xf1a9ad, 0xe098a7],
-  pine: [0x4d8460, 0x608f60, 0x75a273],
+  oak: [0xabbd76, 0x7ca26f, 0xa1b574, 0x90ad73],
+  birch: [0xd6c97b, 0xafb570, 0xccbf78, 0xb9be83],
+  cherry: [0xf3b6af, 0xd895a7, 0xf3c4b8, 0xe7a6ab],
+  pine: [0x528876, 0x71a284, 0x8eb58c],
 } as const;
 
 export function forestTrees(root: Group, trees: readonly Point[], rand: () => number, wild: boolean, addTrunk: AddTrunk,

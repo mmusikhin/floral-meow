@@ -10,7 +10,7 @@ import { joint, paint, part, sculptSphere } from './Models';
 import { softMask, surfaces } from './Textures';
 import { projectSurface, smoothWrappedNormals } from './SurfaceGeometry';
 
-const droopingPetal = sculptSphere(16, 12, (x, y, z) => {
+const droopingPetal = sculptSphere(12, 8, (x, y, z) => {
   const t = (1 - y) / 2;
   const travel = t * 1.51, tangent = 0.58 * 1.51 * Math.cos(travel);
   const thickness = z * 0.105 / Math.hypot(0.55, tangent);
@@ -45,8 +45,8 @@ const hood = mergeGeometries(petals)!;
 petals.forEach(petal => petal.dispose());
 droopingPetal.dispose();
 
-const leaf = sculptSphere(13, 9, (x, y, z) => [x * (0.86 - z * 0.27), y + (1 - z * z) * 0.48 - z * 0.23, z]);
-const seed = sculptSphere(13, 9, (x, y, z) => [x * (0.79 + y * 0.39), y, z * (0.8 + y * 0.21) + y * y * 0.30]);
+const leaf = sculptSphere(10, 6, (x, y, z) => [x * (0.86 - z * 0.27), y + (1 - z * z) * 0.48 - z * 0.23, z]);
+const seed = sculptSphere(10, 7, (x, y, z) => [x * (0.79 + y * 0.39), y, z * (0.8 + y * 0.21) + y * y * 0.30]);
 const fang = sculptSphere(10, 7, (x, y, z) => [x * (0.70 + y * 0.44), y, z + 0.27 * y * y]);
 const face = sculptSphere(18, 12, (x, y, z) => [
   x * (1 + 0.10 * y), y, z * (z > 0 ? 1 - 0.60 * Math.max(0, -y) ** 0.74 : 1),
