@@ -1,6 +1,7 @@
 import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, Object3D, PlaneGeometry, PointLight, Vector2 } from 'three';
-import { caveBackZ, caveCreatureHeight, caveCreatureRadius, caveCreatures, caveCrystals, caveOpeningWidth, caveOpeningX, caveOpeningZ, caveRoomHeight, caveWallX, caveX } from '../content/cave';
+import { caveBackZ, caveCreatureHeight, caveCreatureRadius, caveCreatures, caveCrystals, caveEndDepth, caveFrontZ,
+  caveOpeningWidth, caveOpeningX, caveOpeningZ, caveRoomHeight, caveWallX, caveX } from '../content/cave';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import type { CaveChallenge } from '../systems/CaveChallenge';
 import { CaveBloom } from './CaveBloom';
@@ -51,6 +52,42 @@ function warmPool(x: number, z: number) {
   );
 }
 
+function stoneSurface(positions: number[], uv: number[], colors: number[], indices: number[], name: string) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
+  geometry.setIndex(indices); geometry.computeVertexNormals();
+  const wall = new Mesh(geometry, rockMaterial);
+  wall.name = name;
+  wall.userData.cameraBounds = new Box3().setFromObject(wall);
+  return wall;
+}
+
+function caveEnd(z: number, inward: number) {
+  const positions: number[] = [], colors: number[] = [], uv: number[] = [], indices: number[] = [];
+  const columns = 15, rows = 11;
+  for (let row = 0; row <= rows; row++) for (let col = 0; col <= columns; col++) {
+    const seed = col * 2.67 + row * 1.51 + inward * 0.74;
+    const x = (col / columns - 0.5) * 11.6 + Math.sin(seed) * 0.22;
+    const baseY = (row / rows) * (caveRoomHeight + 0.4) - 0.10;
+    const y = baseY + Math.sin(seed + 0.74) * 0.24 * smooth(baseY, 0, 1.15);
+    const spine = Math.sin(x * 1.52 + y * 0.67 + inward) * Math.cos(y * 1.3 - x * 0.47);
+    const rim = smooth(Math.abs(x - 0.23 * y), 2.0, 5.2);
+    const relief = (0.25 + 0.39 * rim + 0.31 * spine) * (0.23 + 0.77 * smooth(y, 0.6, 3.2));
+    positions.push(caveX + x, y, z + inward * (0.06 + relief));
+    uv.push((x + y * 0.36) / 4.1, (y - x * 0.16 + spine * 0.28) / 3.7);
+    tint.copy(coolStone).lerp(amberStone, warmPool(x, z) * 0.84);
+    tint.lerp(shadowStone, 0.22 + 0.12 * spine + 0.22 * smooth(y, 0.7, 6.5));
+    colors.push(tint.r, tint.g, tint.b);
+    if (!row || !col) continue;
+    const b = row * (columns + 1) + col, a = b - columns - 1;
+    if ((row + col) % 2) indices.push(a - 1, a, b, a - 1, b, b - 1);
+    else indices.push(a - 1, a, b - 1, a, b, b - 1);
+  }
+  return stoneSurface(positions, uv, colors, indices, 'vault-end-wall');
+}
+
 function archSection(stations: number[]) {
   // Near-vertical at paw height, with a tighter silhouette in the upper half.
   const profile = [[-5.39, -0.07], [-5.37, 1.32], [-5.29, 2.66], [-4.84, 3.80], [-3.95, 4.86],
@@ -75,15 +112,7 @@ function archSection(stations: number[]) {
       else indices.push(a - 1, a, b - 1, a, b, b - 1);
     }
   }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
-  geometry.setIndex(indices); geometry.computeVertexNormals();
-  const wall = new Mesh(geometry, rockMaterial);
-  wall.name = 'vault-section';
-  wall.userData.cameraBounds = new Box3().setFromObject(wall);
-  return wall;
+  return stoneSurface(positions, uv, colors, indices, 'vault-section');
 }
 
 function caveFloor(west: number, east: number, middle: number, length: number) {
@@ -119,27 +148,27 @@ export class Cave {
   constructor(physics: PhysicsWorld, cameraObstacles: Set<Object3D>) {
     this.root.name = 'hush-cave';
     this.root.visible = false;
-    const rock = joint(this.root, 'limestone');
-    const box = (x: number, y: number, z: number, w: number, h: number, d: number, tint: number) => {
-      part(rock, 'box', tint, x, y, z, w, h, d, surfaces.stone);
-      physics.box(x, y, z, w, h, d);
-    };
-    const front = 10.7, length = front - caveBackZ + 1.3, middle = (front + caveBackZ) / 2;
+    const front = caveFrontZ, length = front - caveBackZ + 1.3, middle = (front + caveBackZ) / 2;
     const westFloor = caveOpeningX - 0.65, eastFloor = caveX + 6.75, wallHeight = caveRoomHeight + 0.14;
     physics.box((westFloor + eastFloor) / 2, -0.28, middle, eastFloor - westFloor, 0.56, length);
     this.root.add(caveFloor(westFloor, eastFloor, middle, length));
-    box(caveX, caveRoomHeight + 0.37, middle, 17.0, 0.74, length, 0x414665);
-    box(caveX, wallHeight / 2, front, 15, wallHeight, 1.2, 0x475371);
-    box(caveX, wallHeight / 2, caveBackZ, 14.6, wallHeight, 1.2, 0x625e7d);
+    physics.box(caveX, caveRoomHeight + 0.37, middle, 17.0, 0.74, length);
+    physics.box(caveX, wallHeight / 2, front, 15, wallHeight, caveEndDepth);
+    physics.box(caveX, wallHeight / 2, caveBackZ, 14.6, wallHeight, caveEndDepth);
     const halfWall = 1.05;
-    const wall = (x: number, from: number, to: number, tint: number) =>
-      box(x, wallHeight / 2, (from + to) / 2, halfWall * 2, wallHeight, to - from + 0.06, tint);
-    wall(2 * caveX - caveWallX + halfWall, caveBackZ, front, 0x475170);
-    wall(caveWallX - halfWall, caveBackZ, caveOpeningZ - caveOpeningWidth / 2, 0x575070);
-    wall(caveWallX - halfWall, caveOpeningZ + caveOpeningWidth / 2, front, 0x535475);
+    const wall = (x: number, from: number, to: number) =>
+      physics.box(x, wallHeight / 2, (from + to) / 2, halfWall * 2, wallHeight, to - from + 0.06);
+    wall(2 * caveX - caveWallX + halfWall, caveBackZ, front);
+    wall(caveWallX - halfWall, caveBackZ, apertureMin);
+    wall(caveWallX - halfWall, apertureMax, front);
     const stations = [caveBackZ, apertureMin, apertureMax, front,
       ...Array.from({ length: 40 }, (_, i) => caveBackZ + 0.94 + i * 1.49)].sort((a, b) => a - b);
     const vault = joint(this.root, 'shale-vault');
+    for (const [end, inward] of [[front, -1], [caveBackZ, 1]]) {
+      const rock = caveEnd(end + inward * caveEndDepth / 2, inward);
+      vault.add(rock);
+      cameraObstacles.add(rock);
+    }
     for (let i = 0; i < stations.length - 1; i += 9) {
       const wall = archSection(stations.slice(i, i + 10));
       vault.add(wall);
@@ -174,10 +203,9 @@ export class Cave {
       }
     }
     bake(deposits); bake(fungi);
-    bake(rock);
     const passage = cavePassageWalls(physics);
     this.root.add(passage);
-    for (const obstacle of [rock, passage, this.portal.mesh]) cameraObstacles.add(obstacle);
+    for (const obstacle of [passage, this.portal.mesh]) cameraObstacles.add(obstacle);
 
     const daylight = new PointLight(0xffdbbd, 23, 15, 1.8);
     daylight.position.set(caveOpeningX - 0.2, 2.3, caveOpeningZ);

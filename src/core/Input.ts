@@ -23,7 +23,7 @@ export class Input {
   constructor(readonly surface: HTMLCanvasElement, onShortcut: (code: string) => boolean, immediateClick: () => boolean) {
     window.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (this.enabled && event.code === shortcuts.pause && !event.shiftKey) {
+      if (event.code === shortcuts.pause) {
         event.preventDefault();
         if (!event.repeat) onShortcut(event.code);
         return;

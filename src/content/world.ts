@@ -4,6 +4,12 @@ import { caveEntry, caveMouth } from './cave';
 import type { SnapflowerSeed } from '../systems/Snapflower';
 
 export const water = { north: -60.5, south: -27.1, surface: -0.27 };
+export const pipGarden = {
+  beds: [[11.7, -24.35], [17.1, -24.35]],
+  width: 4.4, depth: 1.6,
+  wateringCan: [14.2, -23.02],
+  grassBounds: [8.4, 21.3, -26.75, -13.15],
+} as const;
 export const worldBounds = [-18, 78, -94, 34] as const;
 export const start: Checkpoint = { id: 'river-start', at: [0.1, -15.6], facing: Math.PI + 0.32, radius: 0 };
 export const nearBank: Checkpoint = { id: 'near-bank', at: [0, -25.55], facing: Math.PI, radius: 2.6 };

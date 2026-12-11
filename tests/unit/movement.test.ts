@@ -15,7 +15,7 @@ import { FishingVisual } from '../../src/world/FishingVisual';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
 import { clearsCedarPeak, insideSummitOpening, ledges, mountainLaunch, summit } from '../../src/content/mountain';
 import { nearestTarget } from '../../src/systems/Interaction';
-import { checkpoints, flowers as questFlowers, glade, gladeEntry, mountain, npcs, quests, river, water, worldBounds } from '../../src/content/world';
+import { checkpoints, flowers as questFlowers, glade, gladeEntry, mountain, npcs, pipGarden, quests, river, water, worldBounds } from '../../src/content/world';
 import { cameraConfig, movement, STEP, tripDuration, tripTiming } from '../../src/game/GameConfig';
 import { caveRoute } from '../shared/caveRoute';
 
@@ -660,7 +660,8 @@ describe('world collision and platforming', () => {
       const [bx, bz] = outline[(i + 1) % outline.length];
       return az * bz < 0 ? [(ax + (bx - ax) * az / (az - bz)) * stoneTopScale] : [];
     }));
-    const bed: Point = [glade.npcs[0].at[0] - 2.4 + 2.2, glade.npcs[0].at[1] + 3];
+    const [bedX, bedZ] = pipGarden.beds[0];
+    const bed: Point = [bedX + pipGarden.width / 2, bedZ];
     for (const [x, y, z] of [
       [stone.at[0] + edge + 0.055, stone.size[1], stone.at[1]],
       [bed[0] + 0.055, 0.34, bed[1]],

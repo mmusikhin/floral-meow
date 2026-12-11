@@ -302,8 +302,9 @@ export class Game {
   }
   private handleShortcut(code: string) {
     const modal = this.ui.modal;
-    if (code === shortcuts.pause && this.started && modal === 'none') {
-      this.pause();
+    if (code === shortcuts.pause) {
+      if (modal === 'pause') this.close(true);
+      else if (modal === 'none') this.pause();
       return true;
     }
     if (this.summitFall || modal === 'none' || modal === 'reward') return false;

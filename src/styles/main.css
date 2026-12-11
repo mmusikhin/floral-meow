@@ -384,7 +384,6 @@ kbd {
   .fields label:hover { color: #815448; }
 }
 button:enabled:active { transform: translateY(1px) scale(.97); }
-#game :is(button,input,select):focus-visible { box-shadow: 0 0 0 2px #fff3da, 0 0 0 5px #ad6850; }
 .panel { animation: field-open 170ms ease-out; }
 @keyframes field-open { from { opacity: .3; transform: translateY(7px); } }
 @media (max-width: 650px) {

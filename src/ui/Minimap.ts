@@ -1,8 +1,8 @@
 import type { FlowerKind, Point } from '../content/types';
 import { stoneOutline } from '../content/stoneShapes';
-import { caveBackZ, caveCrystals, caveEntry, caveOpeningX, caveOpeningZ, caveWallX, caveX } from '../content/cave';
+import { caveBackZ, caveCrystals, caveEndDepth, caveFrontZ, caveOpeningX, caveOpeningZ, caveWallX, caveX } from '../content/cave';
 import { ledges, peakRings, terraceOutline } from '../content/mountain';
-import { glade, mountain, water, worldBounds, zones } from '../content/world';
+import { glade, mountain, pipGarden, water, worldBounds, zones } from '../content/world';
 
 export interface Marker { at: Point; type: 'npc' | FlowerKind | 'danger' | 'spent' }
 const size = 192, half = size / 2, scale = 6.3;
@@ -24,12 +24,12 @@ export class Minimap {
     this.drawTerrain();
     const k = this.caveScale;
     this.cavern.width = size;
-    this.cavern.height = Math.ceil((caveEntry.at[1] + 6 - caveBackZ) * k);
+    this.cavern.height = Math.ceil((caveFrontZ - caveBackZ) * k);
     const cave = this.cavern.getContext('2d')!;
     cave.setTransform(k, 0, 0, k, half, -caveBackZ * k);
     const wall = caveWallX - caveX;
     cave.fillStyle = '#717e80';
-    cave.fillRect(wall, caveBackZ, -2 * wall, caveEntry.at[1] + 4 - caveBackZ);
+    cave.fillRect(wall, caveBackZ + caveEndDepth / 2, -2 * wall, caveFrontZ - caveBackZ - caveEndDepth);
     cave.fillStyle = '#e9c88b';
     cave.fillRect(caveOpeningX - caveX, caveOpeningZ - 1, caveWallX - caveOpeningX, 2);
     cave.fillStyle = '#dfb1c8';
@@ -87,7 +87,11 @@ export class Minimap {
         ctx.fill();
       }
     }
-
+    const { beds, width, depth } = pipGarden;
+    for (const [x, z] of beds) {
+      ctx.fillStyle = '#b59268'; ctx.fillRect(x - width / 2, z - depth / 2, width, depth);
+      ctx.fillStyle = '#829453'; ctx.fillRect(x - width / 2 + 0.17, z - depth / 2 + 0.17, width - 0.34, depth - 0.34);
+    }
   }
 
   drawCave(x: number, z: number, facing: number) {

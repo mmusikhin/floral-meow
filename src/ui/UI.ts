@@ -129,14 +129,6 @@ export class UI {
     root.addEventListener('change', event => {
       if (event.target instanceof HTMLElement && event.target.matches('[data-setting]')) controlSound();
     });
-    this.modalRoot.addEventListener('keydown', event => {
-      if (event.key !== 'Tab') return;
-      const controls = [...this.modalRoot.querySelectorAll<HTMLElement>('button,input,select,[tabindex="0"]')]
-        .filter(control => !control.matches(':disabled') && control.getClientRects().length > 0);
-      const first = controls[0], last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first) { last?.focus(); event.preventDefault(); }
-      if (!event.shiftKey && document.activeElement === last) { first?.focus(); event.preventDefault(); }
-    });
   }
 
   started(value: boolean) {

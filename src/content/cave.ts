@@ -4,6 +4,8 @@ import { mountainCaveFacing, mountainCaveOpening } from './mountain';
 export const caveX = 1200;
 export const caveEntry: Checkpoint = { id: 'cave-entry', at: [caveX, 6], facing: Math.PI, radius: 0, cameraPitch: 0.22 };
 export const caveBackZ = -49.55;
+export const caveFrontZ = 10.7;
+export const caveEndDepth = 1.2;
 export const caveRoomHeight = 7.6;
 export const caveWallX = caveX - 5.40;
 export const cavePassageDepth = 1.68;

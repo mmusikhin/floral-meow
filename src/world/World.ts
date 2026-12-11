@@ -10,7 +10,7 @@ import { cedarPeak } from './Mountain';
 import { clearsCedarPeak } from '../content/mountain';
 import type { Collider } from '@dimforge/rapier3d-compat';
 import type { Object3D, PerspectiveCamera, WebGLRenderer } from 'three';
-import { contains, glade, hungryPlants, mountain, river, water, worldBounds, zones } from '../content/world';
+import { contains, glade, hungryPlants, mountain, pipGarden, river, water, worldBounds, zones } from '../content/world';
 import type { Obstacle, Point } from '../content/types';
 import type { Resources } from '../core/Resources';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
@@ -31,9 +31,6 @@ import { stoneFootprintArea } from '../content/stoneShapes';
 const daylight = { sky: 0xe7f3ff, bounce: 0xb4c6d3, ambient: 1.53, sun: 2.08, near: 22, far: 83 };
 const wildflowerScale = 1.18;
 const markerRadius = 0.74;
-const pipAt = glade.npcs.find(npc => npc.id === 'pip')!.at;
-const gardenAt: Point = [pipAt[0] - 2.4, pipAt[1]];
-const bedWidth = 4.4, bedDepth = 1.6, bedOffsets = [3.0, 5.6];
 const stoneSinkDuration = 1;
 const stoneRiseDuration = 1.20;
 const stoneSinkCurve = 1.45;
@@ -83,6 +80,7 @@ export class World {
       ...zone.checkpoints.filter(checkpoint => checkpoint.radius > 0).map(({ at, elevation = 0 }) => ({ at, elevation, radius: markerRadius })),
     ]);
     clearings.push(...hungryPlants.map(({ at }) => ({ at, elevation: 0, radius: 0.98 })));
+    clearings.push({ at: pipGarden.wateringCan, elevation: 0, radius: 0.42 });
     const [west, east, north, south] = worldBounds;
     const excludesVegetation: VegetationExclusion = (x, z, footprint, elevation = 0) => {
       const reach = footprint + 0.035;
@@ -92,9 +90,9 @@ export class World {
         && (x - spot.at[0]) ** 2 + (z - spot.at[1]) ** 2 <= (spot.radius + reach) ** 2)) return true;
       if (elevation !== 0) return false;
       if (paths.some(path => path(x, z, footprint))) return true;
-      const dx = Math.max(0, Math.abs(x - gardenAt[0]) - bedWidth / 2);
-      return dx <= reach && bedOffsets.some(offset => {
-        const dz = Math.max(0, Math.abs(z - gardenAt[1] - offset) - bedDepth / 2);
+      return pipGarden.beds.some(([bx, bz]) => {
+        const dx = Math.max(0, Math.abs(x - bx) - pipGarden.width / 2);
+        const dz = Math.max(0, Math.abs(z - bz) - pipGarden.depth / 2);
         return dx * dx + dz * dz <= reach * reach;
       });
     };
@@ -257,13 +255,13 @@ export class World {
   }
 
   private garden() {
-    const [x, z] = gardenAt;
-    const garden = joint(this.root, 'pip-garden', x, 0, z);
-    const width = bedWidth, depth = bedDepth, height = 0.34, plank = 0.12, soilHeight = 0.28;
+    const garden = joint(this.root, 'pip-garden');
+    const { width, depth } = pipGarden;
+    const height = 0.34, plank = 0.12, soilHeight = 0.28;
     const soilGeometry = new PlaneGeometry(width - 2 * plank, depth - 2 * plank).rotateX(-Math.PI / 2);
     const soilMaterial = paint(0x9f7b5e, surfaces.path);
-    for (const [row, offset] of bedOffsets.entries()) {
-      const bed = joint(garden, 'raised-bed', 0, 0, offset);
+    for (const [row, [x, z]] of pipGarden.beds.entries()) {
+      const bed = joint(garden, 'raised-bed', x, 0, z);
       const soil = new Mesh(soilGeometry, soilMaterial);
       soil.name = 'bed-soil';
       soil.position.y = soilHeight;
@@ -272,7 +270,7 @@ export class World {
         part(bed, 'box', 0xc8a581, 0, height / 2, side * (depth - plank) / 2, width, height, plank, surfaces.wood);
         part(bed, 'box', 0xb8926e, side * (width - plank) / 2, height / 2, 0, plank, height, depth - 2 * plank, surfaces.wood);
       }
-      this.physics.box(garden.position.x, height / 2, z + offset, width, height, depth);
+      this.physics.box(x, height / 2, z, width, height, depth);
       bake(bed);
       for (let i = 0; i < 10; i++) {
         const plant = flowerModel((i + row) % 3 ? 'blue' : 'yellow');
@@ -282,7 +280,8 @@ export class World {
         bed.add(plant);
       }
     }
-    const can = joint(garden, 'watering-can', -2.63, 0, 3.3);
+    const [canX, canZ] = pipGarden.wateringCan;
+    const can = joint(garden, 'watering-can', canX, 0, canZ);
     can.scale.setScalar(1.55);
     part(can, 'cylinder', 0x87aeb0, 0, 0.126, 0, 0.137, 0.252, 0.137);
     part(can, 'cylinder', 0x517d84, 0, 0.249, 0, 0.104, 0.012, 0.104);
@@ -290,7 +289,6 @@ export class World {
     part(can, 'cylinder', 0x6e9aa1, 0.166, 0.156, 0, 0.036, 0.194, 0.036).rotation.z = -1.03;
     part(can, 'cylinder', 0x9abcc0, 0.243, 0.21, 0, 0.058, 0.042, 0.058).rotation.z = -1.03;
     part(can, 'ring', 0x70a2a8, -0.138, 0.155, 0, 0.102, 0.091, 0.095);
-    const canX = garden.position.x + can.position.x, canZ = z + can.position.z;
     this.physics.characterBody(canX, canZ, 0.22, 0.54);
     this.physics.box(canX + 0.29, 0.28, canZ, 0.35, 0.23, 0.15, 'barrier');
     bake(can);

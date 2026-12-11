@@ -3,10 +3,10 @@ import {
   InstancedMesh, LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry,
   ShaderMaterial, SphereGeometry, UniformsLib, UniformsUtils, Vector2, Vector3,
 } from 'three';
-import type { Material } from 'three';
+import type { Material, Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Point, Zone } from '../content/types';
-import { glade, river, water } from '../content/world';
+import { glade, pipGarden, river, water } from '../content/world';
 import { clearsCedarPeak } from '../content/mountain';
 import { stoneOutline } from '../content/stoneShapes';
 import { paint, sculptSphere, shapes } from './Models';
@@ -228,7 +228,8 @@ export function vegetation(root: Group, zone: Zone, excluded: VegetationExclusio
   const rand = random(4937);
   const shade: GroundCoverBatch[] = [];
   for (const mesh of forestTrees(root, zone.trees, rand, false, addTrunk, excluded, shade)) cameraObstacles.add(mesh);
-  return [...shade, ...groundCover(root, zone.bounds, zone.ground, rand, 1.13, excluded)];
+  return [...shade, ...groundCover(root, zone.bounds, zone.ground, rand, 1.13, excluded,
+    zone.id === river.id ? pipGarden.grassBounds : undefined)];
 }
 
 export type GroundCoverBatch = { mesh: InstancedMesh; capacity: number; partsPerPlant: number; effectsOnly?: boolean };
@@ -240,7 +241,7 @@ export function setGroundCoverDensity(batches: readonly GroundCoverBatch[], dens
 }
 
 export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['ground'],
-  rand: () => number, density: number, excluded: VegetationExclusion): GroundCoverBatch[] {
+  rand: () => number, density: number, excluded: VegetationExclusion, extraGrass?: Zone['bounds']): GroundCoverBatch[] {
   const [left, right, north, south] = bounds;
   const length = dry.reduce((total, [north, south]) => total + south - north, 0);
   if (length === 0) return [];
@@ -299,8 +300,23 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
     if (Math.sin(x * 13 + z * 7) < 0.74 || scale > 0.72 || nearFlower(x, z, grassRadius)) continue;
     clovers.push([x, 0.013, z, 1, 0.84, 1, angle, scale > 0.56 ? 0xb1c45b : 0x87a446]);
   }
+  const grass = blades.filter(([x, , z, scale]) => !nearFlower(x, z, scale * grassRadius));
+  if (extraGrass) {
+    const [west, east, from, to] = extraGrass, seed = random(57912);
+    const tufts: Instance[] = [];
+    for (let i = 0; i < 180; i++) {
+      const x = west + seed() * (east - west), z = from + seed() * (to - from);
+      const edge = Math.min(x - west, east - x, z - from, to - z);
+      if (seed() > smooth(edge, 0, 1.35)) continue;
+      const s = 0.43 + seed() * 0.49, footprint = s * grassRadius;
+      if (excluded(x, z, footprint) || nearFlower(x, z, footprint)) continue;
+      if (grass.some(([gx, , gz]) => (x - gx) ** 2 + (z - gz) ** 2 < 0.25 ** 2)) continue;
+      tufts.push([x, 0.008, z, s, s * (0.77 + seed() * 0.32), s, seed() * 6.28, grassTints[i % grassTints.length]]);
+    }
+    grass.unshift(...tufts);
+  }
   const batches = [
-    instances(root, grassGeometry, blades.filter(([x, , z, scale]) => !nearFlower(x, z, scale * grassRadius)), grassMaterial),
+    instances(root, grassGeometry, grass, grassMaterial),
     instances(root, flowerStem, stems),
     instances(root, blossom, flowerCenters),
     instances(root, blossom, petals),
@@ -614,8 +630,27 @@ for (let i = 0; i < pinePositions.count; i++) {
 smoothWrappedNormals(pineCrown, 6, 10);
 const shrubCrown = sculptSphere(8, 4, (x, y, z) =>
   [x * (1 + 0.1 * y) + 0.2 * y, Math.max(y, -0.53) + 0.13 * x, z * (1 + x * 0.16)]);
-const foliageMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.canopy });
-foliageMaterial.onBeforeCompile = shader => { shader.fragmentShader = foliageBounce(shader.fragmentShader); };
+function forestMaterial(map: Texture, leaves = false) {
+  const material = new MeshLambertMaterial({ vertexColors: leaves, map, alphaHash: true });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.forestHaze = { value: new Color(0xa6baab) };
+    // Chunks unload at least 64 units from the player. Fade before that edge, allowing for camera offset.
+    const fragment = leaves ? foliageBounce(shader.fragmentShader) : shader.fragmentShader;
+    shader.fragmentShader = ('uniform vec3 forestHaze;\n' + fragment).replace('#include <alphahash_fragment>', `
+      float forestDistance = length(vViewPosition);
+      diffuseColor.a *= 1.0 - smoothstep(46.0, 53.0, forestDistance);
+      #include <alphahash_fragment>
+    `).replace('#include <fog_fragment>', `
+      #include <fog_fragment>
+      vec3 forestMist = linearToOutputTexel(vec4(forestHaze, 1.0)).rgb;
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, forestMist, smoothstep(39.0, 53.0, forestDistance) * 0.91);
+    `);
+  };
+  return material;
+}
+const foliageMaterial = forestMaterial(surfaces.canopy, true);
+const barkMaterial = forestMaterial(surfaces.bark);
+const birchMaterial = forestMaterial(surfaces.birch);
 for (const geometry of [treeLeaves, wildLeaves, pineCrown, shrubCrown]) {
   projectSurface(geometry);
   const positions = geometry.getAttribute('position');
@@ -690,9 +725,9 @@ export function forestTrees(root: Group, trees: readonly Point[], rand: () => nu
   const stems = new Group(), canopies = new Group();
   stems.name = 'forest-stems'; canopies.name = 'forest-canopies';
   root.add(stems, canopies);
-  if (trunks.length) instances(stems, broadleafTrunk, trunks, paint(0xffffff, surfaces.bark)).name = 'tree-trunks';
-  if (pines.length) instances(stems, treeTrunk, pines, paint(0xffffff, surfaces.bark)).name = 'pine-trunks';
-  if (birches.length) instances(stems, birchTrunk, birches, paint(0xffffff, surfaces.birch)).name = 'birch-trunks';
+  if (trunks.length) instances(stems, broadleafTrunk, trunks, barkMaterial).name = 'tree-trunks';
+  if (pines.length) instances(stems, treeTrunk, pines, barkMaterial).name = 'pine-trunks';
+  if (birches.length) instances(stems, birchTrunk, birches, birchMaterial).name = 'birch-trunks';
   if (crowns.length) instances(canopies, wild ? wildLeaves : treeLeaves, crowns, foliageMaterial).name = 'tree-crowns';
   if (conifers.length) instances(canopies, pineCrown, conifers, foliageMaterial).name = 'pine-crowns';
   if (bushes.length) instances(root, shrubCrown, bushes, foliageMaterial).name = 'forest-shrubs';
