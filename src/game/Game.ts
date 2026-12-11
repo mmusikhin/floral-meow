@@ -725,7 +725,10 @@ export class Game {
     const fishing = this.updateFishing(dt, item, swing && !(interact && target));
     this.ui.setPrompt(target?.type === 'npc' ? text.talk + ' · ' + target.data.name : target ? text.collect
       : fishing, target ? 'E' : fishing === 'Cast the line' || fishing === 'Reel in!' ? 'LMB' : '');
-    if (interact && target?.type === 'flower' && this.player.state !== 'interacting' && this.log.gather(target.data.id)) {
+    if (interact && target?.type === 'flower' && this.player.state !== 'interacting') {
+      const previousQuest = this.log.progress.active;
+      if (!this.log.gather(target.data.id)) return;
+      if (this.log.progress.active !== previousQuest) this.syncMusic();
       this.player.interact(); this.world.pick(target.data.id, this.time);
       this.audio.play('gather');
       if (this.log.readyToCollapse) {

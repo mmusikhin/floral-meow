@@ -1,9 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
-import { flowers, glade, gladeEntry, quests, river } from '../../src/content/world';
+import { flowers, glade, gladeEntry, mountain, quests, river, summitRest } from '../../src/content/world';
 import { decodeSave, defaultSettings, fresh, QuestLog, readSave, SAVE_VERSION, writeSave } from '../../src/systems/Progress';
 
 describe('collect and deliver', () => {
   const [yellow, blue, pink] = quests;
+
+  it('starts the available Hazel quest from the first summit flower and saves the pickup', () => {
+    const first = mountain.flowers[0];
+    const locked = new QuestLog(fresh());
+    expect(locked.gather(first.id)).toBe(false);
+    const progress = { ...fresh(), checkpoint: summitRest.id, completed: [yellow.id, blue.id],
+      collected: [...river.flowers, ...glade.flowers].map(flower => flower.id) };
+    const log = new QuestLog(progress);
+    expect(log.state(pink)).toBe('available');
+    expect(log.canGather(first)).toBe(true);
+    expect(log.gather(first.id)).toBe(true);
+    expect(log.state(pink)).toBe('active');
+    expect(log.gather(first.id)).toBe(false);
+    const saved = decodeSave(JSON.stringify({ version: SAVE_VERSION, progress })).progress;
+    expect(saved).toEqual(progress);
+    expect(saved.inventory.pink).toBe(1);
+    expect(saved.checkpoint).toBe(summitRest.id);
+  });
 
   it('starts at Finch and unlocks Pip after the river delivery', () => {
     const log = new QuestLog(fresh());

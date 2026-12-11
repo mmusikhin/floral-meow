@@ -4,6 +4,7 @@ import { fish, rarityName } from '../../src/content/fish';
 import { soundClips } from '../../src/content/soundClips';
 import { foleyClips } from '../../src/content/foleyClips';
 import { caveX, forestOpening, forestOutward } from '../../src/content/cave';
+import { summit } from '../../src/content/mountain';
 import { flowers, glade, gladeEntry, mountain, mountainEntry, nearBank, farBank, npcs, quests, river, summitRest, water } from '../../src/content/world';
 import type { Point, Quest } from '../../src/content/types';
 import { cameraConfig } from '../../src/game/GameConfig';
@@ -582,11 +583,8 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
       return playback;
     };
   });
-  const remaining = mountain.flowers[3];
-  const progress: Progress = { ...fresh(), active: 'pink-flowers', completed: ['yellow-flowers', 'blue-flowers'],
-    checkpoint: summitRest.id, collected: [...river.flowers, ...glade.flowers, ...mountain.flowers]
-      .filter(flower => flower.id !== remaining.id).map(flower => flower.id),
-    inventory: { yellow: 0, blue: 0, pink: 4 }, rewards: ['sword', 'pogo'] };
+  const progress: Progress = { ...fresh(), completed: ['yellow-flowers', 'blue-flowers'], checkpoint: summitRest.id,
+    collected: [...river.flowers, ...glade.flowers].map(flower => flower.id), rewards: ['sword', 'frog'] };
   await page.addInitScript(({ key, save }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, save);
   }, { key: SAVE_KEY, save: JSON.stringify({ version: SAVE_VERSION, progress, settings: { ...defaultSettings, quality: 'low' } }) });
@@ -596,7 +594,16 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   const book = page.getByRole('dialog', { name: 'Fish journal' });
   await expect(page.getByRole('button', { name: 'Fish journal' })).toBeHidden();
   expect(await page.evaluate(() => window.floralDebug.checkpoint('cave-entry'))).toBe(false);
-  await moveTo(page, remaining.at, 'walk', 0.34);
+  await expect(page.locator('#objective')).toHaveText('Meet Hazel');
+  await moveTo(page, summit.at, 'walk', 0.12);
+  for (let picked = 1; picked < 5; picked++) {
+    await expect(page.locator('#prompt')).toContainText('Gather');
+    await page.keyboard.press('e');
+    await expect(page.locator('#count')).toHaveText(`${picked}/5`);
+    await expect.poll(async () => (await state(page)).state).toBe('idle');
+  }
+  expect((await state(page)).progress.active).toBe('pink-flowers');
+  await expectTheme(page, 'hazel');
   const beforeCollapse = await state(page);
   await expect(page.locator('#prompt')).toContainText('Gather');
   await page.evaluate(() => {

@@ -119,14 +119,16 @@ export class QuestLog {
     return true;
   }
   canGather(flower: Flower) {
-    if (this.progress.active !== flower.quest) return false;
+    if (this.progress.collected.includes(flower.id)) return false;
     const quest = quests.find(entry => entry.id === flower.quest);
-    return !!quest && quest.item === flower.kind && this.state(quest) === 'active'
-      && !this.progress.collected.includes(flower.id);
+    if (!quest || quest.item !== flower.kind) return false;
+    const state = this.state(quest);
+    return state === 'active' || quest === summitQuest && state === 'available' && this.progress.active === null;
   }
   gather(id: string) {
     const flower = flowers.find(entry => entry.id === id);
     if (!flower || !this.canGather(flower)) return false;
+    if (this.progress.active === null && !this.accept(summitQuest, summitQuest.giver)) return false;
     this.progress.collected.push(id);
     this.inventory.add(flower.kind);
     return true;

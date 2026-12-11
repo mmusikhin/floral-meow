@@ -14,7 +14,7 @@ The original short effects load from `public/audio/effects.mp3` using the time i
 | [Swishes by artisticdude](https://opengameart.org/content/swishes-sound-pack) | Quick movement, casts, lunges and transitions |
 | [Interface Sounds](https://kenney.nl/assets/interface-sounds), [RPG Audio](https://kenney.nl/assets/rpg-audio) and [Short Music Jingles](https://opengameart.org/content/85-short-music-jingles) by Kenney | Menus, journal, equipment, jump foley, fishing reel and reward cues |
 | [Ambient Bird Sounds by isaiah658](https://opengameart.org/content/ambient-bird-sounds) | Birdsong in the forest ambience loop |
-| [Soft Wind by florianreichelt](https://freesound.org/people/florianreichelt/sounds/459977/) | Cedar Peak wind. Filtered to remove low rumble, crossfaded and encoded as a 22-second mono MP3 loop. |
+| [Wind and Leaves by SamuelGremaud](https://freesound.org/people/SamuelGremaud/sounds/544844/) | Cedar Peak wind. Filtered and level-matched, then crossfaded into a 14.5-second mono MP3 loop. |
 
 The sound bank also contains level-matched edits of the project’s supplied sword swing, bobber landing and bite recordings. The unmodified source MP3s are kept in `assets/audio-source/` for editing the bank. The runtime loads the sword and bobber cues by offset from `effects.mp3`. The supplied menu, meadow, Pip and Hazel recordings are individual MP3 loops alongside the existing cave theme and river and forest ambience in `public/audio/`.
 
