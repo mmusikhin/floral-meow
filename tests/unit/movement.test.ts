@@ -575,11 +575,13 @@ describe('world collision and platforming', () => {
       visual.update(player, STEP, 0, 1, true, false, 'rod');
       return visual.root.getObjectByName('cat')!.rotation.x;
     };
-    idle(Math.ceil(tripTiming.fall / STEP) + 1);
+    for (let i = 0; i <= Math.ceil(tripTiming.fall / STEP); i++) {
+      step();
+      pose();
+    }
     const down = pose();
-    expect(down).toBeGreaterThan(1);
-    const rockHeight = river.obstacles.find(obstacle => obstacle.id === 'willow-root')!.size[1];
-    expect(new Box3().setFromObject(visual.root.getObjectByName('body')!, true).min.y).toBeCloseTo(rockHeight + 0.005, 2);
+    expect(down).toBeCloseTo(Math.PI / 2);
+    expect(new Box3().setFromObject(visual.root.getObjectByName('body')!, true).min.y).toBeCloseTo(0.005, 2);
     expect(rod.visible).toBe(false);
     const restSteps = Math.floor(1 / STEP) - 2;
     for (let i = 0; i < restSteps; i++) step(0, 1, 0, i === 0, true);

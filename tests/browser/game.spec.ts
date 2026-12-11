@@ -456,7 +456,7 @@ test('a snapflower takes the glade haul, revives the kitten at the entrance and 
   await expect(page.locator('.slot-count')).toHaveText('1');
 });
 
-test('returns pointer lock to the game when pressing Continue', async ({ page }) => {
+test('returns pointer lock after dialogue and after resuming from pause', async ({ page }) => {
   await page.goto(url);
   const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? '');
   await begin(page);
@@ -487,6 +487,14 @@ test('returns pointer lock to the game when pressing Continue', async ({ page })
   await expect.poll(locked).toBe('');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
+  await expect.poll(locked).toBe('view');
+
+  // The browser can release the mouse before pause opens, for example after Escape.
+  await page.evaluate(() => document.exitPointerLock());
+  await expect.poll(locked).toBe('');
+  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(page.locator('#view')).toBeFocused();
   await expect.poll(locked).toBe('view');
 });
 
@@ -957,7 +965,7 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('dialog', { name: 'Taking a breather' })).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(pouch).toBeFocused();
+  await expect(page.locator('#view')).toBeFocused();
   await page.keyboard.press('4');
   await expect(pouch).toHaveAttribute('aria-pressed', 'true');
 
@@ -987,7 +995,7 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await expect(menu).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(menu).toBeHidden();
-  await expect(pause).toBeFocused();
+  await expect(page.locator('#view')).toBeFocused();
 });
 
 test('continues inside Hush Cave when a migrated save already has all five flowers', async ({ page }) => {

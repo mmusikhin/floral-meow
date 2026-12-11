@@ -75,6 +75,7 @@ export class PlayerVisual {
   private stride = 0;
   private gaitPace = 0;
   private tailPhase = 0;
+  private proneSlide: number | undefined;
   private customHeadphones?: Object3D;
   private visibility = 1;
 
@@ -189,12 +190,15 @@ export class PlayerVisual {
 
   resetMotion() {
     this.frogPace = this.stride = this.gaitPace = this.tailPhase = 0;
+    this.proneSlide = undefined;
     for (const paw of this.paws) paw.rotation.x = 0;
   }
 
   update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean, item?: Equipment | null, accessory?: Accessory | null, flower?: FlowerKind, cast: number | null = null, reel: number | null = null) {
     const tripping = player.state === 'tripping';
     const bracing = tripping || player.fallingProne;
+    if (!bracing) this.proneSlide = undefined;
+    else this.proneSlide ??= tripping && !player.recoveringFromDrop ? this.tripSlide(player) : 0;
     if (bracing || item === 'frog' && !player.ridingFrog) item = null;
     this.flower.visible = !bracing && !!flower;
     this.flowerHeads.forEach(head => { head.visible = head.name === flower; });
@@ -255,23 +259,23 @@ export class PlayerVisual {
     });
     this.held.update(item, sword, hop, landing, frogStep, frogRise, rodAngle);
     this.body.scale.y = (mounted ? 0.82 : 1) + Math.sin(time * 2.9) * 0.025 - player.landing * 0.67;
-    this.head.position.set(0, mounted ? 0.85 : 0.985, 0.037 - 0.145 * down);
-    this.head.rotation.z = Math.sin(time * 1.7) * 0.044 * (1 - down) - 0.14 * down;
+    this.head.position.set(0, mounted ? 0.85 : 0.985, 0.037 - 0.182 * down);
+    this.head.rotation.z = Math.sin(time * 1.7) * 0.044 * (1 - down) - 0.05 * down;
     this.head.rotation.x = bracing ? 0.28 * brace - 0.26 * down - 0.48 * headLift
       : player.state === 'interacting' ? 0.25 : Math.cos(this.stride) * 0.054 * gaitWeight;
     this.tail.rotation.y = Math.sin(this.tailPhase) * 0.26 * (1 - down) + 0.34 * down;
-    this.tail.rotation.x = 0.64 * brace - 0.27 * down + 0.23 * tuckFeet;
+    this.tail.rotation.x = 0.64 * brace + 0.96 * down + 0.23 * tuckFeet;
     this.visibility = MathUtils.lerp(this.visibility, music ? 1 : 0.001, 1 - Math.exp(-9 * dt));
     this.headphones.visible = this.visibility > 0.012;
     this.headphones.scale.setScalar(this.visibility);
     if (this.customHeadphones) {
       this.customHeadphones.visible = this.visibility > 0.012;
     }
-    const fallLean = 1.33 * down + 0.17 * brace;
-    this.model.rotation.set(fallLean + (mounted ? 0.085 - hop * 0.10 : 0), 0.055 * down, -0.12 * down);
+    const fallLean = Math.PI / 2 * down + 0.17 * brace;
+    this.model.rotation.set(fallLean + (mounted ? 0.085 - hop * 0.10 : 0), 0, 0);
     const bob = !bracing && !mounted && !pogo ? Math.sin(this.stride) ** 2 * 0.07 * gaitWeight : 0;
     this.model.position.y = bob + 0.36 * down + 0.045 * brace + 0.015 * plantPaws + 0.04 * tuckFeet;
-    this.model.position.z = 0.16 * down + 0.055 * brace - 0.09 * tuckFeet;
+    this.model.position.z = (0.16 + (this.proneSlide ?? 0)) * down + 0.055 * brace - 0.09 * tuckFeet;
     this.mounts.rotation.x = fallLean;
     if (mounted) this.model.position.y += player.riderLift - 0.07 * landing + hop * 0.04 + frogRise;
     if (pogo) this.model.position.y += pogoPedalTop;
@@ -293,6 +297,17 @@ export class PlayerVisual {
         this.head.position.z += axes[9] * lift;
       }
     }
+  }
+
+  private tripSlide(player: PlayerController) {
+    const { x, y, z } = player.position, feet = y - player.height;
+    const forwardX = Math.sin(player.facing), forwardZ = Math.cos(player.facing);
+    const surface = (offset: number) => player.restSurface(x + offset * forwardX, feet, z + offset * forwardZ);
+    const underBelly = surface(0.57), beyondRock = surface(1.02), underHead = surface(1.58);
+    // Let the body carry forward past a low rock when there is level footing on the other side.
+    return underBelly !== undefined && beyondRock !== undefined && underHead !== undefined
+      && underBelly - beyondRock > 0.09 && Math.abs(beyondRock - feet) < 0.19
+      && Math.abs(underHead - beyondRock) < 0.18 ? 0.45 : 0;
   }
 
   private landingCorrection(player: PlayerController, meshes: readonly Mesh[]) {

@@ -318,7 +318,7 @@ export class Game {
     return true;
   }
   private close(fromGesture = false) {
-    const relock = fromGesture && this.restorePointerLock;
+    const relock = fromGesture && (this.restorePointerLock || this.ui.modal === 'pause');
     this.restorePointerLock = false;
     if (fromGesture && this.ui.modal !== 'none') this.audio.play(this.ui.modal === 'book' ? 'book' : 'close');
     this.ui.close();
