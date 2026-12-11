@@ -19,7 +19,15 @@ body { margin: 0; overflow: hidden; }
 }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
-#game.restoring-pointer-lock, #game.restoring-pointer-lock button { cursor: none; }
+@media (any-pointer: fine) {
+  #game { cursor: url('../art/cursor-leaf.svg') 4 3, auto; }
+  #game :is(button,input,select):enabled { cursor: url('../art/cursor-bloom.svg') 4 3, pointer; }
+  #game :is(button,input,select):enabled:active { cursor: url('../art/cursor-press.svg') 4 3, pointer; }
+  #game button:disabled { cursor: not-allowed; }
+  #game:has(.playing) #view { cursor: url('../art/cursor-pan.svg') 16 16, grab; }
+  #game:has(.playing) #view.dragging-view { cursor: url('../art/cursor-grip.svg') 16 16, grabbing; }
+}
+#game.restoring-pointer-lock, #game.restoring-pointer-lock :is(#view,button,input,select) { cursor: none; }
 button:focus, input:focus, select:focus { outline: none; }
 [hidden] { display: none !important; }
 .vignette, #hud, #shade { position: absolute; inset: 0; pointer-events: none; }
@@ -88,7 +96,7 @@ button:focus, input:focus, select:focus { outline: none; }
 .primary:hover { background: #f6d995; translate: 0 -1px; }
 #start button { font-size: clamp(15px, 1.4vw, 20px); padding: 13px 22px; }
 .start-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
-#start button:disabled { opacity: 0.53; cursor: default; }
+#start button:disabled { opacity: 0.53; }
 #start .ghost:disabled:hover { background: #ebebcf; }
 .controls {
   display: flex; flex-wrap: wrap; gap: 10px; bottom: var(--gutter); left: var(--gutter);
@@ -335,9 +343,6 @@ kbd {
 .brand { position: static; display: grid; justify-items: center; gap: 7px; }
 .brand h1 { font: bold clamp(51px, 6.6vw, 99px)/.86 Georgia, serif; letter-spacing: -.075em; }
 .brand em { display: block; color: var(--binding); font-weight: normal; }
-.title-sprig { display: flex; align-items: center; gap: 8px; color: #b87062; font: 32px/1 Georgia, serif; }
-.title-sprig i { width: 30px; height: 9px; border-bottom: 2px solid #97a885; border-radius: 50%; rotate: 13deg; }
-.title-sprig i:last-child { scale: -1 1; rotate: -13deg; }
 .start-actions { margin-top: clamp(20px, 3vw, 40px); gap: 10px; }
 #start button { font-size: 15px; padding: 11px 20px; }
 .primary, .ghost, .reward-option, .gear-slot, .icon, .fields select, .fields input {
@@ -371,7 +376,6 @@ kbd {
 .panel h2, #speaker { color: #355647; }
 .dialog-card { max-height: 100%; overflow: auto; }
 .speaker { border-bottom: 1px dashed var(--seam); padding-bottom: 10px; }
-.speaker::before { content: '✿'; color: #b26d60; font: 25px/1 Georgia, serif; }
 .reward-option, .catch-specimen { background: #fff6df; border-color: var(--seam); }
 .fields { gap: 0; margin: 15px 0 20px; }
 .fields label { min-height: 36px; border-bottom: 1px dashed #d8c8a9; }
@@ -387,12 +391,11 @@ button:enabled:active { transform: translateY(1px) scale(.97); }
 .panel { animation: field-open 170ms ease-out; }
 @keyframes field-open { from { opacity: .3; transform: translateY(7px); } }
 @media (max-width: 650px) {
+  #menu-backdrop { object-position: 74% center; }
   #start { top: auto; left: 50%; bottom: max(66px, 8%); translate: -50% 0; width: min(335px, 89vw); padding: 16px 14px; border-radius: 24px; }
   .brand { display: flex; gap: 7px; }
   .brand h1 { font-size: 39px; }
   .brand em { display: inline; }
-  .title-sprig { font-size: 24px; }
-  .title-sprig i { display: none; }
   .start-actions { margin-top: 13px; }
   .objective { padding: 8px 10px; }
   .gear-slot { min-width: 40px; }
@@ -410,9 +413,3 @@ button:enabled:active { transform: translateY(1px) scale(.97); }
   #game *, #game *::after { animation: none; transition: none; }
   #game button:enabled:is(:hover,:active) { transform: none; translate: none; }
 }
-
-.title-sprig canvas { width: clamp(52px, 5.2vw, 78px); height: auto; }
-.speaker { align-items: center; }
-.speaker::before { content: none; }
-.speaker canvas { width: 52px; height: 52px; border-radius: 50%; background: #e7e6cc; border: 1px solid var(--seam); }
-@media (max-width: 650px) { .title-sprig canvas { width: 42px; } }

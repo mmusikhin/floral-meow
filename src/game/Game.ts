@@ -464,7 +464,7 @@ export class Game {
     this.ui.fade(1, true);
     this.teleport(caveEntry.id, undefined, 2.35);
     this.selectSlot(flowerSlot);
-    this.player.dropFaceFirst(5.6);
+    this.player.dropProne(5.6);
     this.input.enabled = this.started;
     this.audio.play('portal');
     this.caveArrivalRemaining = caveArrivalHold + caveArrivalFadeTime - darkElapsed;

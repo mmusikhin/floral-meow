@@ -87,7 +87,7 @@ export class PlayerController {
   eaten() { this.state = 'eaten'; this.transition = 0; this.velocity.set(0, 0, 0); }
   respawn() { this.state = 'respawning'; this.transition = 0; }
   interact() { this.state = 'interacting'; this.transition = 0; }
-  dropFaceFirst(speed: number) {
+  dropProne(speed: number) {
     this.halt();
     this.dropPhase = 'falling';
     this.state = 'falling'; this.transition = 0; this.velocity.y = -speed;

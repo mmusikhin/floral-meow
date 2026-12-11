@@ -13,8 +13,6 @@ import type { Fish } from '../content/fish';
 import type { FishCatch } from '../content/fish';
 import { drawFish, fishArtHeight, fishArtWidth } from '../world/FishArt';
 import { Minimap } from './Minimap';
-import { drawFieldStamp } from './FieldStamp';
-import { npcs } from '../content/world';
 
 export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward' | 'catch';
 const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
@@ -91,8 +89,7 @@ export class UI {
         </div>
       </div>
       <div id="start">
-        <header class="brand"><div class="title-sprig" aria-hidden="true"><i></i><canvas width="160" height="160"></canvas><i></i></div>
-          <h1 aria-label="${TITLE}">Floral <em>Meow</em></h1></header>
+        <header class="brand"><h1 aria-label="${TITLE}">Floral <em>Meow</em></h1></header>
         <div class="start-actions">
           <button class="primary" data-action="newGame" type="button">${text.newGame}</button>
           <button class="ghost" data-action="continueGame" type="button" disabled>${text.continue}</button>
@@ -105,7 +102,6 @@ export class UI {
     this.surface = get<HTMLCanvasElement>('#view');
     this.minimap = new Minimap(get<HTMLCanvasElement>('#map'));
     this.debug = get('#debug'); this.overlay = get('#hud'); this.start = get('#start'); this.modalRoot = get('#modal');
-    drawFieldStamp(get<HTMLCanvasElement>('.title-sprig canvas'), 'cat');
     this.backdrop = get<HTMLVideoElement>('#menu-backdrop');
     this.reducedMotion.addEventListener('change', () => this.updateMenuBackdrop());
     this.continueButton = get('#start [data-action="continueGame"]');
@@ -250,12 +246,11 @@ export class UI {
   }
   dialogue(name: string, role: string, message: string, choices: readonly { label: string; action: () => void }[]) {
     this.show('dialogue', `<section class="dialog-card panel" role="dialog" aria-modal="true" aria-labelledby="speaker">
-      <div class="speaker"><canvas width="112" height="112" aria-hidden="true"></canvas><div><div id="speaker"></div><small id="role"></small></div></div>
+      <div class="speaker"><div id="speaker"></div><small id="role"></small></div>
       <p id="line"></p><div class="modal-actions">
       <button class="ghost" data-action="close">${text.close}</button>
       </div></section>`);
     this.modalRoot.querySelector('#speaker')!.textContent = name;
-    drawFieldStamp(this.modalRoot.querySelector('canvas')!, npcs.find(npc => npc.name === name)?.animal ?? 'cat');
     this.modalRoot.querySelector('#role')!.textContent = role;
     this.modalRoot.querySelector('#line')!.textContent = message;
     const close = this.modalRoot.querySelector<HTMLButtonElement>('[data-action="close"]')!;

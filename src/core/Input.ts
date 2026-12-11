@@ -51,6 +51,7 @@ export class Input {
       }
       this.lockPending = false;
       this.hadPointerLock = true;
+      this.surface.classList.remove('dragging-view');
       this.setRestoringLock(false);
       if (!this.enabled) this.release();
     });
@@ -60,6 +61,7 @@ export class Input {
       this.drag = event.pointerId;
       this.dragDistance = 0;
       this.pressedWhileLocked = this.locked;
+      if (!this.pressedWhileLocked && event.pointerType !== 'touch') surface.classList.add('dragging-view');
       this.clickedOnPress = this.pressedWhileLocked && immediateClick();
       if (this.clickedOnPress) this.presses.add('MouseLeft');
       this.lastX = event.clientX; this.lastY = event.clientY;
@@ -79,11 +81,11 @@ export class Input {
     window.addEventListener('pointerup', event => {
       if (event.pointerId !== this.drag || event.button !== 0) return;
       if (this.enabled && !this.clickedOnPress && (this.pressedWhileLocked || this.dragDistance < 5)) this.presses.add('MouseLeft');
-      this.drag = null;
+      this.endDrag();
     });
     for (const name of ['pointercancel', 'lostpointercapture']) {
       window.addEventListener(name, event => {
-        if ((event as PointerEvent).pointerId === this.drag) this.drag = null;
+        if ((event as PointerEvent).pointerId === this.drag) this.endDrag();
       });
     }
     surface.addEventListener('wheel', event => {
@@ -109,9 +111,13 @@ export class Input {
   }
   clear() {
     const pointer = this.drag;
-    this.keys.clear(); this.presses.clear(); this.drag = null;
+    this.keys.clear(); this.presses.clear(); this.endDrag();
     if (pointer !== null && this.surface.hasPointerCapture?.(pointer)) this.surface.releasePointerCapture(pointer);
     this.dx = this.dy = this.zoom = 0;
+  }
+  private endDrag() {
+    this.drag = null;
+    this.surface.classList.remove('dragging-view');
   }
   get locked() { return document.pointerLockElement === this.surface; }
   get hasMouseLook() { return this.locked || this.restoringLock; }

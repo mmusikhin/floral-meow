@@ -250,6 +250,8 @@ test('switches menu and game music and continues saved progress from the main me
   const backdrop = page.locator('video#menu-backdrop');
   await expect(resume).toBeDisabled();
   await expect.poll(() => backdrop.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
+  expect(await backdrop.evaluate((video: HTMLVideoElement) => [video.videoWidth, video.videoHeight, video.duration]))
+    .toEqual([1920, 1080, 6]);
   const clip = await backdrop.evaluate((video: HTMLVideoElement) => {
     video.currentTime = video.duration - 0.1;
     return video.currentSrc;
@@ -910,7 +912,12 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   }
   await page.setViewportSize({ width: 1366, height: 768 });
   await expect.poll(() => iframe.evaluate(() => document.pointerLockElement)).toBeNull();
-  await page.mouse.move(650, 365); await page.mouse.down(); await page.mouse.move(765, 390, { steps: 6 }); await page.mouse.up();
+  const view = frame.locator('#view');
+  await expect(view).toHaveCSS('cursor', /, grab$/);
+  await page.mouse.move(650, 365); await page.mouse.down();
+  await expect(view).toHaveCSS('cursor', /, grabbing$/);
+  await page.mouse.move(765, 390, { steps: 6 }); await page.mouse.up();
+  await expect(view).toHaveCSS('cursor', /, grab$/);
   await expect.poll(() => iframe.evaluate(() => window.floralDebug.snapshot().yaw)).toBeGreaterThan(yaw);
   for (const key of ['M', 'Tab']) await expect(frame.locator('.buttons kbd', { hasText: key })).toBeVisible();
   await page.keyboard.press('Tab');

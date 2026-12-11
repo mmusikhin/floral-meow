@@ -66,7 +66,8 @@ export class PlayerVisual {
   private readonly shades = joint(this.head, 'sunglasses');
   private readonly bow = joint(this.head, 'ribbon-bow', 0.339, 0.317, 0.245);
   private readonly paws: Group[] = [];
-  private readonly torsoAndHead: Mesh[];
+  private readonly landingTorso: Mesh[];
+  private readonly landingHead: Mesh[];
   private readonly landingPaws: Mesh[];
   private readonly groundContact = new Vector3();
   private readonly flower = joint(this.model, 'held-flower', -0.34, 0.41, 0.28);
@@ -168,8 +169,8 @@ export class PlayerVisual {
     bake(this.headphones, true);
     for (const ear of this.head.children) if (ear instanceof Group && ear.name === 'ear') bake(ear);
     for (const group of [this.body, this.head, this.tail, ...this.paws]) bake(group);
-    this.torsoAndHead = [this.body, this.head].flatMap(group =>
-      group.children.filter(child => child instanceof Mesh));
+    this.landingTorso = this.body.children.filter(child => child instanceof Mesh);
+    this.landingHead = this.head.children.filter(child => child instanceof Mesh);
     this.landingPaws = this.paws.flatMap(group => group.children.filter(child => child instanceof Mesh));
   }
 
@@ -250,11 +251,11 @@ export class PlayerVisual {
       const [x, y, z] = pawPlacement[index % 2];
       const support = forepaw ? plantPaws : tuckFeet;
       paw.position.set(side * x - (swordArm ? 0.027 : 0), y - (forepaw ? 0.13 : 0.02) * support,
-        z + (swordArm ? 0.061 : 0) + (forepaw ? 0.20 : 0.155) * support);
+        z - 0.043 * down + (swordArm ? 0.061 : 0) + (forepaw ? 0.20 : 0.155) * support);
     });
     this.held.update(item, sword, hop, landing, frogStep, frogRise, rodAngle);
     this.body.scale.y = (mounted ? 0.82 : 1) + Math.sin(time * 2.9) * 0.025 - player.landing * 0.67;
-    this.head.position.y = mounted ? 0.85 : 0.985;
+    this.head.position.set(0, mounted ? 0.85 : 0.985, 0.037 - 0.145 * down);
     this.head.rotation.z = Math.sin(time * 1.7) * 0.044 * (1 - down) - 0.14 * down;
     this.head.rotation.x = bracing ? 0.28 * brace - 0.26 * down - 0.48 * headLift
       : player.state === 'interacting' ? 0.25 : Math.cos(this.stride) * 0.054 * gaitWeight;
@@ -266,23 +267,30 @@ export class PlayerVisual {
     if (this.customHeadphones) {
       this.customHeadphones.visible = this.visibility > 0.012;
     }
-    this.model.rotation.set(1.43 * down + 0.17 * brace + (mounted ? 0.085 - hop * 0.10 : 0), 0.055 * down, -0.12 * down);
+    const fallLean = 1.33 * down + 0.17 * brace;
+    this.model.rotation.set(fallLean + (mounted ? 0.085 - hop * 0.10 : 0), 0.055 * down, -0.12 * down);
     const bob = !bracing && !mounted && !pogo ? Math.sin(this.stride) ** 2 * 0.07 * gaitWeight : 0;
     this.model.position.y = bob + 0.36 * down + 0.045 * brace + 0.015 * plantPaws + 0.04 * tuckFeet;
     this.model.position.z = 0.16 * down + 0.055 * brace - 0.09 * tuckFeet;
-    this.mounts.rotation.x = 1.43 * down + 0.17 * brace;
+    this.mounts.rotation.x = fallLean;
     if (mounted) this.model.position.y += player.riderLift - 0.07 * landing + hop * 0.04 + frogRise;
     if (pogo) this.model.position.y += pogoPedalTop;
     const swallowed = player.state === 'eaten' ? Math.max(0.01, 1 - player.transition * 2.9) : 1;
     this.model.scale.setScalar(swallowed);
     this.mounts.scale.setScalar(swallowed);
-    if (tripping && this.body.visible) {
+    if (tripping && player.grounded && this.body.visible) {
       const settle = MathUtils.smoothstep(fallTime, 0.13, tripTiming.fall) * (1 - MathUtils.smoothstep(recovery, 0.83, 1));
       if (settle > 0) {
-        const pawsSupport = player.recoveringFromDrop ? 1 : MathUtils.smoothstep(recovery, 0.12, 0.48);
-        const torso = this.landingCorrection(player, this.torsoAndHead);
-        const paws = pawsSupport > 0 ? Math.max(torso, this.landingCorrection(player, this.landingPaws)) : torso;
-        this.model.position.y += MathUtils.lerp(torso, paws, pawsSupport) * settle;
+        const torso = this.landingCorrection(player, this.landingTorso);
+        const support = plantPaws > 0 || tuckFeet > 0
+          ? Math.max(torso, this.landingCorrection(player, this.landingPaws)) : torso;
+        this.model.position.y += support * settle;
+        // A stone under the muzzle lifts the head locally. The belly remains on its own support.
+        const lift = MathUtils.clamp(this.landingCorrection(player, this.landingHead) + 0.024 * down, 0, 0.35) * settle;
+        const axes = this.model.matrix.elements;
+        this.head.position.x += axes[1] * lift;
+        this.head.position.y += axes[5] * lift;
+        this.head.position.z += axes[9] * lift;
       }
     }
   }

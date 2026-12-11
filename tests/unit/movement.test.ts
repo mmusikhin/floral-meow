@@ -578,6 +578,8 @@ describe('world collision and platforming', () => {
     idle(Math.ceil(tripTiming.fall / STEP) + 1);
     const down = pose();
     expect(down).toBeGreaterThan(1);
+    const rockHeight = river.obstacles.find(obstacle => obstacle.id === 'willow-root')!.size[1];
+    expect(new Box3().setFromObject(visual.root.getObjectByName('body')!, true).min.y).toBeCloseTo(rockHeight + 0.005, 2);
     expect(rod.visible).toBe(false);
     const restSteps = Math.floor(1 / STEP) - 2;
     for (let i = 0; i < restSteps; i++) step(0, 1, 0, i === 0, true);
@@ -620,10 +622,27 @@ describe('world collision and platforming', () => {
     expect(kitten.state).toBe('tripping');
     for (let i = 0; i < 28; i++) kitten.update(STEP, 0, 0, 0, false);
     visual.update(kitten, STEP, 0, 1, true, false);
+    visual.root.updateMatrixWorld(true);
     const body = visual.root.getObjectByName('cat')!;
+    const bounds = new Box3();
     expect(kitten.position.y - kitten.height).toBeGreaterThan(0.35);
     expect(body.rotation.x).toBeGreaterThan(1);
-    expect(body.getWorldPosition(new Vector3()).y).toBeCloseTo(0.38, 2);
+    expect(bounds.setFromObject(body.getObjectByName('body')!, true).min.y).toBeCloseTo(0.005, 2);
+    const head = body.getObjectByName('head')!.children.find(child => child instanceof Mesh)!;
+    expect(bounds.setFromObject(head, true).min.y).toBeGreaterThan(0.02);
+    const vertices = head.geometry.getAttribute('position');
+    const point = new Vector3(), muzzle = new Vector3(0, Infinity, 0);
+    for (let i = 0; i < vertices.count; i++) {
+      head.localToWorld(point.fromBufferAttribute(vertices, i));
+      if (point.y < muzzle.y) muzzle.copy(point);
+    }
+    room.box(muzzle.x, 0.10, muzzle.z, 0.40, 0.20, 0.38, 'trip');
+    room.world.step();
+    expect(kitten.restSurface(muzzle.x, kitten.position.y - kitten.height, muzzle.z)).toBeCloseTo(0.20);
+    visual.update(kitten, STEP, 0, 1, true, false);
+    visual.root.updateMatrixWorld(true);
+    expect(bounds.setFromObject(body.getObjectByName('body')!, true).min.y).toBeCloseTo(0.005, 2);
+    expect(bounds.setFromObject(head, true).min.y).toBeGreaterThanOrEqual(0.20);
   });
 
   it('finishes the fall while jumping into a bed with movement still held against it', () => {
@@ -1148,7 +1167,7 @@ describe('world collision and platforming', () => {
         .flatMap(group => group.children.filter(child => child instanceof Mesh));
       const bounds = new Box3();
       player.teleport(...caveEntry.at, caveEntry.facing, player.height + 2.415);
-      player.dropFaceFirst(5.6);
+      player.dropProne(5.6);
       let contactFrames = 0;
       let risingFrames = 0;
       for (let tick = 0; tick < 180; tick++) {

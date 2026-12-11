@@ -177,12 +177,16 @@ export class Cave {
 
     const deposits = joint(this.root, 'cave-rubble');
     const fungi = joint(this.root, 'cave-fungi');
+    const overhangs = joint(this.root, 'vault-overhangs');
     for (let i = 0; i < 18; i++) {
       const z = 8.6 - i * 3.21, x = Math.sin(i * 2.37) * 2.08;
-      const spur = part(deposits, 'rock', i % 3 ? 0x516273 : 0x576a7a, caveX + x, 6.34 - Math.abs(x) * 0.19, z,
-        0.39 + 0.19 * (i % 3), 0.62 + i % 5 * 0.13, 0.45 + i % 4 * 0.11, surfaces.caveStone);
+      const spur = part(overhangs, 'rock', i % 3 ? 0x516273 : 0x576a7a, caveX + x, 6.54 - Math.abs(x) * 0.19, z,
+        0.36 + 0.16 * (i % 3), 0.49 + i % 5 * 0.10, 0.43 + i % 4 * 0.10, surfaces.caveStone);
       spur.rotation.set(0.18, i * 0.78, Math.sin(i * 1.49) * 0.29);
     }
+    bake(overhangs);
+    overhangs.userData.cameraBounds = new Box3().setFromObject(overhangs);
+    cameraObstacles.add(overhangs);
     for (const side of [-1, 1]) for (let i = 0; i < 31; i++) {
       const z = front - 0.8 - i * 1.93 + Math.sin(i * 2.1 + side) * 0.44;
       if (side < 0 && Math.abs(z - caveOpeningZ) < 3.7) continue;
