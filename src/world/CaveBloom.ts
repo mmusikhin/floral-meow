@@ -20,7 +20,7 @@ const droopingPetal = sculptSphere(12, 8, (x, y, z) => {
 projectSurface(droopingPetal);
 const petalColors: number[] = [];
 const petalPositions = droopingPetal.getAttribute('position');
-const plum = new Color(0xb26382), apricot = new Color(0xf2ae88), tint = new Color();
+const plum = new Color(0x995677), apricot = new Color(0xe4a383), tint = new Color();
 for (let i = 0; i < petalPositions.count; i++) {
   const fraction = Math.max(0, (0.27 - petalPositions.getY(i)) / 0.45);
   tint.copy(plum).lerp(apricot, fraction ** 1.37);
@@ -32,8 +32,8 @@ const hoodMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces
 const petals = [0, -0.94, 0.94, -1.9, 1.9, Math.PI].map((angle, i) => {
   const petal = droopingPetal.toNonIndexed();
   if (i === 0) {
-    petal.scale(1.02, 0.94, 1.02);
-    petal.translate(0, 0.031, 0.068);
+    petal.scale(1.07, 1.09, 1.07);
+    petal.translate(0, 0.033, 0.064);
   } else {
     petal.scale(1.05, 0.91, 0.98);
     petal.translate(0, 0.016, 0);

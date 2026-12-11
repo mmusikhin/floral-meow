@@ -1,7 +1,7 @@
 import { slotKeys } from '../content/equipment';
 import { shortcuts } from '../game/GameConfig';
 
-const globalCodes = new Set(['Escape', ...Object.values(shortcuts).map(key => 'Key' + key)]);
+const globalCodes = new Set(['Escape', 'Key' + shortcuts.music, 'Key' + shortcuts.book]);
 const slotCodes = new Set<string>(slotKeys);
 const codes = new Set([...globalCodes, ...slotKeys, 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'Space', 'KeyE', 'ShiftLeft', 'ShiftRight']);
@@ -23,9 +23,9 @@ export class Input {
   constructor(readonly surface: HTMLCanvasElement, onShortcut: (code: string) => boolean, immediateClick: () => boolean) {
     window.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (this.enabled && event.code === 'Tab') {
+      if (this.enabled && event.code === shortcuts.pause && !event.shiftKey) {
         event.preventDefault();
-        this.surface.focus({ preventScroll: true });
+        if (!event.repeat) onShortcut(event.code);
         return;
       }
       if (!codes.has(event.code)) return;

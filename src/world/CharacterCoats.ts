@@ -1,6 +1,6 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, TextureLoader } from 'three';
 import type { Animal } from '../content/types';
-import { smooth } from './Textures';
+import { smooth, tileNoise } from './Textures';
 
 type Character = Animal | 'cat';
 const sources: Record<Character, string> = {
@@ -67,6 +67,17 @@ function extractCoat(image: HTMLImageElement, animal: Character, region: Region)
         pixels.data[i] = blend * (1 - pole) + average * pole;
       }
     }
+  }
+  // Fine, low-contrast marks follow the coat's UVs without a second texture or lighting pass.
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const u = (x + 0.5) / width, v = (y + 0.5) / height;
+    const fibers = 0.64 * tileNoise(u + v * 0.17, v, Math.floor(width * 0.67), Math.floor(height * 0.31))
+      + 0.36 * tileNoise(u, v, Math.floor(width * 0.45), Math.floor(height * 0.54));
+    const border = smooth(Math.min(x, y, width - x - 1, height - y - 1), 0, 5);
+    const offset = (y * width + x) * 4;
+    const brightness = pixels.data[offset] * 0.25 + pixels.data[offset + 1] * 0.75;
+    const relief = (fibers - 0.5) * 18 * border * smooth(brightness, 43, 122);
+    for (let channel = 0; channel < 3; channel++) pixels.data[offset + channel] += relief;
   }
   context.putImageData(pixels, 0, 0);
   const map = new CanvasTexture(canvas);

@@ -2,7 +2,7 @@ import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambert
 import { snapflower } from '../systems/Snapflower';
 import type { Snapflower } from '../systems/Snapflower';
 import { bake } from './Batch';
-import { joint, paint, part } from './Models';
+import { joint, paint, part, sculptSphere } from './Models';
 import { surfaces } from './Textures';
 import { projectSurface } from './SurfaceGeometry';
 
@@ -12,6 +12,7 @@ const halfShell = [
 ].map(projectSurface);
 const inner = new MeshLambertMaterial({ color: 0x704052, side: DoubleSide });
 const disc = new CircleGeometry(1, 14);
+const tooth = sculptSphere(8, 5, (x, y, z) => [x * (0.69 + y * 0.26), y, z * (0.69 + y * 0.26) - (1 - y) * 0.16]);
 const up = new Vector3(0, 1, 0);
 
 export class SnapflowerVisual {
@@ -55,9 +56,11 @@ export class SnapflowerVisual {
     part(jaw, 'ring', 0xd39487, 0, 0, 0.33, 0.515, 0.455, 0.29).rotation.x = Math.PI / 2;
     for (const x of [-0.361, -0.19, 0, 0.19, 0.361]) {
       if (top && x === 0) continue;
-      const tip = part(jaw, 'cone', 0xf8e5c5, x, top ? -0.055 : 0.055,
-        0.33 + Math.sqrt(1 - (x / 0.539) ** 2) * 0.413, 0.065, 0.16 - Math.abs(x) * 0.10, 0.066);
-      if (top) tip.rotation.z = Math.PI;
+      const tip = new Mesh(tooth, paint(0xf8dfbf));
+      tip.position.set(x, top ? -0.04 : 0.04, 0.33 + Math.sqrt(1 - (x / 0.539) ** 2) * 0.413);
+      tip.scale.set(0.081, 0.099 - Math.abs(x) * 0.055, 0.073);
+      tip.rotation.z = (top ? 0 : Math.PI) - x * 0.54;
+      jaw.add(tip);
     }
     bake(jaw);
     return jaw;

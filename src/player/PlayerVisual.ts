@@ -12,7 +12,7 @@ import type { PlayerController } from './PlayerController';
 import { characterCoat } from '../world/CharacterCoats';
 import { smoothWrappedNormals } from '../world/SurfaceGeometry';
 
-const headGeometry = sculptSphere(20, 14, (x, y, z) => {
+const headGeometry = sculptSphere(26, 18, (x, y, z) => {
   const cheeks = Math.exp(-11 * (y + 0.29) ** 2);
   const muzzle = Math.max(0, z) * (0.19 * Math.exp(-9 * x * x - 20 * (y + 0.49) ** 2)
     + 0.035 * cheeks);
@@ -113,12 +113,15 @@ export class PlayerVisual {
 
         this.paws.push(paw);
       }
-      part(this.headphones, 'ball', 0xcbb4aa, side * 0.456, -0.028, 0.014, 0.112, 0.213, 0.178);
+      part(this.headphones, 'ball', 0xc6a99f, side * 0.453, -0.028, 0.014, 0.119, 0.226, 0.190);
       const cup = new Mesh(cupGeometry, paint(ivory));
       cup.position.set(side * 0.508, -0.023, 0.009);
       cup.scale.set(0.132, 0.245, 0.205);
       cup.rotation.z = -0.068 * side;
       this.headphones.add(cup);
+      const seam = part(this.headphones, 'ring', 0xd8bcb1,
+        side * 0.58, -0.031, 0.010, 0.153, 0.181, 0.046);
+      seam.rotation.y = side * Math.PI / 2;
     }
     const swordGrip = joint(this.paws[1], 'sword-grip', 0, -0.184, 0.054);
     this.held = new EquipmentVisual(this.model, this.mounts, swordGrip);

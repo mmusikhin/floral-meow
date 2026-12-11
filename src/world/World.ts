@@ -16,7 +16,7 @@ import type { Resources } from '../core/Resources';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
-import { bloom, flowerModel, joint, paint, part } from './Models';
+import { flowerModel, joint, paint, part } from './Models';
 import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, updateEnvironment, vegetation } from './Environment';
 import type { GroundCoverBatch, VegetationExclusion } from './Environment';
 import { bake } from './Batch';
@@ -130,7 +130,6 @@ export class World {
     }
 
     this.garden();
-    this.trailLanterns();
     this.peak = cedarPeak(this.root, this.physics, excludesVegetation);
     for (const obstacle of this.peak.cameraObstacles) this.outdoorObstacles.add(obstacle);
     this.cavern = physics.buildCave(() => new Cave(physics, this.caveObstacles));
@@ -161,15 +160,15 @@ export class World {
   }
   private showRegion(inside: boolean) {
     this.root.visible = !inside; this.cavern.root.visible = inside;
-    (this.scene.background as Color).setHex(inside ? 0x2d3051 : horizonColor);
+    (this.scene.background as Color).setHex(inside ? 0x222936 : horizonColor);
     const fog = this.scene.fog as Fog;
-    fog.color.setHex(inside ? 0x575778 : horizonColor);
-    fog.near = inside ? 12 : daylight.near; fog.far = inside ? 60 : daylight.far;
+    fog.color.setHex(inside ? 0x33394c : horizonColor);
+    fog.near = inside ? 8 : daylight.near; fog.far = inside ? 49 : daylight.far;
     this.ambient.intensity = inside ? 1.45 : daylight.ambient;
     this.ambient.color.setHex(inside ? 0xd4e7ef : daylight.sky);
-    this.ambient.groundColor.setHex(inside ? 0x7d7eaf : daylight.bounce);
+    this.ambient.groundColor.setHex(inside ? 0x8795a7 : daylight.bounce);
     this.sun.intensity = inside ? 0.55 : daylight.sun;
-    this.sun.color.setHex(inside ? 0xffd5ec : 0xffe5bd);
+    this.sun.color.setHex(inside ? 0xffdebc : 0xffe5bd);
   }
 
   render(renderer: WebGLRenderer, camera: PerspectiveCamera) {
@@ -295,23 +294,6 @@ export class World {
     this.physics.characterBody(canX, canZ, 0.22, 0.54);
     this.physics.box(canX + 0.29, 0.28, canZ, 0.35, 0.23, 0.15, 'barrier');
     bake(can);
-  }
-  private trailLanterns() {
-    const lights = joint(this.root, 'field-lanterns');
-    const trees = zones.flatMap(zone => zone.trees).filter(([x, z]) => clearsCedarPeak(x, z));
-    for (const zone of zones) for (const npc of zone.npcs) {
-      const [x, z] = trees.reduce((a, b) => distance(...npc.at, a) < distance(...npc.at, b) ? a : b);
-      const hanger = joint(lights, 'tree-lantern', x, 0, z);
-      hanger.rotation.y = Math.atan2(npc.at[0] - x, npc.at[1] - z);
-      part(hanger, 'box', 0x936b52, 0, 2.67, 0.53, 0.10, 0.12, 1.22).rotation.x = -0.07;
-      part(hanger, 'cylinder', 0x786952, 0, 2.53, 1.04, 0.017, 0.35, 0.017);
-      part(hanger, 'leaf', 0xf3cb8e, 0, 2.13, 1.04, 0.25, 0.30, 0.25);
-      for (const y of [1.89, 2.37]) part(hanger, 'cylinder', 0x578574, 0, y, 1.04, 0.17, 0.07, 0.17);
-      const flower = bloom(hanger, 0, 2.12, 1.26, 0xffecd4, 0.096);
-      flower.rotation.x = Math.PI / 2;
-      part(hanger, 'leaf', 0xce907d, 0, 1.76, 1.04, 0.043, 0.13, 0.043);
-    }
-    bake(lights, true);
   }
   private mountModel(root: Group, path?: string) {
     if (!path || !this.resources) return;

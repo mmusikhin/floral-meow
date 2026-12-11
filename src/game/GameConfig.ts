@@ -1,7 +1,7 @@
 export const TITLE = 'FLORAL MEOW';
 export const playerModel: string | undefined = undefined;
 export const STEP = 1 / 60;
-export const shortcuts = { music: 'M', pause: 'P', book: 'B' } as const;
+export const shortcuts = { music: 'M', pause: 'Tab', book: 'B' } as const;
 export const tripTiming = { fall: 0.32, rest: 1, rise: 0.80, cooldown: 0.46 };
 export const tripDuration = tripTiming.fall + tripTiming.rest + tripTiming.rise;
 export const movement = {

@@ -80,9 +80,13 @@ export const river: Zone = {
     { id: 'far-rock', kind: 'solid', look: 'rock', at: [8.8, -66.1], size: [2.7, 1.7, 2.1] },
     { id: 'willow-root', kind: 'trip', look: 'rock', at: [-6, -6.2], size: [1.5, 0.23, 0.59] },
     { id: 'old-log', kind: 'jumpable', look: 'log', at: [5.4, 0.1], size: [3.1, 0.62, 0.68] },
+    { id: 'willow-verge-stone', kind: 'trip', look: 'rock', at: [2.4, -11.2], size: [0.85, 0.19, 0.65] },
+    { id: 'willow-bend-stone', kind: 'trip', look: 'rock', at: [-7.4, -25.1], size: [1.01, 0.22, 0.68] },
+    { id: 'far-verge-stone', kind: 'trip', look: 'rock', at: [2.3, -67.7], size: [0.94, 0.21, 0.57] },
+    { id: 'far-grove-stone', kind: 'trip', look: 'rock', at: [-5.8, -74.4], size: [1.14, 0.23, 0.78] },
   ],
   checkpoints: [start, nearBank, farBank],
-  trees: [[-4.8, -21], [-11, -24], [12, -24.8], [-14, -21.5], [17, -24.6],
+  trees: [[-4.8, -21], [-11, -24], [-14, -21.5],
     [-9, -18], [6, -15.5], [10, -11], [-12, -10], [-6,-2], [3,5], [13,2], [19,-7], [25,-2], [37,4], [43,-4],
     [3,-67.5], [-8,-64], [8,-63], [-13,-67], [12,-70], [-8,-71], [0,-71.8], [7,-71.5],
     [18,-68], [23,-65], [29,-71], [32,-63], [41,-68], [48,-71.6], [62,-67.6], [69,-80.6],
@@ -115,9 +119,12 @@ export const glade: Zone = {
     { id: 'glen-log-east', kind: 'jumpable', look: 'log', at: [53.5, -17.7], size: [1.7, 0.56, 0.63] },
     { id: 'glen-ridge', kind: 'solid', look: 'rock', at: [58.2, -22.85], size: [3.0, 1.32, 1.5] },
     { id: 'glen-shelf', kind: 'solid', look: 'rock', at: [62.1, -9.3], size: [2.3, 1.05, 1.65] },
+    { id: 'glen-verge-stone', kind: 'trip', look: 'rock', at: [27.5, -14.1], size: [0.95, 0.2, 0.66] },
+    { id: 'glen-meadow-stone', kind: 'trip', look: 'rock', at: [47.9, -11.6], size: [1.13, 0.21, 0.61] },
+    { id: 'glen-ridge-stone', kind: 'trip', look: 'rock', at: [65.6, -23.8], size: [0.94, 0.22, 0.74] },
   ],
   checkpoints: [gladeEntry],
-  trees: [[20.8, -24.5], [25,-13.5], [32.2,-25.3], [37.4,-24.7], [41.5,-21.8], [28.8,-11], [39,-10.3], [46.4,-25.3], [50.1,-23.7], [50.2,-9.5], [56.2,-25], [56.8,-7.6], [64.7,-24.2], [70.5,-17.3], [68.2,-7.7]],
+  trees: [[25,-13.5], [32.2,-25.3], [37.4,-24.7], [41.5,-21.8], [28.8,-11], [39,-10.3], [46.4,-25.3], [50.1,-23.7], [50.2,-9.5], [56.2,-25], [56.8,-7.6], [64.7,-24.2], [70.5,-17.3], [68.2,-7.7]],
 };
 
 function summitFlower(id: string, name: string, rarity: Flower['rarity'], offset: Point): Flower {
@@ -139,7 +146,9 @@ export const mountain: Zone = {
     summitFlower('pink-alpine', 'Alpine Aster', 'rare', [0.51, 0.28]),
     summitFlower('pink-summit', 'Summit Rose', 'rare', [-0.14, 0.57]),
   ],
-  obstacles: [], checkpoints: [mountainEntry, summitRest],
+  obstacles: [
+    { id: 'cedar-approach-stone', kind: 'trip', look: 'rock', at: [24.9, 0.8], size: [1.07, 0.20, 0.73] },
+  ], checkpoints: [mountainEntry, summitRest],
   trees: [[28.95, 8.4], [33.7, -5.7], [35.4, 10.9], [34.3, 16], [39, 21.3],
     [44.2, 27.8], [57.9, 27.4], [65.1, 16.2], [67.7, 4.2], [47.2, -9.1]],
 };

@@ -57,6 +57,8 @@ export class Game {
   private readonly world: World;
   private readonly audio: Audio;
   private readonly blob = shadow(0, 0, 0.58, 0.41);
+  private readonly daylightShadow = this.blob.material;
+  private readonly caveShadow = this.daylightShadow.clone();
   private readonly projected = new Vector3();
   private readonly settings: Settings;
   private log: QuestLog;
@@ -79,7 +81,7 @@ export class Game {
     this.audio = new Audio(this.settings);
     this.ui = new UI(root, action => this.action(action), (key, value) => this.setting(key, value),
       index => { if (this.input.enabled) this.selectSlot(index, true); }, () => this.audio.play('ui'));
-    this.input = new Input(this.ui.surface, code => this.closeFromShortcut(code),
+    this.input = new Input(this.ui.surface, code => this.handleShortcut(code),
       () => this.heldItem === 'sword' || this.heldItem === 'rod' && this.fishing.phase === 'bite');
     this.renderer = new WebGLRenderer({ canvas: this.ui.surface, antialias: this.settings.quality !== 'low', powerPreference: 'low-power' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -90,6 +92,10 @@ export class Game {
     this.player = new PlayerController(physics, (dt, position, feet, grounded, drowning) =>
       this.world.moveRiverStones(dt, position, feet, grounded, drowning));
     this.camera = new OrbitCamera(this.world.cameraObstacles);
+    this.caveShadow.color.setHex(0x100d17);
+    this.caveShadow.opacity = 0.82;
+    this.caveShadow.toneMapped = false;
+    this.caveShadow.fog = false;
     this.world.scene.add(this.avatar.root, this.blob, this.fishingVisual.root);
     this.applySave();
     this.applySettings();
@@ -193,6 +199,8 @@ export class Game {
     this.caveArrivalRemaining = 0;
     this.footTravel = 0;
     this.insideCave = id === caveEntry.id;
+    this.blob.material = this.insideCave ? this.caveShadow : this.daylightShadow;
+    this.blob.renderOrder = this.insideCave ? 1 : 0;
     this.audio.setCave(this.insideCave);
     this.syncMusic();
     this.cave.reset();
@@ -292,16 +300,19 @@ export class Game {
     this.freeze();
     this.ui.book(this.log.progress.fish);
   }
-  private closeFromShortcut(code: string) {
+  private handleShortcut(code: string) {
     const modal = this.ui.modal;
+    if (code === shortcuts.pause && this.started && modal === 'none') {
+      this.pause();
+      return true;
+    }
     if (this.summitFall || modal === 'none' || modal === 'reward') return false;
     if (modal === 'confirm') {
       if (code !== 'Escape') return false;
       this.action('cancel');
       return true;
     }
-    if (code !== 'Escape' && !(modal === 'book' && code === 'Key' + shortcuts.book)
-      && !(modal === 'pause' && code === 'Key' + shortcuts.pause)) return false;
+    if (code !== 'Escape' && !(modal === 'book' && code === 'Key' + shortcuts.book)) return false;
     this.close(true);
     return true;
   }
@@ -558,10 +569,6 @@ export class Game {
     if (this.input.take('Key' + shortcuts.music)) this.action('music');
     if (this.summitFall) { this.advanceSummitFall(dt); return; }
     if (this.ui.modal === 'reward') return;
-    if (this.input.take('Key' + shortcuts.pause)) {
-      if (this.ui.modal === 'none') this.pause();
-      return;
-    }
     if (this.input.take('Key' + shortcuts.book)) {
       if (this.ui.modal === 'none') this.openBook();
       return;
@@ -791,7 +798,8 @@ export class Game {
     const tripping = this.player.state === 'tripping';
     if (tripping) this.avatar.bodyCenter(this.blob.position);
     else this.blob.position.copy(this.avatar.root.position);
-    this.blob.visible = this.player.state !== 'drowning' && this.player.state !== 'eaten' && (this.player.position.z >= water.south || this.player.position.z <= water.north);
+    this.blob.visible = this.player.state !== 'drowning' && this.player.state !== 'eaten'
+      && (this.insideCave || this.player.position.z >= water.south || this.player.position.z <= water.north);
     const floor = this.world.groundBelow(tripping ? this.blob.position : this.player.position, this.player.collider);
     this.blob.position.y = floor + 0.017;
     const blobScale = Math.max(0.32, 1 - (this.avatar.root.position.y - floor) * 0.36);

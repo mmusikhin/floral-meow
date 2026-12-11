@@ -17,7 +17,7 @@ export function cavePassagePane(mirror = false) {
 export function cavePassageWalls(physics: PhysicsWorld) {
   const points: number[] = [], indices: number[] = [], uv: number[] = [], colors: number[] = [];
   const edge = caveOpeningWidth / 2 + 0.05;
-  const stone = new Color(0x535978), lip = new Color(0x776b88), tunnel = new Color(0x958091);
+  const stone = new Color(0x586776), lip = new Color(0x8c786b), tunnel = new Color(0xb29a7d);
   const vertex = (x: number, y: number, side: number, tone: Color) => {
     const i = points.length / 3;
     points.push(x, y, caveOpeningZ + side);
@@ -55,7 +55,7 @@ export function cavePassageWalls(physics: PhysicsWorld) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   physics.terrainBody(positions, new Uint32Array(indices), false, true);
-  const walls = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, map: surfaces.stone, side: DoubleSide }));
+  const walls = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, map: surfaces.caveStone, side: DoubleSide }));
   walls.name = 'cave-passage-walls';
   return walls;
 }

@@ -264,7 +264,7 @@ test('switches menu and game music and continues saved progress from the main me
   await approachNpc(page, npcs[0].at);
   await acceptQuest(page, quests[0]);
   await expectTheme(page, 'main');
-  await page.keyboard.press('p');
+  await page.keyboard.press('Tab');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await expectTheme(page, 'main-menu');
   await expect(backdrop).toBeVisible();
@@ -410,7 +410,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await expect(page.getByRole('dialog', { name: 'Fish journal' })).toBeHidden();
   await page.keyboard.press('m');
   await expect.poll(async () => (await state(page)).listening).toBe(false);
-  await page.keyboard.press('p');
+  await page.keyboard.press('Tab');
   await page.getByRole('button', { name: 'New game', exact: true }).click();
   await page.getByRole('button', { name: 'New game', exact: true }).click();
   await expect(page.locator('#objective')).toHaveText('Meet Finch');
@@ -912,13 +912,13 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   await expect.poll(() => iframe.evaluate(() => document.pointerLockElement)).toBeNull();
   await page.mouse.move(650, 365); await page.mouse.down(); await page.mouse.move(765, 390, { steps: 6 }); await page.mouse.up();
   await expect.poll(() => iframe.evaluate(() => window.floralDebug.snapshot().yaw)).toBeGreaterThan(yaw);
-  for (const key of ['M', 'P']) await expect(frame.locator('.buttons kbd', { hasText: key })).toBeVisible();
-  await page.keyboard.press('p');
+  for (const key of ['M', 'Tab']) await expect(frame.locator('.buttons kbd', { hasText: key })).toBeVisible();
+  await page.keyboard.press('Tab');
   await expect(frame.getByRole('dialog', { name: 'Taking a breather' })).toBeVisible();
   const resume = frame.getByRole('button', { name: 'Resume' });
   await expect(resume).toBeFocused();
   await expect(resume).toHaveCSS('outline-style', 'none');
-  await page.keyboard.press('p');
+  await page.keyboard.press('Escape');
   await expect(frame.getByRole('dialog')).toBeHidden();
   await page.keyboard.press('b');
   await expect(frame.getByRole('dialog', { name: 'Fish journal' })).toBeHidden();
@@ -948,7 +948,9 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await page.keyboard.press('1');
   await expect(firstSlot).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Tab');
-  await expect(page.locator('#view')).toBeFocused();
+  await expect(page.getByRole('dialog', { name: 'Taking a breather' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pouch).toBeFocused();
   await page.keyboard.press('4');
   await expect(pouch).toHaveAttribute('aria-pressed', 'true');
 

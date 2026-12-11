@@ -6,21 +6,21 @@ import { face, joint, paint, sculptSphere } from './Models';
 import { smoothWrappedNormals } from './SurfaceGeometry';
 
 const styles = {
-  fox: { fur: 0xce784a, pale: 0xf4c9a5, head: [0.50, 0.36, 0.385], ear: [0.16, 0.235, 0.105], earY: 0.14 },
-  rabbit: { fur: 0xebc9b9, pale: 0xf8ded1, head: [0.464, 0.365, 0.376], ear: [0.129, 0.345, 0.098], earY: 0.23 },
-  squirrel: { fur: 0xc68158, pale: 0xf0c49d, head: [0.47, 0.365, 0.375], ear: [0.13, 0.207, 0.09], earY: 0.12 },
+  fox: { fur: 0xce784a, pale: 0xf4c9a5, head: [0.50, 0.37, 0.399], ear: [0.161, 0.247, 0.109], earY: 0.14 },
+  rabbit: { fur: 0xebc9b9, pale: 0xf8ded1, head: [0.468, 0.37, 0.38], ear: [0.133, 0.354, 0.102], earY: 0.23 },
+  squirrel: { fur: 0xc68158, pale: 0xf0c49d, head: [0.463, 0.369, 0.394], ear: [0.135, 0.218, 0.094], earY: 0.12 },
 } as const;
-const headShape = sculptSphere(18, 12, (x, y, z) => {
+const headShape = sculptSphere(24, 16, (x, y, z) => {
   const cheeks = Math.exp(-9 * (y + 0.30) ** 2);
   const muzzle = Math.max(0, z) * Math.exp(-12 * x * x - 15 * (y + 0.43) ** 2);
   return [x * (1 + cheeks * 0.14 - y * 0.09), Math.sign(y) * Math.abs(y) ** 0.82, z + muzzle * 0.28];
 });
-const bodyShape = sculptSphere(12, 9, (x, y, z) => [x * (1 - y * 0.17), y, z]);
+const bodyShape = sculptSphere(14, 10, (x, y, z) => [x * (1 - y * 0.23), y, z * (1 - y * 0.08)]);
 const pawShape = sculptSphere(10, 7, (x, y, z) => [
   x * (1 - 0.16 * y), y < -0.58 ? -0.58 + (y + 0.58) * 0.23 : y, z,
 ]);
 const earShape = sculptSphere(10, 8, (x, y, z) => [
-  x * (1 - 0.43 * y), y, z * (1 - 0.25 * y),
+  x * (1 - 0.52 * y) + 0.05 * y * y, y, z * (1 - 0.33 * y) + 0.095 * y,
 ]);
 
 const rabbitEarShape = sculptSphere(10, 8, (x, y, z) => [x * (1 - 0.12 * y), y, z]);
@@ -31,14 +31,14 @@ function tailShape(animal: Animal) {
     : [[0, 0, 0], [0.02, -0.05, -0.27], [0.05, 0.19, -0.54], [0.08, 0.66, -0.62],
       [0.08, 0.98, -0.86], [0.08, 0.86, -1.07], [0.075, 0.64, -1.1]];
   const curve = new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z)));
-  const segments = animal === 'fox' ? 10 : 14, sides = 8;
+  const segments = animal === 'fox' ? 13 : 17, sides = 10;
   const geometry = new TubeGeometry(curve, segments, 1, sides, false);
   const position = geometry.getAttribute('position');
   const point = new Vector3();
   for (let ring = 0; ring <= segments; ring++) {
     const t = ring / segments, center = curve.getPointAt(t);
     const volume = Math.pow(Math.sin(Math.PI * t), animal === 'fox' ? 0.78 : 0.54);
-    const radius = (0.095 * (1 - t) + (animal === 'fox' ? 0.205 : 0.241) * volume) * (1 - MathUtils.smoothstep(t, 0.84, 1) * 0.95);
+    const radius = (0.095 * (1 - t) + (animal === 'fox' ? 0.216 : 0.270) * volume) * (1 - MathUtils.smoothstep(t, 0.85, 1) * 0.95);
     for (let j = 0; j <= sides; j++) {
       const i = ring * (sides + 1) + j;
       point.fromBufferAttribute(position, i).sub(center).multiplyScalar(Math.max(0.004, radius)).add(center);

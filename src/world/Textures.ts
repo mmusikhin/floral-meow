@@ -131,6 +131,25 @@ export const surfaces = {
     const grain = tileNoise(u, v, 24, 21);
     return mix([186, 186, 196], [255, 247, 232], 0.12 + tint * 0.62 + vein * 0.16 + grain * 0.10);
   }),
+  caveStone: texture('Cave · fractured slate', 128, (u, v) => {
+    const x = (u + 0.091 * tileNoise(u, v, 4, 5)) * 7;
+    const y = (v + 0.089 * tileNoise(u, v, 6, 4)) * 6;
+    const col = Math.floor(x), row = Math.floor(y);
+    let nearest = Infinity, next = Infinity, shade = 0;
+    for (let j = row - 1; j <= row + 1; j++) for (let i = col - 1; i <= col + 1; i++) {
+      const a = (i % 7 + 7) % 7, b = (j % 6 + 6) % 6;
+      const tone = hash(a + 13, b + 7);
+      const distance = (x - i - 0.14 - 0.72 * tone) ** 2 + (y - j - 0.14 - 0.72 * hash(b, a + 8)) ** 2;
+      if (distance < nearest) {
+        next = nearest; nearest = distance; shade = tone;
+      } else next = Math.min(next, distance);
+    }
+    const fracture = 1 - smooth(next - nearest, 0.018, 0.16);
+    const patches = washes(u, v), grit = tileNoise(u, v, 41);
+    const erosion = smooth(tileNoise(u + 0.37, v, 15, 17), 0.18, 0.64);
+    const stone = 0.44 + 0.09 * shade + 0.33 * patches + 0.10 * grit - fracture * erosion * 0.28;
+    return mix([151, 145, 156], [251, 246, 232], stone);
+  }),
   water: texture('River · tapered glints', 64, (u, v) => {
     let crest = 0, sparkle = 0;
     for (const [x, y, length] of ripples) {

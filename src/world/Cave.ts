@@ -1,4 +1,4 @@
-import { AdditiveBlending, Box3, BufferAttribute, Color, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial,
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, Object3D, PlaneGeometry, PointLight, Vector2 } from 'three';
 import { caveBackZ, caveCreatureHeight, caveCreatureRadius, caveCreatures, caveCrystals, caveOpeningWidth, caveOpeningX, caveOpeningZ, caveRoomHeight, caveWallX, caveX } from '../content/cave';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
@@ -36,26 +36,72 @@ const crystalMaterials = [0xe29edd, 0xffdcf6].map((color, i) => {
 });
 const glowGeometry = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 const glowMaterial = new MeshBasicMaterial({
-  color: 0xff85da, alphaMap: softMask, transparent: true, opacity: 0.42, depthWrite: false, blending: AdditiveBlending,
+  color: 0xff85da, alphaMap: softMask, transparent: true, opacity: 0.30, depthWrite: false, blending: AdditiveBlending,
 });
 
+const coolStone = new Color(0x61778a), amberStone = new Color(0xad8564), shadowStone = new Color(0x384556);
+const rockMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.caveStone, side: DoubleSide, flatShading: true });
+const apertureMin = caveOpeningZ - caveOpeningWidth / 2, apertureMax = caveOpeningZ + caveOpeningWidth / 2;
+
+function warmPool(x: number, z: number) {
+  return Math.max(
+    1 - smooth(Math.hypot(x + 5.3, z - caveOpeningZ), 0.75, 8.8),
+    0.79 * (1 - smooth(Math.hypot(x - 2.5, (z - 4.3) * 0.56), 0.9, 6.1)),
+    0.64 * (1 - smooth(Math.hypot(x + 4, (z + 28) * 0.76), 0.3, 5.9)),
+  );
+}
+
+function archSection(stations: number[]) {
+  // Near-vertical at paw height, with a tighter silhouette in the upper half.
+  const profile = [[-5.39, -0.07], [-5.37, 1.32], [-5.29, 2.66], [-4.84, 3.80], [-3.95, 4.86],
+    [-2.57, 5.69], [-1.22, 6.39], [0.27, 6.89], [1.73, 6.22], [3.05, 5.51], [4.23, 4.53],
+    [5.06, 3.66], [5.31, 2.63], [5.38, 1.27], [5.40, -0.07]];
+  const positions: number[] = [], colors: number[] = [], uv: number[] = [], indices: number[] = [];
+  for (const [row, z] of stations.entries()) {
+    for (const [i, [x, y]] of profile.entries()) {
+      const sway = Math.sin(z * 0.64 + i * 1.36), fold = Math.sin(z * 0.28 + i * 2.07);
+      const above = smooth(y, 1.65, 5.5);
+      const gap = z >= apertureMin && z <= apertureMax;
+      const vx = x + (gap && i <= 2 ? 0 : (sway * 0.26 + fold * 0.33) * above);
+      const vy = y + (sway * 0.29 + fold * 0.39) * above;
+      positions.push(caveX + vx, vy, z);
+      uv.push((z + vx * 0.38) / 4.7, (i * 1.15 + z * 0.23 + sway * 0.33) / 5.1);
+      tint.copy(coolStone).lerp(amberStone, warmPool(vx, z) * (1 - above * 0.45));
+      tint.lerp(shadowStone, 0.10 + 0.22 * (1 - sway) / 2 + above * 0.28);
+      colors.push(tint.r, tint.g, tint.b);
+      if (row === 0 || i === 0 || (i <= 3 && gap && stations[row - 1] >= apertureMin)) continue;
+      const b = row * profile.length + i, a = b - profile.length;
+      if ((row + i) % 2) indices.push(a - 1, a, b, a - 1, b, b - 1);
+      else indices.push(a - 1, a, b - 1, a, b, b - 1);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
+  geometry.setIndex(indices); geometry.computeVertexNormals();
+  const wall = new Mesh(geometry, rockMaterial);
+  wall.name = 'vault-section';
+  wall.userData.cameraBounds = new Box3().setFromObject(wall);
+  return wall;
+}
+
 function caveFloor(west: number, east: number, middle: number, length: number) {
-  const geometry = new PlaneGeometry(east - west, length, 9, 44).rotateX(-Math.PI / 2);
+  const geometry = new PlaneGeometry(east - west, length, 15, 75).rotateX(-Math.PI / 2);
   geometry.translate((west + east) / 2, 0, middle);
   const position = geometry.getAttribute('position'), uv = geometry.getAttribute('uv');
   const colors = new Float32Array(position.count * 3);
-  const slate = new Color(0x5d586f), shale = new Color(0x7f6a82), exit = new Color(0xb394ac);
+  const slate = new Color(0x566272), shale = new Color(0x7c7880), warm = new Color(0xb99068);
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i) - caveX, z = position.getZ(i);
     const pools = tileNoise((x + z * 0.31) / 30, z / 45, 7, 9);
     const rim = smooth(Math.abs(x), 2.4, 6.1);
-    const spill = 1 - smooth(Math.hypot(x + 5.3, z - caveOpeningZ), 0.9, 8.5);
-    tint.copy(slate).lerp(shale, pools * (0.91 - rim * 0.4)).lerp(exit, spill * 0.79);
+    tint.copy(slate).lerp(shale, pools * (0.9 - rim * 0.4)).lerp(warm, warmPool(x, z) * (0.69 + pools * 0.31));
     tint.toArray(colors, i * 3);
-    uv.setXY(i, (x + z * 0.19) / 5.2, z / 6.2);
+    uv.setXY(i, (x + z * 0.25) / 3.2, (z + x * 0.19) / 4.1);
   }
   geometry.setAttribute('color', new BufferAttribute(colors, 3));
-  return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, map: surfaces.stone }));
+  return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, map: surfaces.caveStone }));
 }
 
 export class Cave {
@@ -91,53 +137,43 @@ export class Cave {
     wall(2 * caveX - caveWallX + halfWall, caveBackZ, front, 0x475170);
     wall(caveWallX - halfWall, caveBackZ, caveOpeningZ - caveOpeningWidth / 2, 0x575070);
     wall(caveWallX - halfWall, caveOpeningZ + caveOpeningWidth / 2, front, 0x535475);
-    for (let i = 0; i < 36; i++) {
-      const z = 7 - i * 1.55;
-      const x = caveX + (i % 2 ? -1 : 1) * (3.05 + Math.sin(i * 0.76) * 0.74);
-      part(rock, 'rock', i % 3 ? 0x65617f : 0x535b78, x, -0.020, z,
-        0.62 + (i % 3) * 0.16, 0.068, 0.37, surfaces.stone).rotation.y = i * 1.46;
-    }
-    // Overlapping strata turn into a vault above the walkable corridor.
+    const stations = [caveBackZ, apertureMin, apertureMax, front,
+      ...Array.from({ length: 40 }, (_, i) => caveBackZ + 0.94 + i * 1.49)].sort((a, b) => a - b);
     const vault = joint(this.root, 'shale-vault');
-    const vaultSections = Array.from({ length: 4 }, () => joint(vault, 'vault-section'));
-    const shelves = joint(this.root, 'lantern-fungi');
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 21; i++) {
-        const z = front - i * 2.92;
-        const wave = Math.sin(i * 1.72 + side);
-        const lip = side < 0 && Math.abs(z - caveOpeningZ) < 4.5;
-        for (let layer = 0; layer < 4; layer++) {
-          if (lip && layer < 2) continue;
-          const x = caveX + side * (6.2 - layer * layer * 0.30);
-          const slab = part(vaultSections[Math.floor(i / 6)], 'leaf', [0x617079, 0x667987, 0x676f89, 0x535e78][layer],
-            x, 0.65 + layer * 2.08 + wave * 0.24, z, 0.96 + layer * 0.48, 1.53, 2.58, surfaces.stone);
-          slab.rotation.x = wave * 0.18;
-        }
-        if (lip || i % 3 === (side > 0 ? 1 : 2)) continue;
-        const y = 1.65 + 0.88 * (1 + wave);
-        for (let j = 0; j < 3; j++) {
-          const size = 0.62 - j * 0.13;
-          const x = caveX + side * (5.16 - Math.sin(i + j) * 0.14);
-          const height = y - j * 0.32;
-          part(shelves, 'leaf', 0x8ac8ba, x, height, z + j * 0.37, size, size * 0.37, size * 0.86);
-          part(shelves, 'leaf', 0xffdfa9, x - side * 0.04, height - size * 0.065, z + j * 0.37,
-            size * 0.99, size * 0.18, size * 0.86);
-          for (let fleck = 0; fleck < 3; fleck++) {
-            part(shelves, 'rock', 0xfff0c4, x - side * size * (0.50 + fleck % 2 * 0.20),
-              height + size * (fleck % 2 ? 0.23 : 0.27), z + j * 0.37 + (fleck - 1) * size * 0.23,
-              size * 0.061, size * 0.027, size * 0.055);
-          }
-        }
+    for (let i = 0; i < stations.length - 1; i += 9) {
+      const wall = archSection(stations.slice(i, i + 10));
+      vault.add(wall);
+      cameraObstacles.add(wall);
+    }
+
+    const deposits = joint(this.root, 'cave-rubble');
+    const fungi = joint(this.root, 'cave-fungi');
+    for (let i = 0; i < 18; i++) {
+      const z = 8.6 - i * 3.21, x = Math.sin(i * 2.37) * 2.08;
+      const spur = part(deposits, 'rock', i % 3 ? 0x516273 : 0x576a7a, caveX + x, 6.34 - Math.abs(x) * 0.19, z,
+        0.39 + 0.19 * (i % 3), 0.62 + i % 5 * 0.13, 0.45 + i % 4 * 0.11, surfaces.caveStone);
+      spur.rotation.set(0.18, i * 0.78, Math.sin(i * 1.49) * 0.29);
+    }
+    for (const side of [-1, 1]) for (let i = 0; i < 31; i++) {
+      const z = front - 0.8 - i * 1.93 + Math.sin(i * 2.1 + side) * 0.44;
+      if (side < 0 && Math.abs(z - caveOpeningZ) < 3.7) continue;
+      const warm = warmPool(side * 5, z);
+      const color = tint.copy(coolStone).lerp(amberStone, warm).getHex();
+      const ledge = part(deposits, 'rock', color, caveX + side * 5.39, 0.26, z,
+        0.30 + 0.27 * Math.abs(Math.sin(i * 2)), 0.38 + 0.44 * Math.abs(Math.cos(i * 1.71)), 0.70 + i % 4 * 0.11, surfaces.caveStone);
+      ledge.rotation.set(i * 0.27, i * 0.73, side * 0.23);
+      part(deposits, 'rock', color, caveX + side * (4.72 + Math.sin(i) * 0.23), 0.022, z + 0.72,
+        0.16 + i % 4 * 0.063, 0.062, 0.13 + i % 3 * 0.073, surfaces.caveStone).rotation.y = i * 1.46;
+      if (i % 5 !== (side > 0 ? 2 : 1)) continue;
+      for (let j = 0; j < 3; j++) {
+        const size = 0.20 + j * 0.10;
+        const x = caveX + side * (5.12 - j * 0.14), y = 0.21 + j * 0.21;
+        part(fungi, 'cylinder', 0x9aa78d, x, y / 2, z + j * 0.30, 0.043, y, 0.045);
+        part(fungi, 'leaf', 0x86bcb0, x, y, z + j * 0.30, size, size * 0.48, size * 0.85);
+        part(fungi, 'leaf', 0xdbc799, x, y - size * 0.16, z + j * 0.30, size * 0.9, size * 0.21, size * 0.76);
       }
     }
-    for (const section of vaultSections) {
-      bake(section);
-      section.userData.cameraBounds = new Box3().setFromObject(section);
-      cameraObstacles.add(section);
-    }
-    bake(shelves);
-    const glowCaps = new MeshLambertMaterial({ vertexColors: true, emissive: 0x5c8876, emissiveIntensity: 0.34 });
-    for (const mesh of shelves.children) if (mesh instanceof Mesh) mesh.material = glowCaps;
+    bake(deposits); bake(fungi);
     bake(rock);
     const passage = cavePassageWalls(physics);
     this.root.add(passage);
@@ -157,7 +193,7 @@ export class Cave {
       this.setCrystal(i, 0);
       this.shard.position.set(x, 0.008, z);
       this.shard.rotation.set(0, 0, 0);
-      this.shard.scale.set(radius * 1.61, 1, radius * 1.54);
+      this.shard.scale.set(radius * 0.96, 1, radius * 0.92);
       this.shard.updateMatrix();
       this.halos.setMatrixAt(i, this.shard.matrix);
     });
