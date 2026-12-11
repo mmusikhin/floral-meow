@@ -65,8 +65,8 @@ function lensOutline<T extends Path>(path: T, width = 1, height = width) {
 function wrapLens(geometry: BufferGeometry, depth: number) {
   const positions = geometry.getAttribute('position');
   for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i), y = positions.getY(i);
-    positions.setZ(i, positions.getZ(i) + depth - 0.19 * (x / 0.49) ** 2 + 0.055 * y);
+    const x = positions.getX(i) * 0.84, y = positions.getY(i) * 0.76 - 0.042;
+    positions.setXYZ(i, x, y, positions.getZ(i) + depth - 0.145 * (x / 0.41) ** 2 + 0.055 * y);
   }
   geometry.computeVertexNormals();
   return geometry;
@@ -89,14 +89,14 @@ function curvedLens() {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
   geometry.setIndex(triangles);
-  return wrapLens(geometry, 0.500);
+  return wrapLens(geometry, 0.439);
 }
 
 const frameShape = lensOutline(new Shape());
 frameShape.holes.push(lensOutline(new Path(), 0.89, 0.86));
 const shadeFrame = wrapLens(new ExtrudeGeometry(frameShape, {
   depth: 0.020, bevelSize: 0.007, bevelThickness: 0.007, bevelSegments: 2, curveSegments: 7,
-}), 0.480);
+}), 0.420);
 const shadeLens = curvedLens();
 const lensMaterial = new MeshPhongMaterial({ color: 0x171b26, specular: 0x8c94ad, shininess: 39 });
 const pawsStanding = [[0.154, 0.177, 0.085], [0.238, 0.592, 0.025]] as const;
@@ -142,6 +142,11 @@ export class PlayerVisual {
     head.scale.set(0.489, 0.393, 0.396);
     this.head.add(head);
     if (!coat) face(this.head, 0.175, -0.045, 0.36, 0xe5c3ad, 0x845850);
+    else {
+      // The coat's nose sits slightly to the right of the head geometry's centerline.
+      this.shades.position.x = 0.010;
+      this.shades.rotation.y = 0.086;
+    }
     for (const side of [-1, 1]) {
       const ear = joint(this.head, 'ear', side * 0.322, 0.258, -0.075);
       ear.rotation.z = -side * 0.41;
@@ -191,17 +196,17 @@ export class PlayerVisual {
       const lens = joint(this.shades, 'lens');
       lens.scale.x = side;
       lens.add(new Mesh(shadeFrame, paint(frameColor)), new Mesh(shadeLens, lensMaterial));
-      const hinge = new Vector3(side * 0.465, 0.038, 0.308);
-      const temple = new Vector3(side * 0.509, 0.019, 0.139);
-      const arm = new CatmullRomCurve3([hinge, temple, new Vector3(side * 0.467, -0.006, -0.077)]);
-      this.shades.add(new Mesh(new TubeGeometry(arm, 10, 0.022, 8, false), paint(frameColor)));
+      const hinge = new Vector3(side * 0.392, -0.013, 0.308);
+      const temple = new Vector3(side * 0.482, -0.025, 0.147);
+      const arm = new CatmullRomCurve3([hinge, temple, new Vector3(side * 0.472, -0.037, -0.041)]);
+      this.shades.add(new Mesh(new TubeGeometry(arm, 10, 0.018, 8, false), paint(frameColor)));
       part(this.bow, 'ball', 0xd98c9e, side * 0.085, 0.009, 0, 0.092, 0.067, 0.046).rotation.z = side * 0.39;
       part(this.bow, 'leaf', 0xb66c86, side * 0.046, -0.075, -0.012, 0.036, 0.077, 0.028).rotation.z = side * 0.41;
     }
     const bridge = new CatmullRomCurve3([
-      new Vector3(-0.066, 0.018, 0.491), new Vector3(0, 0.030, 0.495), new Vector3(0.066, 0.018, 0.491),
+      new Vector3(-0.055, -0.028, 0.433), new Vector3(0, -0.017, 0.439), new Vector3(0.055, -0.028, 0.433),
     ]);
-    this.shades.add(new Mesh(new TubeGeometry(bridge, 12, 0.026, 8, false), paint(frameColor)));
+    this.shades.add(new Mesh(new TubeGeometry(bridge, 12, 0.020, 8, false), paint(frameColor)));
     part(this.bow, 'ball', 0xf0acb8, 0, 0, 0.03, 0.049, 0.052, 0.037);
     this.bow.rotation.z = -0.13;
     bake(this.bow); bake(this.shades);
