@@ -9,7 +9,7 @@ export const shieldPose = { x: 0.43, y: 0.53, z: 0.34, yaw: 0.52, halfWidth: 0.3
 
 export type Equipment = keyof typeof equipment;
 export const accessories = {
-  shades: { name: 'Black Sunglasses', description: 'A pair of dark round shades.' },
+  shades: { name: 'Black Sunglasses', description: 'Oversized black lenses with a curved frame.' },
   bow: { name: 'Ribbon Bow', description: 'A little rose-colored bow beside your right ear.' },
 } as const;
 export type Accessory = keyof typeof accessories;

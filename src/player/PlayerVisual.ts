@@ -1,4 +1,5 @@
-import { CatmullRomCurve3, Group, MathUtils, Mesh, TubeGeometry, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, Float32BufferAttribute, Group,
+  MathUtils, Mesh, MeshPhongMaterial, Path, Shape, TubeGeometry, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import { bloom, branch, face, joint, paint, part, sculptSphere } from '../world/Models';
 import { bake } from '../world/Batch';
@@ -48,6 +49,56 @@ smoothWrappedNormals(tailGeometry, tailRings, tailSides);
 const cupGeometry = sculptSphere(14, 10, (x, y, z) => [
   Math.sign(x) * Math.abs(x) ** 0.81, y, Math.sign(z) * Math.abs(z) ** 0.85,
 ]);
+
+function lensOutline<T extends Path>(path: T, width = 1, height = width) {
+  const x = (n: number) => 0.245 + (n - 0.245) * width;
+  const y = (n: number) => -0.069 + (n + 0.069) * height;
+  path.moveTo(x(0.030), y(0.017));
+  path.bezierCurveTo(x(0.106), y(0.063), x(0.316), y(0.113), x(0.447), y(0.071));
+  path.quadraticCurveTo(x(0.479), y(0.061), x(0.476), y(0.027));
+  path.bezierCurveTo(x(0.468), y(-0.049), x(0.437), y(-0.147), x(0.391), y(-0.181));
+  path.bezierCurveTo(x(0.340), y(-0.220), x(0.168), y(-0.230), x(0.110), y(-0.180));
+  path.bezierCurveTo(x(0.064), y(-0.142), x(0.039), y(-0.063), x(0.030), y(0.017));
+  return path;
+}
+
+function wrapLens(geometry: BufferGeometry, depth: number) {
+  const positions = geometry.getAttribute('position');
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i);
+    positions.setZ(i, positions.getZ(i) + depth - 0.19 * (x / 0.49) ** 2 + 0.055 * y);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function curvedLens() {
+  const steps = 40, rings = 4;
+  const outline = lensOutline(new Path(), 0.93, 0.91).getSpacedPoints(steps).slice(0, steps);
+  const vertices = [0.245, -0.069, 0.014], triangles: number[] = [];
+  for (let ring = 1; ring <= rings; ring++) {
+    const t = ring / rings;
+    for (const [i, point] of outline.entries()) {
+      vertices.push(MathUtils.lerp(0.245, point.x, t), MathUtils.lerp(-0.069, point.y, t), 0.014 * (1 - t * t));
+      const start = 1 + (ring - 1) * steps;
+      const a = start + i, b = start + (i + 1) % steps;
+      if (ring === 1) triangles.push(0, b, a);
+      else triangles.push(a - steps, b, a, a - steps, b - steps, b);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(triangles);
+  return wrapLens(geometry, 0.500);
+}
+
+const frameShape = lensOutline(new Shape());
+frameShape.holes.push(lensOutline(new Path(), 0.89, 0.86));
+const shadeFrame = wrapLens(new ExtrudeGeometry(frameShape, {
+  depth: 0.020, bevelSize: 0.007, bevelThickness: 0.007, bevelSegments: 2, curveSegments: 7,
+}), 0.480);
+const shadeLens = curvedLens();
+const lensMaterial = new MeshPhongMaterial({ color: 0x171b26, specular: 0x8c94ad, shininess: 39 });
 const pawsStanding = [[0.154, 0.177, 0.085], [0.238, 0.592, 0.025]] as const;
 const pawsSeated = [[0.30, 0.095, 0.20], [0.238, 0.46, 0.19]] as const;
 const pawsOnPogo = [[0.18, 0.177, 0.287], [0.271, 0.587, 0.145]] as const;
@@ -135,27 +186,25 @@ export class PlayerVisual {
     band.scale(1, 1, 1.48);
     this.headphones.add(new Mesh(band, paint(ivory)));
     bloom(this.headphones, -0.339, 0.316, 0.242, 0xffeee8, 0.101, 0xf0bb50).rotation.x = Math.PI / 2.2;
-    const frameColor = 0x22252c;
+    const frameColor = 0x262733;
     for (const side of [-1, 1]) {
-      const lens = joint(this.shades, 'lens', side * 0.218, -0.074, 0.385);
-      lens.rotation.y = side * 0.34;
-      part(lens, 'ring', frameColor, 0, 0, 0, 0.148, 0.116, 0.106);
-      part(lens, 'ball', 0x373943, 0, 0, 0.003, 0.148, 0.116, 0.016);
-      part(lens, 'ball', 0x656877, -0.040, 0.041, 0.016, 0.043, 0.007, 0.004).rotation.z = 0.32;
-      const hinge = new Vector3(side * 0.358, -0.055, 0.337);
-      const temple = new Vector3(side * 0.431, -0.025, 0.225);
-      branch(this.shades, frameColor, hinge, temple, 0.026);
-      branch(this.shades, frameColor, temple, new Vector3(side * 0.473, -0.034, 0.070), 0.022);
+      const lens = joint(this.shades, 'lens');
+      lens.scale.x = side;
+      lens.add(new Mesh(shadeFrame, paint(frameColor)), new Mesh(shadeLens, lensMaterial));
+      const hinge = new Vector3(side * 0.465, 0.038, 0.308);
+      const temple = new Vector3(side * 0.509, 0.019, 0.139);
+      const arm = new CatmullRomCurve3([hinge, temple, new Vector3(side * 0.467, -0.006, -0.077)]);
+      this.shades.add(new Mesh(new TubeGeometry(arm, 10, 0.022, 8, false), paint(frameColor)));
       part(this.bow, 'ball', 0xd98c9e, side * 0.085, 0.009, 0, 0.092, 0.067, 0.046).rotation.z = side * 0.39;
       part(this.bow, 'leaf', 0xb66c86, side * 0.046, -0.075, -0.012, 0.036, 0.077, 0.028).rotation.z = side * 0.41;
     }
     const bridge = new CatmullRomCurve3([
-      new Vector3(-0.080, -0.064, 0.432), new Vector3(0, -0.042, 0.440), new Vector3(0.080, -0.064, 0.432),
+      new Vector3(-0.066, 0.018, 0.491), new Vector3(0, 0.030, 0.495), new Vector3(0.066, 0.018, 0.491),
     ]);
-    this.shades.add(new Mesh(new TubeGeometry(bridge, 12, 0.014, 8, false), paint(frameColor)));
+    this.shades.add(new Mesh(new TubeGeometry(bridge, 12, 0.026, 8, false), paint(frameColor)));
     part(this.bow, 'ball', 0xf0acb8, 0, 0, 0.03, 0.049, 0.052, 0.037);
     this.bow.rotation.z = -0.13;
-    bake(this.bow); bake(this.shades, true);
+    bake(this.bow); bake(this.shades);
     this.bow.visible = this.shades.visible = false;
     branch(this.flower, 0x668849, new Vector3(0, -0.12, 0), new Vector3(-0.12, 0.43, 0.07), 0.024);
     part(this.flower, 'leaf', 0x80a556, -0.138, 0.13, 0.06, 0.104, 0.042, 0.071).rotation.z = 0.62;

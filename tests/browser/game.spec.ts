@@ -22,6 +22,8 @@ declare global {
     rejectedEffectCount: number;
     caveThemeStart?: { requestedAt: number; playedAt?: number };
     caveReveal?: { darkAt: number; revealedAt: number; state: string; color: string; shadeAboveZone: boolean };
+    summitDrop?: { x: number; z: number };
+    summitLanding?: { impact: Snapshot; resting: Snapshot };
     musicElements?: HTMLMediaElement[];
     overlappingThemes?: string[];
     summitFadeSamples?: { opacity: number; cave: boolean }[];
@@ -607,6 +609,27 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   const beforeCollapse = await state(page);
   await expect(page.locator('#prompt')).toContainText('Gather');
   await page.evaluate(() => {
+    const sampleDrop = () => {
+      const { cave, state, x, z } = window.floralDebug.snapshot();
+      if (!cave && state === 'falling') window.summitDrop = { x, z };
+      else if (!cave) requestAnimationFrame(sampleDrop);
+    };
+    requestAnimationFrame(sampleDrop);
+    let impact: Snapshot | undefined, restUntil = 0;
+    const sampleLanding = (now: number) => {
+      const current = window.floralDebug.snapshot();
+      if (!impact && current.cave && current.state === 'tripping') {
+        impact = current;
+        restUntil = now + 225;
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+      } else if (impact && now >= restUntil) {
+        window.summitLanding = { impact, resting: current };
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+        return;
+      }
+      requestAnimationFrame(sampleLanding);
+    };
+    requestAnimationFrame(sampleLanding);
     const shade = document.querySelector<HTMLElement>('#shade')!;
     let darkAt: number | undefined;
     let color = '';
@@ -630,24 +653,18 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   });
   await page.keyboard.press('e');
   await expect(page.locator('#notice')).toContainText('summit is crumbling');
-  await expect.poll(async () => (await state(page)).state).toBe('falling');
-  const falling = await state(page);
+  const dropPoint = () => page.evaluate(() => window.summitDrop);
+  await expect.poll(dropPoint).toBeDefined();
+  const falling = (await dropPoint())!;
   expect(Math.hypot(falling.x - beforeCollapse.x, falling.z - beforeCollapse.z)).toBeLessThan(0.10);
-  await expect.poll(async () => (await state(page)).cave).toBe(true);
-  await expect.poll(async () => (await state(page)).state).toBe('tripping');
-  const impact = await state(page);
+  const landing = () => page.evaluate(() => window.summitLanding);
+  await expect.poll(landing).toBeDefined();
+  const { impact, resting } = (await landing())!;
   expect(impact.grounded).toBe(true);
   expect(impact.y).toBeCloseTo(0.57, 1);
+  expect(resting.state).toBe('tripping');
+  expect(Math.hypot(resting.x - impact.x, resting.z - impact.z)).toBeLessThan(0.03);
   await expect(page.locator('#notice')).toContainText('A sword and shield can’t protect you here');
-  await page.keyboard.down('w');
-  try {
-    await page.waitForTimeout(225);
-    const resting = await state(page);
-    expect(resting.state).toBe('tripping');
-    expect(Math.hypot(resting.x - impact.x, resting.z - impact.z)).toBeLessThan(0.03);
-  } finally {
-    await page.keyboard.up('w');
-  }
   await expect.poll(async () => (await state(page)).state).toBe('idle');
   const timing = await page.evaluate(() => ({ theme: window.caveThemeStart!, reveal: window.caveReveal! }));
   expect(timing.reveal.color).toBe('rgb(7, 8, 16)');
@@ -674,18 +691,8 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   expect(savedCaveRun.failedRuns).toContain('clean-cave');
   await moveTo(page, [caveX - 1.78, 3.96], 'walk', 0.15);
   expect((await state(page)).caveAttack).toBe(0);
-  const attackStarted = await page.evaluate(async () => {
-    const surface = document.querySelector('canvas#view')!;
-    const pointer = { pointerId: 776, button: 0, bubbles: true, isPrimary: true };
-    surface.dispatchEvent(new PointerEvent('pointerdown', pointer));
-    surface.dispatchEvent(new PointerEvent('pointerup', pointer));
-    for (let i = 0; i < 3; i++) {
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      if (window.floralDebug.snapshot().caveAttack > 0) return true;
-    }
-    return false;
-  });
-  expect(attackStarted).toBe(true);
+  await page.locator('#view').click();
+  await expectEffect(page, 'caveLunge');
   await expect(page.locator('#notice')).toContainText('Back at the start');
   await expect.poll(async () => (await state(page)).z).toBeCloseTo(6, 1);
 
