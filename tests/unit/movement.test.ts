@@ -168,6 +168,21 @@ describe('world collision and platforming', () => {
     expect(wet).toBe(true);
   });
 
+  it('keeps distant scenery in place while adding and removing nearby terrain collisions', () => {
+    world.streamAt(200, -30);
+    const distant = world.scene.getObjectByName('wilderness-6:5');
+    expect(distant).toBeDefined();
+    expect(physics.hasFooting(200, 0, 81, player.collider)).toBe(false);
+    world.streamAt(200, 5);
+    physics.world.step();
+    expect(world.scene.getObjectByName('wilderness-6:5')).toBe(distant);
+    expect(physics.hasFooting(200, 0, 81, player.collider)).toBe(true);
+    world.streamAt(200, -30);
+    physics.world.step();
+    expect(world.scene.getObjectByName('wilderness-6:5')).toBe(distant);
+    expect(physics.hasFooting(200, 0, 81, player.collider)).toBe(false);
+  });
+
   it('lets a deliberate sprint route gather all ten glade flowers and escape', () => {
     world.streamAt(...gladeEntry.at);
     player.teleport(...gladeEntry.at, Math.PI / 2);
@@ -235,6 +250,7 @@ describe('world collision and platforming', () => {
   });
 
   it('blocks walking through the stem of a snapflower', () => {
+    world.resetPlants();
     const [x, z] = world.plants[0].at;
     spawn(x, z + 2.25);
     for (let i = 0; i < 70; i++) step(0, 1);
@@ -242,6 +258,22 @@ describe('world collision and platforming', () => {
     expect(player.position.z - z).toBeLessThan(1.05);
     for (let i = 0; i < 24; i++) step(1);
     expect(player.position.x - x).toBeGreaterThan(0.9);
+  });
+
+  it('blocks walking through the extended head of a recovering snapflower', () => {
+    world.resetPlants();
+    const plant = world.plants[0], [x, z] = plant.at;
+    const bait = new Vector3(x, player.height, z + 2.2);
+    for (let i = 0; i < 80 && plant.phase !== 'recover'; i++) world.updatePlants(STEP, bait, player.height, true);
+    expect(plant.phase).toBe('recover');
+    spawn(x - 1.55, z + plant.pose.forward);
+    for (let i = 0; i < 25; i++) {
+      step(1);
+      world.updatePlants(STEP, player.position, player.height, false);
+    }
+    expect(plant.pose.forward).toBeGreaterThan(1.7);
+    expect(player.position.x).toBeLessThan(x - 0.85);
+    world.resetPlants();
   });
 
   it('blocks walking through either NPC without blocking access to their side', () => {

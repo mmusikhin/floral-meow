@@ -168,8 +168,6 @@ kbd {
   display: grid; gap: 10px; width: min(330px, calc(100% - 2 * var(--gutter))); pointer-events: none;
 }
 .achievement-notice {
-  --medal-color: #3c6758;
-  --medal-shadow: #20443e;
   position: relative; isolation: isolate;
   display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: center; gap: 13px;
   padding: 13px 16px 14px 13px; border: 1px solid #bc9d64; border-radius: 15px;
@@ -182,18 +180,17 @@ kbd {
   background: linear-gradient(90deg, transparent, #d5ac67 32%, #ffe4a0 54%, transparent);
   opacity: .55;
 }
-.achievement-notice[data-achievement="clean-river"] { --medal-color: #486b75; --medal-shadow: #274951; }
-.achievement-notice[data-achievement="clean-glade"] { --medal-color: #5b7050; --medal-shadow: #344631; }
-.achievement-notice[data-achievement="clean-cave"] { --medal-color: #635980; --medal-shadow: #3e3757; }
-.achievement-notice[data-achievement="story-complete"] { --medal-color: #796844; --medal-shadow: #4d3c29; }
-.achievement-notice[data-achievement="legendary-fish"] { --medal-color: #815e63; --medal-shadow: #533c54; }
 .achievement-medal {
   aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;
   border: 1px solid #e9c882;
-  background: radial-gradient(circle at 35% 22%, var(--medal-color), var(--medal-shadow) 75%);
-  box-shadow: inset 0 0 0 2px #614a32, inset 0 0 0 3px #e3c480a6, 0 2px 6px #142a23a3;
+  background: #614a32; box-shadow: 0 2px 6px #142a23a3;
+  padding: 2px;
 }
-.achievement-medal canvas { display: block; width: 78%; height: auto; }
+.achievement-medal span {
+  width: 100%; aspect-ratio: 1; border-radius: 50%;
+  background: #3c6758 url('../art/achievement-medals.webp') no-repeat;
+  background-size: 300% 300%;
+}
 .achievement-copy { display: grid; gap: 4px; min-width: 0; }
 .achievement-copy small {
   color: #f0cc88; font-size: 9px; line-height: 1.25; font-weight: 750; letter-spacing: .145em; text-transform: uppercase;

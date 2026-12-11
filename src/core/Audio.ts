@@ -4,7 +4,7 @@ import { foleyClips } from '../content/foleyClips';
 import { audioMix } from '../content/audioMix';
 import type { Settings } from '../systems/Progress';
 
-const musicFadeOut = 0.40;
+const musicFadeOut = 1.5;
 const musicFadeIn = 0.35;
 const asset = (name: string) => import.meta.env.BASE_URL + 'audio/' + name;
 

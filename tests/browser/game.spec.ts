@@ -639,7 +639,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   expect(timing.reveal.color).toBe('rgb(7, 8, 16)');
   expect(timing.reveal.state).toBe('tripping');
   expect(timing.reveal.revealedAt - timing.reveal.darkAt).toBeGreaterThan(1900);
-  expect(timing.theme.requestedAt).toBeLessThan(timing.reveal.darkAt);
+  expect(timing.theme.requestedAt).toBeGreaterThan(timing.reveal.darkAt);
   expect(timing.theme.playedAt).toBeLessThan(timing.reveal.revealedAt);
   await expect(page.locator('#objective')).toContainText('Find the side passage');
   await page.keyboard.down('w');
@@ -852,6 +852,9 @@ test('animates an empty retrieve and reveals the caught fish before returning to
     medal: card.querySelector('.achievement-medal')?.textContent,
   }));
   expect(notice).toEqual({ title: 'First Catch', detail: 'Land your first fish.', medal: '' });
+  const medal = achievement.locator('.achievement-medal span');
+  await expect(medal).toHaveCSS('background-position', '100% 50%');
+  await expect(medal).toHaveCSS('background-image', /achievement-medals.*\.webp/);
   await expect(result).toBeVisible();
   expect(await page.evaluate(() => window.rejectedEffectCount)).toBe(1);
   for (const cue of ['cast', 'floatLand', 'floatBite', 'reel', 'catchSplash', 'catchFish'] as const) await expectEffect(page, cue);

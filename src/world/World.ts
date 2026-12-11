@@ -17,7 +17,7 @@ import type { PhysicsWorld } from '../core/PhysicsWorld';
 import { profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
 import { flowerModel, joint, paint, part } from './Models';
-import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, updateEnvironment, vegetation } from './Environment';
+import { ground, horizonColor, riverSurface, scenery, setGroundCoverDensity, shadow, trail, updateEnvironment, valleyHaze, vegetation } from './Environment';
 import type { GroundCoverBatch, VegetationExclusion } from './Environment';
 import { bake } from './Batch';
 import { surfaces } from './Textures';
@@ -28,7 +28,7 @@ import { SnapflowerVisual } from './SnapflowerVisual';
 import { steppingStone, trailRock } from './SteppingStone';
 import { stoneFootprintArea } from '../content/stoneShapes';
 
-const daylight = { sky: 0xe7f3ff, bounce: 0xb4c6d3, ambient: 1.53, sun: 2.08, near: 22, far: 83 };
+const daylight = { sky: 0xe7f3ff, bounce: 0xb4c6d3, ambient: 1.53, sun: 2.08, near: 32, far: 82 };
 const wildflowerScale = 1.18;
 const markerRadius = 0.74;
 const stoneSinkDuration = 1;
@@ -68,7 +68,7 @@ export class World {
 
   constructor(private readonly physics: PhysicsWorld, private readonly resources?: Resources) {
     this.scene.background = new Color(horizonColor);
-    this.scene.fog = new Fog(horizonColor, daylight.near, daylight.far);
+    this.scene.fog = new Fog(valleyHaze, daylight.near, daylight.far);
     this.sun.position.set(-20, 32, 16);
     this.scene.add(this.ambient, this.sun, this.root);
     this.physicsLines.visible = false; this.physicsLines.frustumCulled = false;
@@ -160,7 +160,7 @@ export class World {
     this.root.visible = !inside; this.cavern.root.visible = inside;
     (this.scene.background as Color).setHex(inside ? 0x222936 : horizonColor);
     const fog = this.scene.fog as Fog;
-    fog.color.setHex(inside ? 0x33394c : horizonColor);
+    fog.color.setHex(inside ? 0x33394c : valleyHaze);
     fog.near = inside ? 8 : daylight.near; fog.far = inside ? 49 : daylight.far;
     this.ambient.intensity = inside ? 1.45 : daylight.ambient;
     this.ambient.color.setHex(inside ? 0xd4e7ef : daylight.sky);
@@ -241,11 +241,8 @@ export class World {
   }
 
   private syncPlantHead(plant: Snapflower, collider: Collider) {
-    // The moving lunge is handled by the bite sweep. The resting and folded plant still has a solid head.
+    // The sweep decides the bite. The head collider blocks walking into the visible plant.
     const { forward, height } = plant.pose;
-    const solid = plant.phase !== 'bite' && (plant.phase !== 'recover' || plant.deflected || forward < 0.40);
-    this.physics.setColliderEnabled(collider, solid);
-    if (!solid) return;
     const x = plant.at[0] + Math.sin(plant.facing) * forward;
     const z = plant.at[1] + Math.cos(plant.facing) * forward;
     const before = collider.translation();

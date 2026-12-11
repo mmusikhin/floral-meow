@@ -29,7 +29,16 @@ function instances(root: Group, geometry: BufferGeometry, entries: Instance[], m
   return batch;
 }
 
+// Both surfaces reach the same haze as the foothill backdrop before streamed land ends.
+const radialFog = (distance: string) => `
+  #ifdef USE_FOG
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, ${distance}));
+  #endif
+`;
 const groundMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfaces.meadow });
+groundMaterial.onBeforeCompile = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', radialFog('length(vViewPosition)'));
+};
 const meadowDark = new Color(0x65976c), meadowLight = new Color(0xc3cf83);
 const gladeGreen = new Color(0x86b084);
 
@@ -86,13 +95,17 @@ export type VegetationExclusion = (x: number, z: number, footprint: number, elev
 
 export function trail(root: Group, points: readonly Point[]) {
   const curve = new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0.013, z)));
-  const segments = Math.max(16, points.length * 10);
+  const length = curve.getLength();
+  const segments = Math.max(16, Math.ceil(length / 0.35), points.length * 10);
   const vertices: number[] = [], indices: number[] = [], tones: number[] = [], uv: number[] = [];
   const stations: { x: number; z: number; width: number }[] = [];
   const across = [-1, -0.71, 0, 0.71, 1];
   for (let i = 0; i <= segments; i++) {
-    const t = i / segments, point = curve.getPoint(t), tangent = curve.getTangent(t);
-    const width = 0.88 + Math.sin(i * 0.36) * 0.08 + Math.sin(i * 0.21) * 0.11;
+    const t = i / segments, point = curve.getPointAt(t), tangent = curve.getTangentAt(t);
+    const distance = Math.min(t, 1 - t) * length;
+    const endFade = smooth(distance, 0, 1.55);
+    const width = (0.88 + Math.sin(t * length * 1.07) * 0.08 + Math.sin(t * length * 0.61) * 0.11)
+      * (0.44 + 0.56 * Math.sqrt(endFade));
     stations.push({ x: point.x, z: point.z, width });
     for (let k = 0; k < across.length; k++) {
       const side = across[k] * width;
@@ -100,7 +113,7 @@ export function trail(root: Group, points: readonly Point[]) {
       vertices.push(x, point.y, z);
       uv.push(x / 5.4, z / 5.4);
       color.copy(trailSand).lerp(trailEdge, across[k] ** 2);
-      tones.push(color.r, color.g, color.b, 1 - Math.abs(across[k]) ** 5);
+      tones.push(color.r, color.g, color.b, (1 - Math.abs(across[k]) ** 5) * endFade);
       if (i && k < across.length - 1) {
         const index = i * across.length + k, previous = index - across.length;
         indices.push(previous, index, index + 1, previous, index + 1, previous + 1);
@@ -121,6 +134,7 @@ export function trail(root: Group, points: readonly Point[]) {
   const pebbles: Instance[] = [];
   for (let i = 2; i < samples.length - 2; i += 2) {
     const p = samples[i], q = samples[i + 1];
+    if (Math.min(i, 45 - i) / 45 * length < 1.25) continue;
     const gap = Math.hypot(q.x - p.x, q.z - p.z);
     const offset = (rand() > 0.5 ? 1 : -1) * (0.61 + rand() * 0.28) / gap;
     const size = 0.027 + rand() * 0.053;
@@ -330,12 +344,13 @@ export function groundCover(root: Group, bounds: Zone['bounds'], dry: Zone['grou
 }
 
 export const horizonColor = 0xf3dbbb;
+export const valleyHaze = 0x96b4a3;
 const skyMaterial = new ShaderMaterial({
   side: BackSide, depthWrite: false, depthTest: false, toneMapped: false,
   uniforms: {
     horizon: { value: new Color(horizonColor) }, zenith: { value: new Color(0x87c9d5) },
     sunlight: { value: new Color(0xffdfac) }, hills: { value: new Color(0xb3c8b7) },
-    foothills: { value: new Color(0x96b4a3) },
+    foothills: { value: new Color(valleyHaze) },
   },
   vertexShader: `
     varying vec3 direction;
@@ -440,19 +455,21 @@ const waterMaterial = new ShaderMaterial({
       vec3 tint = mix(deep * (0.71 + 0.43 * brush.r), shallow, shallows);
       float grazing = 1.0 - max(0.0, normalize(cameraPosition - waterPosition).y);
       tint = mix(tint, reflection, grazing * grazing * (0.17 + 0.18 * brush.r));
-      tint = mix(tint, crest, brush.g * (0.34 + 0.14 * shallows));
+      tint = mix(tint, crest, brush.g * (0.28 + 0.13 * shallows));
       if (detail > 0.0) {
         vec3 ripplesSmall = texture2D(ripples, (bank + vec2(flow * 0.5, 1.4)) / vec2(5.75, 3.35)).rgb;
         tint = mix(tint, crest, ripplesSmall.g * 0.12);
-        tint = mix(tint, foam, brush.b * ripplesSmall.r * 0.74);
+        tint = mix(tint, foam, brush.b * ripplesSmall.r * 0.46);
       }
       float lip = 0.20 + 0.10 * sin(bank.x * 1.5) + 0.10 * brush.r;
-      float wash = 1.0 - smoothstep(0.022, 0.105, abs(edge - lip));
-      tint = mix(tint, foam, wash * (0.28 + 0.55 * smoothstep(0.62, 0.88, brush.r)));
+      float bankDistance = edge - lip;
+      float width = fwidth(bankDistance);
+      float wash = 1.0 - smoothstep(0.020, 0.12 + width, abs(bankDistance));
+      tint = mix(tint, foam, wash * (0.24 + 0.42 * smoothstep(0.62, 0.88, brush.r)));
       gl_FragColor = vec4(tint, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-      #include <fog_fragment>
+      ${radialFog('length(cameraPosition - waterPosition)')}
     }
   `,
 });
@@ -634,16 +651,16 @@ function forestMaterial(map: Texture, leaves = false) {
   const material = new MeshLambertMaterial({ vertexColors: leaves, map, alphaHash: true });
   material.onBeforeCompile = shader => {
     shader.uniforms.forestHaze = { value: new Color(0xa6baab) };
-    // Chunks unload at least 64 units from the player. Fade before that edge, allowing for camera offset.
+    // The outer scenery ring extends at least 96 units from the player.
     const fragment = leaves ? foliageBounce(shader.fragmentShader) : shader.fragmentShader;
     shader.fragmentShader = ('uniform vec3 forestHaze;\n' + fragment).replace('#include <alphahash_fragment>', `
       float forestDistance = length(vViewPosition);
-      diffuseColor.a *= 1.0 - smoothstep(46.0, 53.0, forestDistance);
+      diffuseColor.a *= 1.0 - smoothstep(68.0, 82.0, forestDistance);
       #include <alphahash_fragment>
     `).replace('#include <fog_fragment>', `
       #include <fog_fragment>
       vec3 forestMist = linearToOutputTexel(vec4(forestHaze, 1.0)).rgb;
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, forestMist, smoothstep(39.0, 53.0, forestDistance) * 0.91);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, forestMist, smoothstep(46.0, 76.0, forestDistance) * 0.74);
     `);
   };
   return material;

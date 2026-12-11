@@ -7,7 +7,6 @@ import type { Settings } from '../systems/Progress';
 import { equipment, flowerSlot, gifts, slotKeys } from '../content/equipment';
 import type { Equipment, Gift } from '../content/equipment';
 import { drawEquipment } from './EquipmentIcon';
-import { drawAchievementIcon } from './AchievementIcon';
 import { fish, rarityName } from '../content/fish';
 import type { Fish } from '../content/fish';
 import type { FishCatch } from '../content/fish';
@@ -18,6 +17,11 @@ export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward
 const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
 const menuVideo = new URL('../art/menu-fishing.webm', import.meta.url).href;
 const menuPoster = new URL('../art/menu-fishing.webp', import.meta.url).href;
+// Cell indices in the 3 × 3 achievement atlas, in reading order.
+const achievementArt: Record<Achievement, number> = {
+  'clean-river': 0, 'clean-glade': 1, summit: 2, 'clean-cave': 3,
+  'story-complete': 4, 'first-fish': 5, 'legendary-fish': 6,
+};
 export type Action = typeof actions[number];
 export class UI {
   readonly surface: HTMLCanvasElement;
@@ -219,11 +223,13 @@ export class UI {
     const card = document.createElement('div');
     card.className = 'achievement-notice';
     card.dataset.achievement = id;
-    card.innerHTML = `<div class="achievement-medal" aria-hidden="true"><canvas width="96" height="96"></canvas></div>
+    card.innerHTML = `<div class="achievement-medal" aria-hidden="true"><span></span></div>
       <div class="achievement-copy"><small>Achievement unlocked</small><strong></strong><p class="achievement-detail"></p></div>`;
     card.querySelector('strong')!.textContent = title;
     card.querySelector('.achievement-detail')!.textContent = detail;
-    drawAchievementIcon(card.querySelector('canvas')!, id);
+    const cell = achievementArt[id];
+    card.querySelector<HTMLElement>('.achievement-medal span')!.style.backgroundPosition =
+      `${cell % 3 * 50}% ${Math.floor(cell / 3) * 50}%`;
     const duration = 5500;
     card.style.setProperty('--achievement-duration', `${duration}ms`);
     this.achievementNotices.prepend(card);

@@ -150,7 +150,7 @@ export const surfaces = {
     const stone = 0.44 + 0.09 * shade + 0.33 * patches + 0.10 * grit - fracture * erosion * 0.28;
     return mix([151, 145, 156], [251, 246, 232], stone);
   }),
-  water: texture('River · tapered glints', 64, (u, v) => {
+  water: texture('River · tapered glints', 256, (u, v) => {
     let crest = 0, sparkle = 0;
     for (const [x, y, length] of ripples) {
       const dx = u - x - Math.round(u - x);
@@ -158,9 +158,9 @@ export const surfaces = {
       const taper = 1 - (dx / length) ** 2;
       const arc = 0.052 * (1 - taper) + 0.012 * Math.sin(dx * 22);
       const distance = Math.abs(dz - arc);
-      crest = Math.max(crest, smooth(taper, 0, 0.37) * (1 - smooth(distance, 0.006, 0.026)));
-      sparkle = Math.max(sparkle, (1 - smooth(Math.abs(dx), 0.011, 0.040))
-        * (1 - smooth(distance, 0.004, 0.017)));
+      crest = Math.max(crest, smooth(taper, 0, 0.51) * (1 - smooth(distance, 0.003, 0.027)));
+      sparkle = Math.max(sparkle, (1 - smooth(Math.abs(dx), 0.006, 0.047))
+        * (1 - smooth(distance, 0.002, 0.019)));
     }
     const shade = 155 + 84 * washes(u, v);
     return [shade, 255 * crest, 255 * sparkle];
