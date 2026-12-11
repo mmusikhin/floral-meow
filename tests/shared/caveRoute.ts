@@ -11,7 +11,7 @@ export const caveRoute = [
   waypoint(2.22, -21.28), waypoint(0.66, -21.97), waypoint(-0.95, -22.55), waypoint(-0.95, -25.25, true),
   waypoint(-0.95, -26.40), waypoint(0, -27.65), waypoint(0, -28.72), waypoint(2.05, -29.40),
   waypoint(2.05, -32.05), waypoint(0.92, -33.0), waypoint(0.92, -35.73, true),
-  waypoint(0.10, -36.10), waypoint(-1.96, -36.58), waypoint(-1.96, -39.23),
+  waypoint(0.10, -36.47), waypoint(-1.96, -36.64), waypoint(-1.96, -39.23),
   waypoint(-1.10, -40.18), waypoint(-1.10, -42.94, true), waypoint(-1.02, -44.65),
   waypoint(-2.35, -45.13), { at: caveExit, jump: false },
 ];

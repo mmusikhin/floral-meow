@@ -1,4 +1,5 @@
 import { water } from '../content/world';
+import { summit } from '../content/mountain';
 import { soundClips } from '../content/soundClips';
 import { foleyClips } from '../content/foleyClips';
 import { audioMix } from '../content/audioMix';
@@ -28,6 +29,11 @@ export function riverAmbience(z: number, inCave: boolean) {
   return near * near;
 }
 
+export function mountainWind(elevation: number) {
+  const height = Math.max(0, Math.min(1, (elevation - 2) / (summit.elevation - 2)));
+  return height * height * (3 - 2 * height);
+}
+
 export class Audio {
   private context?: AudioContext;
   private music?: GainNode;
@@ -41,6 +47,7 @@ export class Audio {
   private ambience?: GainNode;
   private river?: GainNode;
   private forest?: GainNode;
+  private wind?: GainNode;
   private caveEcho?: DelayNode;
   private recordings?: AudioBuffer;
   private foley?: AudioBuffer;
@@ -50,6 +57,7 @@ export class Audio {
   private introPending = false;
   private riverLevel = -1;
   private forestLevel = -1;
+  private windLevel = -1;
   private inCave = false;
   private hidden = false;
   private unavailable = false;
@@ -73,7 +81,8 @@ export class Audio {
     this.ambience = context.createGain();
     this.river = context.createGain();
     this.forest = context.createGain();
-    this.music.gain.value = this.effects.gain.value = this.river.gain.value = this.forest.gain.value = 0;
+    this.wind = context.createGain();
+    this.music.gain.value = this.effects.gain.value = this.river.gain.value = this.forest.gain.value = this.wind.gain.value = 0;
     const master = context.createDynamicsCompressor();
     master.threshold.value = -12;
     master.knee.value = 12;
@@ -99,8 +108,10 @@ export class Audio {
     this.ambience.connect(this.effects);
     this.river.connect(this.ambience);
     this.forest.connect(this.ambience);
+    this.wind.connect(this.ambience);
     this.ambientLoop(context, 'river.mp3', this.river);
     this.ambientLoop(context, 'forest.mp3', this.forest);
+    this.ambientLoop(context, 'mountain-wind.mp3', this.wind);
     void this.sampleFile.then(bytes => bytes && context.decodeAudioData(bytes)).then(buffer => {
       this.recordings = buffer;
       if (buffer && this.introPending) this.play('begin');
@@ -231,18 +242,24 @@ export class Audio {
     track.ramp = undefined;
   }
 
-  update(riverLevel: number) {
-    if (!this.context || this.context.state !== 'running' || !this.river || !this.forest) return;
+  update(riverLevel: number, elevation = 0) {
+    if (!this.context || this.context.state !== 'running' || !this.river || !this.forest || !this.wind) return;
     const now = this.context.currentTime;
-    if (this.theme === 'menu') riverLevel = 0;
+    const outdoors = !this.inCave && this.theme !== 'menu';
+    if (!outdoors) riverLevel = 0;
     if (Math.abs(riverLevel - this.riverLevel) > 0.004 || riverLevel === 0 && this.riverLevel > 0) {
       this.riverLevel = riverLevel;
       this.river.gain.setTargetAtTime(riverLevel * audioMix.ambience.river, now, 0.13);
     }
-    const forest = this.inCave || this.theme === 'menu' ? 0 : 1 - 0.53 * riverLevel;
+    const wind = outdoors ? mountainWind(elevation) : 0;
+    const forest = outdoors ? (1 - 0.53 * riverLevel) * (1 - 0.96 * wind) : 0;
     if (Math.abs(forest - this.forestLevel) > 0.005 || forest === 0 && this.forestLevel > 0) {
       this.forestLevel = forest;
       this.forest.gain.setTargetAtTime(forest * audioMix.ambience.forest, now, 0.19);
+    }
+    if (Math.abs(wind - this.windLevel) > 0.005 || wind === 0 && this.windLevel > 0) {
+      this.windLevel = wind;
+      this.wind.gain.setTargetAtTime(wind * audioMix.ambience.wind, now, 0.28);
     }
     const ramp = this.activeTrack?.ramp;
     if (ramp?.to === 0 && now >= ramp.end) {

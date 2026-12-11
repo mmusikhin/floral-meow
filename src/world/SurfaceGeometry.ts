@@ -1,8 +1,17 @@
 import { Vector3 } from 'three';
-import type { BufferGeometry } from 'three';
+import type { BufferGeometry, Matrix4 } from 'three';
 
 // Average only the duplicate vertices of a smooth surface. Keep their UVs on either side of the wrap.
 const sum = new Vector3(), next = new Vector3();
+
+export function transformedVertices(geometry: BufferGeometry, transform: Matrix4) {
+  const positions = geometry.getAttribute('position'), vertex = new Vector3();
+  const vertices = new Float32Array(positions.count * 3);
+  for (let i = 0; i < positions.count; i++) {
+    vertex.fromBufferAttribute(positions, i).applyMatrix4(transform).toArray(vertices, i * 3);
+  }
+  return vertices;
+}
 export function smoothWrappedNormals(geometry: BufferGeometry, rows: number, columns: number, poles = false) {
   geometry.computeVertexNormals();
   const normal = geometry.getAttribute('normal');

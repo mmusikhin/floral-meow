@@ -41,11 +41,12 @@ export function forestPosition(x: number, z: number): Point {
   return [forestOpening[0] + dx * cos + dz * sin, forestOpening[1] - dx * sin + dz * cos];
 }
 
-export function atCaveEntrance(x: number, z: number, feet: number) {
+export function entersCaveOpening(x: number, z: number, feet: number) {
   const dx = x - forestOpening[0], dz = z - forestOpening[1];
   const ahead = dx * forestOutward[0] + dz * forestOutward[1];
   const side = dx * forestOutward[1] - dz * forestOutward[0];
-  return feet < 0.6 && ahead >= -forestRecessDepth && ahead <= 2.68 && Math.abs(side - 0.12) <= 1.24;
+  if (feet >= 0.85 || ahead < -forestRecessDepth || ahead > -1.08 || side < -0.61 || side > 0.86) return;
+  return Math.max(-0.49, Math.min(0.49, side));
 }
 export const caveCreatures: readonly Point[] = [
   [caveX - 2.20, 2.75], [caveX + 2.28, 1.03], [caveX + 3.85, -4.20], [caveX - 3.28, -7.18],

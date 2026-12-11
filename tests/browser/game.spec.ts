@@ -20,7 +20,7 @@ declare global {
     rejectedEffectOffset?: number;
     rejectedEffectCount: number;
     caveThemeStart?: { requestedAt: number; playedAt?: number };
-    caveReveal?: { darkAt: number; revealedAt: number; state: string; color: string };
+    caveReveal?: { darkAt: number; revealedAt: number; state: string; color: string; shadeAboveZone: boolean };
     musicElements?: HTMLMediaElement[];
     overlappingThemes?: string[];
     summitFadeSamples?: { opacity: number; cave: boolean }[];
@@ -608,7 +608,14 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
         darkAt = performance.now();
         color = getComputedStyle(shade).backgroundColor;
       } else if (Number(shade.style.opacity) < 1 && darkAt !== undefined) {
-        window.caveReveal = { darkAt, revealedAt: performance.now(), state: window.floralDebug.snapshot().state, color };
+        // Include noninteractive layers in the hit test to verify paint order over the zone label.
+        const zone = document.querySelector<HTMLElement>('#zone')!;
+        const { x, y, width, height } = zone.getBoundingClientRect();
+        shade.style.pointerEvents = zone.style.pointerEvents = 'auto';
+        const layers = document.elementsFromPoint(x + width / 2, y + height / 2);
+        shade.style.pointerEvents = zone.style.pointerEvents = '';
+        const shadeAboveZone = layers.includes(zone) && layers[0] === shade;
+        window.caveReveal = { darkAt, revealedAt: performance.now(), state: window.floralDebug.snapshot().state, color, shadeAboveZone };
         observer.disconnect();
       }
     });
@@ -637,6 +644,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await expect.poll(async () => (await state(page)).state).toBe('idle');
   const timing = await page.evaluate(() => ({ theme: window.caveThemeStart!, reveal: window.caveReveal! }));
   expect(timing.reveal.color).toBe('rgb(7, 8, 16)');
+  expect(timing.reveal.shadeAboveZone).toBe(true);
   expect(timing.reveal.state).toBe('tripping');
   expect(timing.reveal.revealedAt - timing.reveal.darkAt).toBeGreaterThan(1900);
   expect(timing.theme.requestedAt).toBeGreaterThan(timing.reveal.darkAt);
@@ -728,12 +736,13 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   expect((await state(page)).y).toBeCloseTo(0.57, 1);
   const mouthPoint = (depth: number): Point => [forestOpening[0] + forestOutward[0] * depth, forestOpening[1] + forestOutward[1] * depth];
   await moveTo(page, mouthPoint(2.1), 'walk', 0.19);
-  await expect(page.locator('#prompt')).toContainText('Enter Hush Cave');
-  const closeToDoor = await moveTo(page, mouthPoint(-1.38), 'walk', 0.18);
-  expect((closeToDoor.x - forestOpening[0]) * forestOutward[0] + (closeToDoor.z - forestOpening[1]) * forestOutward[1]).toBeLessThan(-1.0);
-  await expect(page.locator('#prompt')).toContainText('Enter Hush Cave');
+  await moveTo(page, mouthPoint(-0.65), 'walk', 0.12);
+  await expect(page.locator('#prompt')).toBeHidden();
   await page.keyboard.press('e');
-  await expect.poll(async () => (await state(page)).cave).toBe(true);
+  expect((await state(page)).cave).toBe(false);
+  await page.keyboard.down('w');
+  try { await expect.poll(async () => (await state(page)).cave).toBe(true); }
+  finally { await page.keyboard.up('w'); }
   await page.keyboard.down('s');
   try { await expect.poll(async () => (await state(page)).cave).toBe(false); }
   finally { await page.keyboard.up('s'); }

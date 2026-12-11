@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { caveCreatures, caveCrystals, caveEntry, caveExit, caveOpeningX, caveOpeningZ, forestOpening, forestOutward, forestPosition } from '../../src/content/cave';
 import { fish } from '../../src/content/fish';
 import { water } from '../../src/content/world';
-import { riverAmbience } from '../../src/core/Audio';
+import { summit } from '../../src/content/mountain';
+import { mountainWind, riverAmbience } from '../../src/core/Audio';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
 import { Fishing, castDuration, findCastTarget, reelDuration } from '../../src/systems/Fishing';
 
@@ -18,6 +19,14 @@ it('plays the river loudest above the water, quieter on both banks and silently 
     expect(far).toBeGreaterThan(0);
     expect(riverAmbience(edge + outward * 25, false)).toBe(0);
   }
+});
+
+it('brings in mountain wind progressively and reaches full level at the summit', () => {
+  expect(mountainWind(0)).toBe(0);
+  expect(mountainWind(6)).toBeGreaterThan(0);
+  expect(mountainWind(6)).toBeLessThan(mountainWind(12));
+  expect(mountainWind(12)).toBeLessThan(mountainWind(18));
+  expect(mountainWind(summit.elevation)).toBe(1);
 });
 
 it('aims a cast along the kitten’s heading on stones and from the bank', () => {

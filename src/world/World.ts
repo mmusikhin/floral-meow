@@ -27,6 +27,7 @@ import { Snapflower } from '../systems/Snapflower';
 import { SnapflowerVisual } from './SnapflowerVisual';
 import { steppingStone, trailRock } from './SteppingStone';
 import { stoneFootprintArea } from '../content/stoneShapes';
+import { transformedVertices } from './SurfaceGeometry';
 
 const daylight = { sky: 0xe7f3ff, bounce: 0xb4c6d3, ambient: 1.53, sun: 2.08, near: 32, far: 82 };
 const wildflowerScale = 1.18;
@@ -347,12 +348,7 @@ export class World {
 
   private addPropCollider(x: number, z: number, mesh: Mesh, surface: 'wood' | 'stone' = 'stone') {
     mesh.updateMatrix();
-    const positions = mesh.geometry.getAttribute('position');
-    const vertices = new Float32Array(positions.count * 3), vertex = new Vector3();
-    for (let i = 0; i < positions.count; i++) {
-      vertex.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrix).toArray(vertices, i * 3);
-    }
-    this.physics.propBody(x, z, vertices, false, surface);
+    this.physics.propBody(x, z, transformedVertices(mesh.geometry, mesh.matrix), false, surface);
   }
 
   inWater(position: Vector3, halfHeight: number) {

@@ -10,6 +10,7 @@ export const audioMix = {
   ambience: {
     river: 0.43,
     forest: 0.62,
+    wind: 0.52,
   },
   effects: {
     // Interface and quest cues

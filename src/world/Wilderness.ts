@@ -109,9 +109,11 @@ export class Wilderness {
     const trees: Point[] = [];
     for (const [from, to] of dry) {
       ground(root, { bounds }, from, to);
-      const amount = Math.floor((to - from) / span * (4 + rand() * 7));
-      for (let i = 0; i < amount; i++) {
-        const x = left + 1.5 + rand() * (span - 3), z = from + 0.8 + rand() * Math.max(0, to - from - 1.6);
+      const columns = 4, rows = Math.max(1, Math.round((to - from) / 9));
+      for (let i = 0; i < columns * rows; i++) {
+        if (rand() < 0.30) continue;
+        const x = left + (i % columns + 0.24 + rand() * 0.52) * span / columns;
+        const z = from + (Math.floor(i / columns) + 0.24 + rand() * 0.52) * (to - from) / rows;
         if (!clearsCedarPeak(x, z, 4.15)) continue;
         trees.push([x, z]);
       }

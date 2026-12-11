@@ -9,6 +9,7 @@ import { CavePortal } from './CavePortal';
 import { cavePassageWalls } from './CavePassage';
 import { bake } from './Batch';
 import { joint, part } from './Models';
+import { transformedVertices } from './SurfaceGeometry';
 import { smooth, softMask, surfaces, tileNoise } from './Textures';
 
 const crystalShape = new LatheGeometry([
@@ -176,6 +177,13 @@ export class Cave {
     }
 
     const deposits = joint(this.root, 'cave-rubble');
+    const rockTransform = new Matrix4();
+    const solidRock = (rock: Mesh) => {
+      rock.updateMatrix();
+      const { x, y, z } = rock.position;
+      rockTransform.copy(rock.matrix).setPosition(0, y, 0);
+      physics.propBody(x, z, transformedVertices(rock.geometry, rockTransform));
+    };
     const fungi = joint(this.root, 'cave-fungi');
     const overhangs = joint(this.root, 'vault-overhangs');
     for (let i = 0; i < 18; i++) {
@@ -195,8 +203,11 @@ export class Cave {
       const ledge = part(deposits, 'rock', color, caveX + side * 5.39, 0.26, z,
         0.30 + 0.27 * Math.abs(Math.sin(i * 2)), 0.38 + 0.44 * Math.abs(Math.cos(i * 1.71)), 0.70 + i % 4 * 0.11, surfaces.caveStone);
       ledge.rotation.set(i * 0.27, i * 0.73, side * 0.23);
-      part(deposits, 'rock', color, caveX + side * (4.72 + Math.sin(i) * 0.23), 0.022, z + 0.72,
-        0.16 + i % 4 * 0.063, 0.062, 0.13 + i % 3 * 0.073, surfaces.caveStone).rotation.y = i * 1.46;
+      solidRock(ledge);
+      const shard = part(deposits, 'rock', color, caveX + side * (4.72 + Math.sin(i) * 0.23), 0.022, z + 0.72,
+        0.16 + i % 4 * 0.063, 0.062, 0.13 + i % 3 * 0.073, surfaces.caveStone);
+      shard.rotation.y = i * 1.46;
+      solidRock(shard);
       if (i % 5 !== (side > 0 ? 2 : 1)) continue;
       for (let j = 0; j < 3; j++) {
         const size = 0.20 + j * 0.10;

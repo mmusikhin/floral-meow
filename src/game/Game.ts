@@ -13,7 +13,7 @@ import { checkpoints, farBank, flowers, glade, gladeEntry, npcs, quests, nearBan
 import type { Achievement } from '../content/achievements';
 import type { NPC, Point } from '../content/types';
 import { accessoryChoices, flowerSlot, rewardGroups, rodSlot, slotKeys } from '../content/equipment';
-import { atCaveEntrance, caveEntry, caveExitTurn, caveMouth, caveOpeningZ, caveReturn, forestPosition } from '../content/cave';
+import { caveEntry, caveExitTurn, caveMouth, caveOpeningZ, caveReturn, entersCaveOpening, forestPosition } from '../content/cave';
 import { insideSummitOpening, summit, summitDropAt } from '../content/mountain';
 import { CaveChallenge } from '../systems/CaveChallenge';
 import { findCastTarget, Fishing } from '../systems/Fishing';
@@ -194,7 +194,7 @@ export class Game {
     this.teleport(this.log.progress.checkpoint);
     this.refreshHud();
   }
-  private teleport(id: string, arrival?: { at: Point; facing: number; pitch?: number }, feet?: number) {
+  private teleport(id: string, arrival?: { at: Point; facing: number }, feet?: number) {
     const point = checkpoints.find(point => point.id === id) ?? start;
     this.caveArrivalRemaining = 0;
     this.footTravel = 0;
@@ -206,7 +206,7 @@ export class Game {
     this.cave.reset();
     this.ui.setPrompt();
     this.fishing.cancel();
-    this.input.clear();
+    if (!arrival) this.input.clear();
     this.world.setCave(this.insideCave, this.log.progress.expedition !== 'sealed');
     this.camera.setObstacles(this.world.cameraObstacles);
     const at = arrival?.at ?? point.at;
@@ -216,8 +216,8 @@ export class Game {
     const facing = arrival?.facing ?? point.facing;
     this.player.teleport(at[0], at[1], facing, height === undefined ? undefined : height + this.player.height + 0.065);
     this.avatar.resetMotion();
-    if (arrival && !this.insideCave) this.camera.turnThroughOpening(this.player.position, caveExitTurn);
-    else this.camera.reset(this.player.position, facing, arrival?.pitch ?? point.cameraPitch);
+    if (arrival) this.camera.turnThroughOpening(this.player.position, this.insideCave ? -caveExitTurn : caveExitTurn);
+    else this.camera.reset(this.player.position, facing, point.cameraPitch);
   }
 
   private action(action: Action) {
@@ -673,6 +673,16 @@ export class Game {
       this.startSummitFall(false);
       return;
     }
+    if (this.log.progress.expedition === 'escaped' && !this.player.blocked) {
+      const side = entersCaveOpening(position.x, position.z, position.y - this.player.height);
+      if (side !== undefined) {
+        this.teleport(caveEntry.id, { at: [caveReturn[0], caveReturn[1] + side], facing: this.player.facing - caveExitTurn });
+        this.audio.play('portal');
+        this.refreshHud();
+        this.ui.toast(text.caveRules, 6500);
+        return;
+      }
+    }
     if (this.drownInRiver()) return;
     if (struck && this.world.swing(position, position.y - this.player.height, this.player.facing, this.player.collider)) this.audio.play('strike');
     const shield = item === 'shield' ? this.player.facing : undefined;
@@ -711,19 +721,10 @@ export class Game {
     }
     const canReach = grounded || item === 'pogo';
     const target = canReach ? nearestTarget(position.x, position.z, position.y - this.player.height, this.player.facing, this.log) : undefined;
-    const atMouth = this.log.progress.expedition === 'escaped' && grounded
-      && atCaveEntrance(position.x, position.z, position.y - this.player.height);
     if (interact && target?.type === 'npc') { this.discuss(target.data); return; }
-    const fishing = this.updateFishing(dt, item, swing && !(interact && (target || atMouth)));
+    const fishing = this.updateFishing(dt, item, swing && !(interact && target));
     this.ui.setPrompt(target?.type === 'npc' ? text.talk + ' · ' + target.data.name : target ? text.collect
-      : atMouth ? 'Enter Hush Cave' : fishing, target || atMouth ? 'E' : fishing === 'Cast the line' || fishing === 'Reel in!' ? 'LMB' : '');
-    if (interact && atMouth && !target) {
-      this.teleport(caveEntry.id, { at: caveReturn, facing: Math.PI / 2, pitch: 0.2 });
-      this.audio.play('portal');
-      this.refreshHud();
-      this.ui.toast(text.caveRules, 6500);
-      return;
-    }
+      : fishing, target ? 'E' : fishing === 'Cast the line' || fishing === 'Reel in!' ? 'LMB' : '');
     if (interact && target?.type === 'flower' && this.player.state !== 'interacting' && this.log.gather(target.data.id)) {
       this.player.interact(); this.world.pick(target.data.id, this.time);
       this.audio.play('gather');
@@ -817,7 +818,7 @@ export class Game {
     this.avatar.root.visible = this.camera.avatarVisible;
     this.world.renderRiverStones(alpha);
     this.world.update(dt, this.time, fall?.breaksFloor ? fall.elapsed : null, this.cave);
-    this.audio.update(riverAmbience(this.avatar.root.position.z, this.insideCave));
+    this.audio.update(riverAmbience(this.avatar.root.position.z, this.insideCave), this.avatar.root.position.y);
     const { state, transition } = this.player;
     const fade = state === 'drowning' ? MathUtils.smoothstep(transition, this.drowning.fadeStart, this.drowning.duration - 0.01)
       : state === 'eaten' ? Math.min(1, transition / 0.5) : state === 'respawning' ? Math.max(0, 1 - transition / 0.32) : 0;

@@ -690,12 +690,12 @@ describe('world collision and platforming', () => {
     expect(player.position.y - player.height).toBeLessThan(0.055);
   });
 
-  it('steps off the end of the old log and settles on the grass', () => {
-    const log = river.obstacles.find(obstacle => obstacle.id === 'old-log')!;
+  it('steps off the end of the glade log and settles on the grass', () => {
+    const log = glade.obstacles.find(obstacle => obstacle.id === 'glen-log')!;
     const [x, z] = log.at;
     spawn(x + log.size[0] * 0.35, z, log.size[1]);
     expect(player.grounded).toBe(true);
-    expect(player.position.y - player.height).toBeGreaterThan(0.55);
+    expect(player.position.y - player.height).toBeGreaterThan(0.45);
     expect(world.footstepSurface(player.position, player.height, player.collider)).toBe('wood');
     for (let i = 0; i < 13; i++) step(1);
     idle(40);
@@ -1283,6 +1283,18 @@ describe('world collision and platforming', () => {
         expect(cave.step(STEP, caveX + dx, z, 0), `band at ${dx},${z}`).toBe('attack');
       }
     }
+  });
+
+  it('blocks the cat at a cave rock protruding from the wall', () => {
+    world.setCave(true, true);
+    try {
+      const z = 4.48;
+      spawn(caveX + 3.8, z);
+      for (let i = 0; i < 50; i++) step(1);
+      expect(player.position.x - caveX).toBeGreaterThan(4.0);
+      expect(player.position.x - caveX).toBeLessThan(4.97);
+      expect(player.position.y - player.height).toBeLessThan(0.12);
+    } finally { world.setCave(false, false); }
   });
 
   it('keeps solid rock at the sides of the carved doorway and removes the seal when the cave opens', () => {

@@ -31,6 +31,7 @@ button { cursor: pointer; }
 button:focus, input:focus, select:focus { outline: none; }
 [hidden] { display: none !important; }
 .vignette, #hud, #shade { position: absolute; inset: 0; pointer-events: none; }
+#hud { isolation: isolate; }
 .vignette { background: linear-gradient(0deg, #172e2166, transparent 29%), linear-gradient(135deg, #21382931, transparent 38%); }
 #hud > * { position: absolute; }
 .brand { top: var(--gutter); left: var(--gutter); display: flex; align-items: center; gap: 11px; color: var(--ink); }
