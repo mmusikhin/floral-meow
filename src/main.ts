@@ -12,10 +12,13 @@ function showError(cause: unknown) {
   loading.remove();
   const shell = document.createElement('section');
   shell.className = 'boot-error panel';
+  const heading = document.createElement('h2');
+  heading.textContent = TITLE;
   const message = document.createElement('p'), retry = document.createElement('button');
   message.textContent = text.error; retry.textContent = text.retry; retry.className = 'primary';
   retry.onclick = () => location.reload();
-  shell.append(message, retry); root.replaceChildren(shell);
+  shell.append(heading, message, retry); root.replaceChildren(shell);
+  retry.focus({ preventScroll: true });
 }
 
 async function boot() {

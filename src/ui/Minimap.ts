@@ -7,7 +7,8 @@ import { glade, mountain, pipGarden, water, worldBounds, zones } from '../conten
 export interface Marker { at: Point; type: 'npc' | FlowerKind | 'danger' | 'spent' }
 const size = 192, half = size / 2, scale = 6.3;
 const [left, right, north, south] = worldBounds;
-const markerColor = { npc: '#f8deb2', blue: '#638de1', yellow: '#f1bd53', pink: '#f196b6', danger: '#b86b62', spent: '#dbc691' };
+const meadow = '#526f55', stream = '#5c8790';
+const markerColor = { npc: '#fff4dc', blue: '#9daee2', yellow: '#edbc68', pink: '#e5a1b3', danger: '#b76a62', spent: '#b8ab80' };
 
 export class Minimap {
   private readonly context: CanvasRenderingContext2D;
@@ -41,17 +42,17 @@ export class Minimap {
   private drawTerrain() {
     const ctx = this.terrain.getContext('2d')!;
     ctx.setTransform(scale, 0, 0, scale, -left * scale, -north * scale);
-    ctx.fillStyle = '#82acaf';
+    ctx.fillStyle = stream;
     ctx.fillRect(left, north, right - left, south - north);
     for (let z = water.north + 1; z < water.south; z += 2) {
-      ctx.fillStyle = '#94bec0'; ctx.fillRect(left, z, right - left, 0.12);
+      ctx.fillStyle = '#7aa3a7'; ctx.fillRect(left, z, right - left, 0.12);
     }
     for (const zone of zones) {
       const [x, right] = zone.bounds;
-      ctx.fillStyle = '#87ae86';
+      ctx.fillStyle = meadow;
       for (const [start, end] of zone.ground) ctx.fillRect(x, start, right - x, end - start);
       if (zone === glade) {
-        ctx.fillStyle = '#a8b678';
+        ctx.fillStyle = '#71845a';
         ctx.fillRect(x, zone.bounds[2], right - x, zone.bounds[3] - zone.bounds[2]);
       }
       if (zone === mountain) {
@@ -69,12 +70,12 @@ export class Minimap {
       for (const path of zone.paths) {
         ctx.beginPath(); path.forEach(([x, z], index) => index ? ctx.lineTo(x, z) : ctx.moveTo(x, z)); ctx.stroke();
       }
-      ctx.fillStyle = '#72905e';
+      ctx.fillStyle = '#354f42';
       for (const [x, z] of zone.trees) {
         ctx.beginPath(); ctx.arc(x, z, 0.92, 0, Math.PI * 2); ctx.fill();
       }
       for (const obstacle of zone.obstacles) {
-        ctx.fillStyle = obstacle.look === 'stone' ? '#c8c8ac' : '#819370';
+        ctx.fillStyle = obstacle.look === 'stone' ? '#c8c8ac' : '#75856a';
         ctx.beginPath();
         if (obstacle.look === 'stone') {
           const [x, z] = obstacle.at;
@@ -108,8 +109,8 @@ export class Minimap {
   draw(px: number, pz: number, facing: number, markers: Marker[], target: Point | undefined) {
     const ctx = this.context;
     ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = '#87ae86'; ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = '#82acaf';
+    ctx.fillStyle = meadow; ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = stream;
     ctx.fillRect(0, half + (water.north - pz) * scale, size, (water.south - water.north) * scale);
     ctx.drawImage(this.terrain, half - (px - left) * scale, half - (pz - north) * scale);
 
@@ -129,6 +130,6 @@ export class Minimap {
     }
     ctx.save(); ctx.translate(half, half); ctx.rotate(Math.PI - facing);
     ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(6, 6); ctx.lineTo(0, 3.5); ctx.lineTo(-6, 6); ctx.closePath();
-    ctx.fillStyle = '#274c3d'; ctx.strokeStyle = '#fef4dc'; ctx.lineWidth = 2.25; ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#fff4dc'; ctx.strokeStyle = '#283f34'; ctx.lineWidth = 2.25; ctx.fill(); ctx.stroke(); ctx.restore();
   }
 }

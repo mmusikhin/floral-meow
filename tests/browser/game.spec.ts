@@ -66,7 +66,7 @@ async function begin(page: Page) {
   const newGame = start.getByRole('button', { name: 'New game', exact: true });
   const resume = start.getByRole('button', { name: 'Continue', exact: true });
   await expect(newGame).toBeVisible();
-  await ((await resume.isEnabled()) ? resume : newGame).click();
+  await ((await resume.isVisible()) ? resume : newGame).click();
 }
 
 async function trackMusic(page: Page) {
@@ -251,7 +251,7 @@ test('switches menu and game music and continues saved progress from the main me
   const resume = start.getByRole('button', { name: 'Continue' });
   const newGame = start.getByRole('button', { name: 'New game' });
   const backdrop = page.locator('video#menu-backdrop');
-  await expect(resume).toBeDisabled();
+  await expect(resume).toBeHidden();
   await expect.poll(() => backdrop.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
   expect(await backdrop.evaluate((video: HTMLVideoElement) => [video.videoWidth, video.videoHeight, video.duration]))
     .toEqual([1920, 1080, 6]);
@@ -1010,13 +1010,22 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await volume.focus();
   const before = Number(await volume.inputValue());
   await page.keyboard.press('ArrowRight');
-  expect(Number(await volume.inputValue())).toBeGreaterThan(before);
+  const after = Number(await volume.inputValue());
+  expect(after).toBeGreaterThan(before);
+  await expect(menu.locator('.volume-field span').first()).toHaveText(Math.round(after * 100) + '%');
+  await page.keyboard.press('Tab');
+  await expect(menu.getByLabel('Sound effects', { exact: true })).toBeFocused();
   await menu.getByLabel('Graphics quality').selectOption('low');
   await newGame.click();
   const confirmation = page.getByRole('alertdialog');
   await expect(confirmation).toBeVisible();
+  const cancel = confirmation.getByRole('button', { name: 'Cancel' });
+  const reset = confirmation.getByRole('button', { name: 'New game' });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(reset).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(cancel).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toBeVisible();
   await page.keyboard.press('Tab');

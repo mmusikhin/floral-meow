@@ -2,7 +2,7 @@ import { shortcuts, TITLE } from '../game/GameConfig';
 import { text } from '../content/strings';
 import { achievements } from '../content/achievements';
 import type { Achievement } from '../content/achievements';
-import type { FlowerKind } from '../content/types';
+import type { FlowerKind, NPC } from '../content/types';
 import type { Settings } from '../systems/Progress';
 import { equipment, flowerSlot, gifts, slotKeys } from '../content/equipment';
 import type { Equipment, Gift } from '../content/equipment';
@@ -17,12 +17,14 @@ export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward
 const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
 const menuVideo = new URL('../art/menu-fishing.webm', import.meta.url).href;
 const menuPoster = new URL('../art/menu-fishing.webp', import.meta.url).href;
+const seal = '<span class="flower-seal" aria-hidden="true">✿</span>';
 // Cell indices in the 3 × 3 achievement atlas, in reading order.
 const achievementArt: Record<Achievement, number> = {
   'clean-river': 0, 'clean-glade': 1, summit: 2, 'clean-cave': 3,
   'story-complete': 4, 'first-fish': 5, 'legendary-fish': 6,
 };
 export type Action = typeof actions[number];
+interface ObjectiveProgress { kind: FlowerKind; value: number; total: number }
 export class UI {
   readonly surface: HTMLCanvasElement;
   readonly minimap: Minimap;
@@ -43,6 +45,8 @@ export class UI {
   private readonly label: HTMLElement;
   private readonly shade: HTMLElement;
   private readonly count: HTMLElement;
+  private readonly objectiveMeter: HTMLProgressElement;
+  private readonly objectiveFill: HTMLElement;
   private readonly slots: HTMLButtonElement[];
   private readonly bookButton: HTMLButtonElement;
   private toastTimer = 0;
@@ -58,8 +62,12 @@ export class UI {
       <div class="vignette" aria-hidden="true"></div>
       <div id="hud">
         <section class="objective" aria-label="${text.objective}">
-          <div class="objective-kicker"><span aria-hidden="true">✿</span> ${text.diary}</div>
+          <div class="objective-kicker">${seal}${text.diary}</div>
           <div class="objective-row"><p id="objective" aria-live="polite"></p><span id="count" hidden></span></div>
+          <div class="objective-track" hidden>
+            <progress id="objective-meter" aria-label="Flowers collected" value="0" max="1"></progress>
+            <span class="objective-fill" aria-hidden="true"></span>
+          </div>
         </section>
         <aside class="navigation" aria-label="${text.map}">
           <div class="map-shell"><canvas id="map" aria-label="${text.map}"></canvas><span class="north" aria-hidden="true">N</span></div>
@@ -93,10 +101,10 @@ export class UI {
         </div>
       </div>
       <div id="start">
-        <header class="brand"><h1 aria-label="${TITLE}">Floral <em>Meow</em></h1></header>
+        <header class="brand">${seal}<h1 aria-label="${TITLE}">Floral <em>Meow</em></h1></header>
         <div class="start-actions">
-          <button class="primary" data-action="newGame" type="button">${text.newGame}</button>
-          <button class="ghost" data-action="continueGame" type="button" disabled>${text.continue}</button>
+          <button class="primary" data-action="continueGame" type="button" hidden disabled>${text.continue}<span aria-hidden="true">›</span></button>
+          <button class="primary" data-action="newGame" type="button">${text.newGame}<span aria-hidden="true">›</span></button>
         </div>
       </div>
       <div id="shade" aria-hidden="true"></div>
@@ -114,6 +122,8 @@ export class UI {
     this.achievementNotices = get('#achievement-notices');
     this.zone = get('#zone'); this.musician = get<HTMLButtonElement>('#music'); this.label = get('#npc-label');
     this.shade = get('#shade'); this.count = get('#count');
+    this.objectiveMeter = get<HTMLProgressElement>('#objective-meter');
+    this.objectiveFill = get('.objective-fill');
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.gear-slot')];
     this.bookButton = get<HTMLButtonElement>('[data-action="book"]');
     this.slots.forEach((button, index) => { button.onclick = () => selectSlot(index); });
@@ -129,6 +139,7 @@ export class UI {
     root.addEventListener('change', event => {
       if (event.target instanceof HTMLElement && event.target.matches('[data-setting]')) controlSound();
     });
+    this.modalRoot.addEventListener('keydown', event => this.handleModalTab(event));
   }
 
   started(value: boolean) {
@@ -155,8 +166,17 @@ export class UI {
   }
   mainMenu(canContinue: boolean) {
     this.started(false);
+    this.continueButton.hidden = !canContinue;
     this.continueButton.disabled = !canContinue;
+    this.newGameButton.className = canContinue ? 'ghost' : 'primary';
     (canContinue ? this.continueButton : this.newGameButton).focus({ preventScroll: true });
+  }
+  private pulse(element: HTMLElement) {
+    if (this.reducedMotion.matches) return;
+    for (const animation of element.getAnimations()) animation.cancel();
+    element.animate([{ scale: '1' }, { scale: '1.13', offset: 0.38 }, { scale: '1' }], {
+      duration: 230, easing: 'ease-out',
+    });
   }
   setInventory(items: readonly (Equipment | null)[], selected: number, flowers: { kind: FlowerKind; count: number } | undefined, journal: boolean) {
     this.bookButton.hidden = !journal;
@@ -175,8 +195,12 @@ export class UI {
       if (index === flowerSlot) {
         button.dataset.flower = kind ?? '';
         const count = button.querySelector<HTMLElement>('.slot-count')!;
+        const total = flowers ? String(flowers.count) : '';
         count.hidden = !kind;
-        count.textContent = flowers ? String(flowers.count) : '';
+        if (count.textContent !== total) {
+          count.textContent = total;
+          if (flowers) this.pulse(count);
+        }
       } else if (button.dataset.item !== (item ?? '')) {
         button.dataset.item = item ?? '';
         drawEquipment(button.querySelector('canvas')!, item);
@@ -184,22 +208,33 @@ export class UI {
     });
   }
   setZone(name: string) { if (this.zone.textContent !== name) this.zone.textContent = name; }
-  setObjective(message: string, count?: string) {
+  setObjective(message: string, progress?: ObjectiveProgress) {
     if (this.objective.textContent !== message) this.objective.textContent = message;
-    if (this.count.textContent !== (count || '')) this.count.textContent = count ?? '';
-    this.count.hidden = count === undefined;
+    const count = progress ? `${progress.value}/${progress.total}` : '';
+    this.count.hidden = this.objectiveMeter.parentElement!.hidden = !progress;
+    if (this.count.textContent !== count) {
+      this.count.textContent = count;
+      if (progress?.value) this.pulse(this.count);
+    }
+    this.objectiveMeter.max = progress?.total ?? 1;
+    this.objectiveMeter.value = progress?.value ?? 0;
+    const fraction = this.objectiveMeter.position;
+    this.objectiveFill.style.scale = `${fraction} 1`;
+    this.objectiveFill.dataset.flower = progress?.kind ?? '';
+    this.count.classList.toggle('complete', fraction === 1);
   }
   setMusic(on: boolean) {
     this.musician.setAttribute('aria-pressed', String(on));
     const checkbox = this.modalRoot.querySelector<HTMLInputElement>('[data-setting="music"]');
     if (checkbox) checkbox.checked = on;
   }
-  setPrompt(message?: string, shortcut = 'E') {
+  setPrompt(message?: string, shortcut = 'E', urgent = false) {
     const key = this.prompt.firstElementChild as HTMLElement;
     key.hidden = !shortcut;
     if (key.textContent !== shortcut) key.textContent = shortcut;
     const label = this.prompt.lastElementChild!;
     if (label.textContent !== (message ?? '')) label.textContent = message ?? '';
+    if (this.prompt.classList.contains('urgent') !== urgent) this.prompt.classList.toggle('urgent', urgent);
     this.prompt.hidden = !message;
   }
   npcLabel(message?: string, x = 0, y = 0) {
@@ -215,6 +250,15 @@ export class UI {
   toast(message: string, duration = 2750) {
     window.clearTimeout(this.toastTimer);
     this.notice.textContent = message; this.notice.hidden = false;
+    if (!this.reducedMotion.matches) {
+      for (const animation of this.notice.getAnimations()) animation.cancel();
+      this.notice.animate([
+        { opacity: 0, transform: 'translateY(-7px)' },
+        { opacity: 1, transform: 'none', offset: Math.min(0.35, 200 / duration) },
+        { opacity: 1, transform: 'none', offset: Math.max(0.65, 1 - 220 / duration) },
+        { opacity: 0, transform: 'translateY(-4px)' },
+      ], { duration, easing: 'ease-out' });
+    }
     this.toastTimer = window.setTimeout(() => { this.notice.hidden = true; }, duration);
   }
   clearToast() { window.clearTimeout(this.toastTimer); this.notice.hidden = true; }
@@ -237,6 +281,20 @@ export class UI {
   }
   clearAchievements() { this.achievementNotices.replaceChildren(); }
 
+  private handleModalTab(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+    const active = document.activeElement;
+    // Keep the pause shortcut on Resume and let Tab navigate the other controls.
+    if (this.modal === 'pause' && !event.shiftKey && active?.matches('[data-action="resume"]')) return;
+    event.stopPropagation();
+    const controls = [...this.modalRoot.querySelectorAll<HTMLElement>(':is(button, input, select):enabled:not([hidden])')];
+    const edge = event.shiftKey ? controls.at(0) : controls.at(-1);
+    if (active === edge) {
+      event.preventDefault();
+      (event.shiftKey ? controls.at(-1) : controls.at(0))?.focus();
+    }
+  }
+
   private show(modal: Modal, markup: string, initial?: string) {
     if (this.modal === 'none') this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.modal = modal; this.modalRoot.className = modal; this.modalRoot.innerHTML = markup;
@@ -250,14 +308,16 @@ export class UI {
     if (this.previousFocus?.isConnected) this.previousFocus.focus({ preventScroll: true });
     this.previousFocus = null;
   }
-  dialogue(name: string, role: string, message: string, choices: readonly { label: string; action: () => void }[]) {
-    this.show('dialogue', `<section class="dialog-card panel" role="dialog" aria-modal="true" aria-labelledby="speaker">
-      <div class="speaker"><div id="speaker"></div><small id="role"></small></div>
-      <p id="line"></p><div class="modal-actions">
-      <button class="ghost" data-action="close">${text.close}</button>
-      </div></section>`);
-    this.modalRoot.querySelector('#speaker')!.textContent = name;
-    this.modalRoot.querySelector('#role')!.textContent = role;
+  dialogue(npc: NPC, message: string, choices: readonly { label: string; action: () => void }[]) {
+    this.show('dialogue', `<section class="dialog-card panel" role="dialog" aria-modal="true" aria-labelledby="speaker" aria-describedby="line">
+      <header class="speaker"><span class="speaker-mark" data-animal="${npc.animal}" aria-hidden="true"></span>
+        <div><h2 id="speaker"></h2><small id="role"></small></div>
+      </header>
+      <div class="dialog-copy"><p id="line"></p><div class="modal-actions">
+        <button class="ghost" data-action="close">${text.close}</button>
+      </div></div></section>`);
+    this.modalRoot.querySelector('#speaker')!.textContent = npc.name;
+    this.modalRoot.querySelector('#role')!.textContent = npc.role;
     this.modalRoot.querySelector('#line')!.textContent = message;
     const close = this.modalRoot.querySelector<HTMLButtonElement>('[data-action="close"]')!;
     for (const choice of choices) {
@@ -272,7 +332,7 @@ export class UI {
   }
   reward<T extends Gift>(name: string, message: string, items: readonly T[], choose: (item: T) => void, title = 'Choose a gift') {
     this.show('reward', `<section class="panel reward-card" role="dialog" aria-modal="true" aria-labelledby="reward-title">
-      <h2 id="reward-title">${title}</h2><p class="reward-line"></p>
+      ${seal}<h2 id="reward-title">${title}</h2><p class="reward-line"></p>
       <div class="reward-options">${items.map(item => `<button type="button" class="reward-option">
         <canvas width="48" height="48" aria-hidden="true"></canvas>
         <strong>${gifts[item].name}</strong><span>${gifts[item].description}</span>
@@ -286,7 +346,7 @@ export class UI {
   }
   fishingKit(claim: () => void) {
     this.show('reward', `<section class="panel reward-card" role="dialog" aria-modal="true" aria-labelledby="kit-title">
-      <h2 id="kit-title">Fishing rod &amp; journal</h2>
+      ${seal}<h2 id="kit-title">Fishing rod &amp; journal</h2>
       <p class="reward-line">Hazel · Something for your next visit to the river.</p>
       <button type="button" class="reward-option fishing-kit">
         <span class="kit-icons" aria-hidden="true"><canvas width="48" height="48"></canvas><span class="book-symbol"></span></span>
@@ -302,7 +362,7 @@ export class UI {
 
   catchFish(caught: Fish) {
     this.show('catch', `<section class="panel catch-card" role="dialog" aria-modal="true" aria-labelledby="catch-title">
-      <h2 id="catch-title">Fish caught!</h2>
+      ${seal}<h2 id="catch-title">Fish caught!</h2>
       <div class="catch-specimen" data-rarity="${caught.rarity}">
         <canvas width="${fishArtWidth * 2}" height="${fishArtHeight * 2}" aria-hidden="true"></canvas>
         <strong>${caught.name}</strong><small>${rarityName[caught.rarity]}</small>
@@ -315,9 +375,11 @@ export class UI {
   book(caught: readonly FishCatch[]) {
     const page = '<ul class="fish-page">' + '<li class="fish-slot" aria-label="Empty fish slot"></li>'.repeat(6) + '</ul>';
     this.show('book', `<section class="panel fish-book" role="dialog" aria-modal="true" aria-labelledby="book-title">
-      <header class="book-header"><h2 id="book-title">${text.book}</h2><p>${caught.length} / ${fish.length} caught</p></header>
+      <header class="book-header">
+        <div class="book-heading"><h2 id="book-title">${text.book}</h2><p class="book-tally">${caught.length} / ${fish.length} caught</p></div>
+        <button class="ghost" data-action="close">${text.close}</button>
+      </header>
       <div class="book-spread">${page + page}</div>
-      <button class="ghost" data-action="close">${text.close}</button>
     </section>`);
     const slots = this.modalRoot.querySelectorAll<HTMLElement>('.fish-slot');
     caught.forEach(({ id, count }, i) => {
@@ -340,17 +402,25 @@ export class UI {
     });
   }
   pause(settings: Settings, playing: boolean) {
+    const volumeField = (label: string, setting: 'volume' | 'fxVolume') => {
+      const percent = Math.round(settings[setting] * 100);
+      return `<label>${label}<span class="volume-field">
+        <input data-setting="${setting}" type="range" min="0" max="1" step="0.01"
+          value="${settings[setting]}" style="--volume: ${percent}%">
+        <span aria-hidden="true">${percent}%</span>
+      </span></label>`;
+    };
     this.show('pause', `<section class="panel menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-      <h2 id="pause-title">${text.paused}</h2>
+      <header class="menu-heading">${seal}<h2 id="pause-title">${text.paused}</h2></header>
       <div class="fields">
         <label>${text.music} <input data-setting="music" type="checkbox" ${settings.music ? 'checked' : ''}></label>
-        <label>${text.volume} <input data-setting="volume" type="range" min="0" max="1" step="0.01" value="${settings.volume}"></label>
+        ${volumeField(text.volume, 'volume')}
         <label>${text.effects} <input data-setting="effects" type="checkbox" ${settings.effects ? 'checked' : ''}></label>
-        <label>${text.fxVolume} <input data-setting="fxVolume" type="range" min="0" max="1" step="0.01" value="${settings.fxVolume}"></label>
+        ${volumeField(text.fxVolume, 'fxVolume')}
         <label>${text.quality} <select data-setting="quality">${(['low', 'medium', 'high'] as const).map(value =>
           `<option value="${value}" ${settings.quality === value ? 'selected' : ''}>${text[value]}</option>`).join('')}</select></label>
       </div>
-      <div class="modal-actions"><button class="primary" data-action="resume">${text.resume}</button>
+      <div class="modal-actions"><button class="primary" data-action="resume">${text.resume}<kbd aria-hidden="true">${shortcuts.pause}</kbd></button>
         ${playing ? `<button class="ghost" data-action="mainMenu">${text.mainMenu}</button>` : ''}
         <button class="ghost" data-action="newGame">${text.newGame}</button></div>
       </section>`, '[data-action="resume"]');
@@ -358,14 +428,19 @@ export class UI {
       element.oninput = () => {
         const key = element.dataset.setting as keyof Settings;
         const value = element instanceof HTMLInputElement ? element.type === 'checkbox' ? element.checked : element.valueAsNumber : element.value;
+        if (typeof value === 'number') {
+          const percent = Math.round(value * 100) + '%';
+          element.style.setProperty('--volume', percent);
+          element.nextElementSibling!.textContent = percent;
+        }
         this.setting(key, value);
       };
     }
   }
   confirm() {
-    this.show('confirm', `<section class="panel menu" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
-      <h2 id="confirm-title">${text.confirm}</h2><p>${text.resetWarning}</p>
+    this.show('confirm', `<section class="panel menu" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="reset-warning">
+      <h2 id="confirm-title">${text.confirm}</h2><p id="reset-warning">${text.resetWarning}</p>
       <div class="modal-actions"><button class="primary" data-action="cancel">${text.cancel}</button>
-        <button class="ghost" data-action="reset">${text.newGame}</button></div></section>`);
+        <button class="ghost danger" data-action="reset">${text.newGame}</button></div></section>`);
   }
 }

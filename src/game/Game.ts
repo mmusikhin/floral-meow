@@ -340,11 +340,11 @@ export class Game {
     this.freeze();
     const dialogue = quest.dialogue;
     if (state === 'available') {
-      this.ui.dialogue(npc.name, npc.role, dialogue.intro.line, dialogue.intro.answers.map(answer => ({
+      this.ui.dialogue(npc, dialogue.intro.line, dialogue.intro.answers.map(answer => ({
         label: answer.label,
-        action: () => this.ui.dialogue(npc.name, npc.role, answer.reply, answer.followUp.map(followUp => ({
+        action: () => this.ui.dialogue(npc, answer.reply, answer.followUp.map(followUp => ({
           label: followUp.label,
-          action: () => this.ui.dialogue(npc.name, npc.role, followUp.reply + '\n\n' + dialogue.offer, [{
+          action: () => this.ui.dialogue(npc, followUp.reply + '\n\n' + dialogue.offer, [{
             label: text.accept,
             action: () => {
               if (this.log.accept(quest, npc.id)) {
@@ -360,7 +360,7 @@ export class Game {
     }
     const message = state === 'locked' ? dialogue.locked ?? dialogue.offer
       : dialogue[state === 'completed' ? 'complete' : state];
-    this.ui.dialogue(npc.name, npc.role, message, [{
+    this.ui.dialogue(npc, message, [{
       label: deliverable ? text.deliver : text.continue,
       action: () => {
         if (deliverable && this.log.deliver(quest, npc.id)) {
@@ -724,7 +724,8 @@ export class Game {
     if (interact && target?.type === 'npc') { this.discuss(target.data); return; }
     const fishing = this.updateFishing(dt, item, swing && !(interact && target));
     this.ui.setPrompt(target?.type === 'npc' ? text.talk + ' · ' + target.data.name : target ? text.collect
-      : fishing, target ? 'E' : fishing === 'Cast the line' || fishing === 'Reel in!' ? 'LMB' : '');
+      : fishing, target ? 'E' : fishing === 'Cast the line' || fishing === 'Reel in!' ? 'LMB' : '',
+      !target && fishing === 'Reel in!');
     if (interact && target?.type === 'flower' && this.player.state !== 'interacting') {
       const previousQuest = this.log.progress.active;
       if (!this.log.gather(target.data.id)) return;
@@ -761,8 +762,9 @@ export class Game {
       const state = this.log.state(quest);
       const npc = npcs.find(npc => npc.id === (state === 'ready' ? quest.receiver : quest.giver));
       if (state === 'available') this.ui.setObjective(text.speak(npc?.name ?? ''));
-      else if (state === 'ready') this.ui.setObjective(text.return(npc?.name ?? ''), quest.count + '/' + quest.count);
-      else this.ui.setObjective(quest.description, this.log.inventory.count(quest.item) + '/' + quest.count);
+      else this.ui.setObjective(state === 'ready' ? text.return(npc?.name ?? '') : quest.description, {
+        kind: quest.item, value: state === 'ready' ? quest.count : this.log.inventory.count(quest.item), total: quest.count,
+      });
     }
     this.mapTime = 1;
   }
