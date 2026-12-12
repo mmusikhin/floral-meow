@@ -3,8 +3,8 @@ import type { Group } from 'three';
 import { shieldPose } from '../content/equipment';
 import type { Equipment } from '../content/equipment';
 import { bake } from '../world/Batch';
-import { branch, joint, paint, part } from '../world/Models';
-import { surfaces } from '../world/Textures';
+import { branch, joint, paint, part, sculptSphere } from '../world/Models';
+import { mix, smooth, surfaces, texture } from '../world/Textures';
 import { projectSurface } from '../world/SurfaceGeometry';
 
 const bladeAxis = new Vector3(0, 1, 0);
@@ -54,6 +54,18 @@ export function rodReelAngle(progress: number | null) {
   return -1.02 * lift * (1 - lower) + Math.sin(progress * Math.PI * 5) * 0.10 * Math.sin(progress * Math.PI);
 }
 
+const frogFace = sculptSphere(20, 12, (x, y, z) => [x * (1 - 0.11 * y), y, z]);
+const frogSkin = texture('Frog · cheeks and smile', 128, (u, v) => {
+  const x = Math.abs(Math.cos(u * Math.PI * 2)), y = Math.sin((v - 0.5) * Math.PI);
+  const base = mix([248, 229, 174], [154, 193, 109], smooth(y, -0.44, -0.12));
+  if (u > 0.5) return base;
+  const cheek = Math.exp(-((x - 0.645) ** 2 * 58 + (y + 0.085) ** 2 * 32));
+  const smile = Math.abs(y + 0.135 - 1.08 * x * x);
+  return mix(mix(base, [244, 146, 112], cheek), [96, 65, 53],
+    (1 - smooth(x, 0.295, 0.346)) * (1 - smooth(smile, 0.022, 0.08)));
+});
+const bead = sculptSphere(9, 6, (x, y, z) => [x, y, z]);
+
 export class EquipmentVisual {
   private readonly models: Record<Equipment, Group>;
   private readonly hindLegs: Group[] = [];
@@ -86,21 +98,31 @@ export class EquipmentVisual {
     part(shield, 'ball', 0xe7bd7d, 0, -0.01, 0.062, 0.075, 0.067, 0.038);
 
     const frog = joint(mounts, 'frog');
-    part(frog, 'ball', 0x79a454, 0, 0.25, -0.075, 0.44, 0.252, 0.54, surfaces.leaves);
-    part(frog, 'ball', 0xb9cc89, 0, 0.164, 0.27, 0.323, 0.135, 0.326);
-    part(frog, 'ball', 0x88ae60, 0, 0.32, 0.384, 0.396, 0.208, 0.315, surfaces.leaves);
-    part(frog, 'ball', 0xaccc7f, 0, 0.287, 0.546, 0.338, 0.125, 0.19);
-    part(frog, 'ball', 0x546a47, 0, 0.265, 0.721, 0.197, 0.018, 0.015);
+    const spot = (parent: Group, tint: number, x: number, y: number, z: number, w: number, h: number, d: number) => {
+      const mesh = new Mesh(bead, paint(tint));
+      mesh.position.set(x, y, z); mesh.scale.set(w, h, d);
+      parent.add(mesh);
+    };
+    part(frog, 'ball', 0x91b968, 0, 0.25, -0.075, 0.44, 0.252, 0.54);
+    part(frog, 'ball', 0xf5dfaa, 0, 0.165, 0.26, 0.337, 0.144, 0.326);
+    const cheeks = new Mesh(frogFace, paint(0xffffff, frogSkin));
+    cheeks.position.set(0, 0.325, 0.408);
+    cheeks.scale.set(0.463, 0.253, 0.357);
+    frog.add(cheeks);
     for (const side of [-1, 1]) {
-      part(frog, 'ball', 0x74994b, side * 0.261, 0.487, 0.426, 0.147, 0.144, 0.134);
-      part(frog, 'ball', 0xe8dda2, side * 0.264, 0.510, 0.529, 0.095, 0.096, 0.058);
-      part(frog, 'ball', 0x354531, side * 0.270, 0.515, 0.570, 0.051, 0.062, 0.031);
-      part(frog, 'ball', 0xf2edd4, side * 0.268 + 0.015, 0.545, 0.599, 0.016, 0.016, 0.009);
+      part(frog, 'ball', 0xa2c573, side * 0.255, 0.49, 0.485, 0.167, 0.162, 0.159);
+      part(frog, 'ball', 0x473642, side * 0.262, 0.506, 0.609, 0.091, 0.094, 0.057);
+      spot(frog, 0xddc8d0, side * 0.24, 0.535, 0.662, 0.012, 0.012, 0.006);
+      spot(frog, 0xb9d582, side * 0.173, 0.315, -0.547, 0.068, 0.043, 0.031);
       const front = joint(frog, 'front-leg', side * 0.32, 0.19, 0.37);
-      part(front, 'ball', 0x779952, 0, -0.075, 0.026, 0.087, 0.115, 0.19).rotation.x = 0.28;
+      part(front, 'ball', 0x91b968, 0, -0.075, 0.026, 0.087, 0.115, 0.19).rotation.x = 0.28;
+      for (const toe of [-1, 0, 1]) {
+        spot(front, 0xb5ca7a, toe * 0.068, -0.15, 0.162 - Math.abs(toe) * 0.018, 0.044, 0.038, 0.075);
+      }
+      bake(front);
       this.frontLegs.push(front);
       const leg = joint(frog, 'hind-leg', side * 0.345, 0.22, -0.25);
-      part(leg, 'ball', 0x759951, side * 0.038, 0, -0.035, 0.169, 0.155, 0.25).rotation.y = side * 0.36;
+      part(leg, 'ball', 0x85ab62, side * 0.038, 0, -0.035, 0.169, 0.155, 0.25).rotation.y = side * 0.36;
       part(leg, 'ball', 0xa1b873, side * 0.12, -0.147, 0.045, 0.125, 0.066, 0.213).rotation.y = side * 0.37;
       bake(leg);
       this.hindLegs.push(leg);

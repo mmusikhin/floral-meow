@@ -10,16 +10,13 @@ import type { FlowerKind } from '../content/types';
 import type { Accessory, Equipment } from '../content/equipment';
 import { swingDuration } from './PlayerController';
 import type { PlayerController } from './PlayerController';
-import { characterCoat } from '../world/CharacterCoats';
+import { characterCoat, plushHead } from '../world/CharacterCoats';
 import { smoothWrappedNormals } from '../world/SurfaceGeometry';
 
-const headGeometry = sculptSphere(26, 18, (x, y, z) => {
-  const cheeks = Math.exp(-11 * (y + 0.29) ** 2);
-  const muzzle = Math.max(0, z) * (0.19 * Math.exp(-9 * x * x - 20 * (y + 0.49) ** 2)
-    + 0.035 * cheeks);
-  return [x * (1 + cheeks * 0.10 - y * 0.065), Math.sign(y) * Math.abs(y) ** 0.78, z + muzzle];
-});
-const bodyGeometry = sculptSphere(14, 10, (x, y, z) => [x * (1 - 0.15 * y), y, z]);
+const headGeometry = plushHead('cat');
+const bodyGeometry = sculptSphere(14, 10, (x, y, z) => [
+  x * (1 - 0.15 * y), y + 0.125 * MathUtils.smoothstep(-y, 0.61, 1), z,
+]);
 const pawGeometry = sculptSphere(12, 8, (x, y, z) => [x, y, z]);
 const earGeometry = sculptSphere(10, 8, (x, y, z) => [x * (1 - y * 0.49), y, z]);
 const footGeometry = sculptSphere(12, 8, (x, y, z) => [
@@ -28,12 +25,12 @@ const footGeometry = sculptSphere(12, 8, (x, y, z) => [
   z * (1 - 0.13 * y) - MathUtils.smoothstep(y, -0.08, 0.89) * 0.36,
 ]);
 const brush = new CatmullRomCurve3([
-  new Vector3(0, 0, 0), new Vector3(0.027, -0.055, -0.245),
-  new Vector3(0.164, -0.022, -0.458), new Vector3(0.255, 0.115, -0.526),
-  new Vector3(0.294, 0.198, -0.538),
+  new Vector3(0, 0, 0), new Vector3(0, -0.084, -0.215),
+  new Vector3(0.018, -0.046, -0.393), new Vector3(0.036, 0.045, -0.469),
+  new Vector3(0.046, 0.152, -0.495),
 ]);
-const tailRings = 20, tailSides = 10;
-const tailGeometry = new TubeGeometry(brush, tailRings, 0.102, tailSides, false);
+const tailRings = 16, tailSides = 10;
+const tailGeometry = new TubeGeometry(brush, tailRings, 0.113, tailSides, false);
 const tailPositions = tailGeometry.getAttribute('position'), tailPoint = new Vector3();
 for (let ring = 0; ring <= tailRings; ring++) {
   const t = ring / tailRings, center = brush.getPointAt(t);
@@ -46,9 +43,7 @@ for (let ring = 0; ring <= tailRings; ring++) {
   }
 }
 smoothWrappedNormals(tailGeometry, tailRings, tailSides);
-const cupGeometry = sculptSphere(14, 10, (x, y, z) => [
-  Math.sign(x) * Math.abs(x) ** 0.81, y, Math.sign(z) * Math.abs(z) ** 0.85,
-]);
+const cupGeometry = sculptSphere(16, 12, (x, y, z) => [x * (1 - 0.11 * y), y, z * (1 - 0.075 * y)]);
 
 function lensOutline<T extends Path>(path: T, width = 1, height = width) {
   const x = (n: number) => 0.245 + (n - 0.245) * width;
@@ -136,23 +131,18 @@ export class PlayerVisual {
     const fur = (part: keyof NonNullable<typeof coat>) => paint(coat ? 0xffffff : 0xa08075, coat?.[part]);
     const body = new Mesh(bodyGeometry, fur('body'));
     body.position.y = 0.411;
-    body.scale.set(0.31, 0.389, 0.274);
+    body.scale.set(0.305, 0.329, 0.263);
     this.body.add(body);
     const head = new Mesh(headGeometry, fur('head'));
-    head.scale.set(0.489, 0.393, 0.396);
+    head.scale.set(0.49, 0.394, 0.405);
     this.head.add(head);
     if (!coat) face(this.head, 0.175, -0.045, 0.36, 0xe5c3ad, 0x845850);
-    else {
-      // The coat's nose sits slightly to the right of the head geometry's centerline.
-      this.shades.position.x = 0.010;
-      this.shades.rotation.y = 0.086;
-    }
     for (const side of [-1, 1]) {
-      const ear = joint(this.head, 'ear', side * 0.322, 0.258, -0.075);
+      const ear = joint(this.head, 'ear', side * 0.292, 0.26, -0.046);
       ear.rotation.z = -side * 0.41;
       const outer = new Mesh(earGeometry, fur('ear'));
       outer.position.y = 0.024;
-      outer.scale.set(0.132, 0.156, 0.092);
+      outer.scale.set(0.143, 0.166, 0.106);
       ear.add(outer);
       for (const front of [false, true]) {
         const [x, y, z] = pawsStanding[Number(front)];
@@ -164,33 +154,31 @@ export class PlayerVisual {
           paw.add(arm);
         } else {
           const foot = new Mesh(footGeometry, fur('paw'));
-          foot.position.set(0, -0.033, 0.022);
-          foot.scale.set(0.137, 0.220, 0.133);
+          foot.position.set(0, -0.033, -0.052);
+          foot.scale.set(0.137, 0.220, 0.158);
           paw.add(foot);
         }
 
         this.paws.push(paw);
       }
-      part(this.headphones, 'ball', 0xc6a99f, side * 0.453, -0.028, 0.014, 0.119, 0.226, 0.190);
       const cup = new Mesh(cupGeometry, paint(ivory));
-      cup.position.set(side * 0.508, -0.023, 0.009);
-      cup.scale.set(0.132, 0.245, 0.205);
+      cup.position.set(side * 0.514, -0.04, 0.005);
+      cup.scale.set(0.165, 0.26, 0.23);
       cup.rotation.z = -0.068 * side;
       this.headphones.add(cup);
-      const seam = part(this.headphones, 'ring', 0xd8bcb1,
-        side * 0.58, -0.031, 0.010, 0.153, 0.181, 0.046);
-      seam.rotation.y = side * Math.PI / 2;
     }
     const swordGrip = joint(this.paws[1], 'sword-grip', 0, -0.184, 0.054);
     this.held = new EquipmentVisual(this.model, this.mounts, swordGrip);
     const strap = new CatmullRomCurve3([
-      new Vector3(-0.533, 0.083, -0.018), new Vector3(-0.406, 0.363, -0.035),
-      new Vector3(0, 0.484, -0.043), new Vector3(0.406, 0.363, -0.035), new Vector3(0.533, 0.083, -0.018),
+      new Vector3(-0.519, 0.074, -0.005), new Vector3(-0.443, 0.313, -0.01),
+      new Vector3(-0.262, 0.486, -0.018), new Vector3(0, 0.538, -0.021),
+      new Vector3(0.262, 0.486, -0.018), new Vector3(0.443, 0.313, -0.01),
+      new Vector3(0.519, 0.074, -0.005),
     ]);
-    const band = new TubeGeometry(strap, 20, 0.065, 8, false);
-    band.scale(1, 1, 1.48);
+    const band = new TubeGeometry(strap, 24, 0.074, 10, false);
+    band.scale(1, 1, 1.53);
     this.headphones.add(new Mesh(band, paint(ivory)));
-    bloom(this.headphones, -0.339, 0.316, 0.242, 0xffeee8, 0.101, 0xf0bb50).rotation.x = Math.PI / 2.2;
+    bloom(this.headphones, -0.322, 0.283, 0.24, 0xffeee8, 0.133, 0xf0bb50).rotation.x = Math.PI / 2.2;
     const frameColor = 0x262733;
     for (const side of [-1, 1]) {
       const lens = joint(this.shades, 'lens');

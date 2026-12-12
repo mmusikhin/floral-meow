@@ -10,21 +10,21 @@ import { joint, paint, sculptSphere } from './Models';
 import { mix, softMask, surfaces, texture, tileNoise } from './Textures';
 import { projectSurface, smoothWrappedNormals } from './SurfaceGeometry';
 
-const droopingPetal = sculptSphere(20, 14, (x, y, z) => {
+const droopingPetal = sculptSphere(14, 10, (x, y, z) => {
   const t = (1 - y) / 2;
-  const sweep = t * 1.59, tangent = 0.60 * 1.59 * Math.cos(sweep);
-  const thickness = z * (0.12 - 0.04 * t) / Math.hypot(0.57, tangent);
-  return [x * (0.40 - 0.22 * t), 0.40 - 0.57 * t + thickness * tangent,
-    0.60 * Math.sin(sweep) + thickness * 0.57];
+  const sweep = t * 1.62, tangent = 0.624 * 1.62 * Math.cos(sweep);
+  const thickness = z * (0.127 - 0.06 * t) / Math.hypot(0.60, tangent);
+  return [x * (0.465 - 0.359 * t), 0.41 - 0.60 * t + thickness * tangent,
+    0.624 * Math.sin(sweep) + thickness * 0.60];
 });
 projectSurface(droopingPetal);
 const petalColors: number[] = [];
 const petalPositions = droopingPetal.getAttribute('position');
-const plum = new Color(0xb76690), apricot = new Color(0xf7a272), tint = new Color();
+const plum = new Color(0x9c4c78), apricot = new Color(0xf3a06a), tint = new Color();
 for (let i = 0; i < petalPositions.count; i++) {
   const fraction = MathUtils.smoothstep(petalPositions.getY(i), -0.18, 0.33);
   const edge = MathUtils.smoothstep(Math.abs(petalPositions.getX(i)), 0.12, 0.29);
-  tint.copy(apricot).lerp(plum, fraction ** 0.79).multiplyScalar(1 - 0.22 * edge);
+  tint.copy(apricot).lerp(plum, fraction ** 0.5).multiplyScalar(1 - 0.22 * edge);
   petalColors.push(tint.r, tint.g, tint.b);
 }
 droopingPetal.setAttribute('color', new BufferAttribute(new Float32Array(petalColors), 3));
@@ -34,15 +34,19 @@ const petalGrain = texture('Cave bloom · petal grain', 128, (u, v) => {
   return mix([196, 179, 185], [254, 241, 238], 0.30 + 0.36 * fibres + 0.34 * velvet);
 });
 const hoodMaterial = new MeshLambertMaterial({ vertexColors: true, map: petalGrain,
-  emissive: 0x9f4b65, emissiveIntensity: 0.29 });
+  emissive: 0x913955, emissiveIntensity: 0.23 });
 const petals = [0, -1.02, 1.02, -2.04, 2.04, Math.PI].map((angle, i) => {
-  const petal = droopingPetal.toNonIndexed();
+  const petal = droopingPetal.clone();
   if (i === 0) {
-    petal.scale(1.07, 1.02, 1.03);
-    petal.translate(0, 0.066, 0.057);
+    petal.scale(1.085, 0.99, 1.014);
+    petal.translate(0, 0.098, 0.038);
   } else {
-    petal.scale(1.03, i < 3 ? 0.99 : 1.07, 1.02);
-    petal.rotateZ(i % 2 ? 0.15 : -0.15);
+    petal.scale(1.065, i < 3 ? 1.02 : 1.07, 1.028);
+    if (i === 5) petal.translate(0, 0.072, 0.034);
+    else {
+      petal.rotateZ(i % 2 ? 0.125 : -0.125);
+      petal.translate(0, i < 3 ? 0.026 : -0.032, 0);
+    }
   }
   petal.rotateY(angle);
   return petal;
@@ -51,14 +55,14 @@ const hood = mergeGeometries(petals)!;
 petals.forEach(petal => petal.dispose());
 droopingPetal.dispose();
 
-const leaf = sculptSphere(16, 10, (x, y, z) => [x * (0.86 - z * 0.29), y + (1 - z * z) * 0.70 - z * 0.18, z]);
-const seed = sculptSphere(16, 10, (x, y, z) => [x * (0.83 + y * 0.42), y, z * 0.84 + y * y * 0.44]);
+const leaf = sculptSphere(12, 8, (x, y, z) => [x * (0.93 - z * 0.37), y * 0.72 + (1 - z * z) * 1.05 - z * 0.21, z]);
+const seed = sculptSphere(12, 8, (x, y, z) => [x * (0.87 + y * 0.18) + 0.36 * y * y, y, z * 0.91]);
 const arch = new TubeGeometry(new CatmullRomCurve3([
-  new Vector3(-0.065, 0.34, -0.08), new Vector3(-0.082, 0.60, -0.10),
-  new Vector3(0.055, 0.79, -0.10), new Vector3(0.29, 0.81, -0.07), new Vector3(0.44, 0.63, 0.035),
-]), 20, 0.085, 12, false);
-const stemRows = 14, stemSides = 12;
-const stemMaterial = new MeshLambertMaterial({ color: 0x9b5768, emissive: 0x803b50, emissiveIntensity: 0.23, map: petalGrain });
+  new Vector3(-0.065, 0.34, -0.08), new Vector3(-0.082, 0.616, -0.10),
+  new Vector3(0.055, 0.827, -0.10), new Vector3(0.29, 0.83, -0.07), new Vector3(0.371, 0.698, 0.003),
+]), 16, 0.086, 10, false);
+const stemRows = 10, stemSides = 10;
+const stemMaterial = new MeshLambertMaterial({ color: 0x874456, emissive: 0x72374d, emissiveIntensity: 0.23, map: petalGrain });
 const faceMaterial = new MeshLambertMaterial({ vertexColors: true, map: petalGrain, emissive: 0x6d2d42, emissiveIntensity: 0.25 });
 
 function stemGeometry() {
@@ -79,15 +83,17 @@ function stemGeometry() {
 function bendStem(geometry: BufferGeometry, y: number, reach: number) {
   const positions = geometry.getAttribute('position');
   for (let row = 0; row <= stemRows; row++) {
-    const u = row / stemRows, height = -0.06 + y * u;
-    const depth = reach * u ** 2.4 - 0.13 * Math.sin(Math.PI * u) - 0.13 * u;
-    const tangent = 2.4 * reach * u ** 1.4 - 0.13 * Math.PI * Math.cos(Math.PI * u) - 0.13;
-    const norm = Math.hypot(y, tangent);
-    const radius = 0.174 + 0.076 * (1 - u) ** 3 + 0.118 * u ** 4;
+    const u = row / stemRows, height = 0.103 + (y - 0.05) * u;
+    // Ease out from a level root, then curve forward under the hood.
+    const bend = 0.16 * MathUtils.smoothstep(y, 0.49, 1.21);
+    const depth = (reach - 0.11) * u ** 2.4 - bend * Math.sin(Math.PI * u) ** 2;
+    const tangent = 2.4 * (reach - 0.11) * u ** 1.4 - bend * Math.PI * Math.sin(2 * Math.PI * u);
+    const norm = Math.hypot(y - 0.05, tangent);
+    const radius = 0.176 + 0.063 * (1 - u) ** 3 + 0.068 * u ** 4;
     for (let i = 0; i <= stemSides; i++) {
       const angle = i / stemSides * Math.PI * 2, across = Math.sin(angle) * radius;
       positions.setXYZ(row * (stemSides + 1) + i, Math.cos(angle) * radius,
-        height - across * tangent / norm, depth + across * y / norm);
+        height - across * tangent / norm, depth + across * (y - 0.05) / norm);
     }
   }
   positions.needsUpdate = true;
@@ -104,31 +110,36 @@ function sculptFace(open: boolean, sides: number) {
     [0.384, 0.330, -0.394, -0.231, 0.0, 0x9b5768, 0],
     [0.460, 0.388, -0.465, -0.088, 0.032, 0x985369, 0],
     [0.473, 0.392, -0.495, 0.087, 0.061, 0x8e4b60, 0],
-    [0.453, 0.322, -0.522, 0.242, 0.106, 0x915063, 0],
-    [0.418, 0.236, -0.532, 0.365, 0.137, 0xa25d6b, 0],
-    [0.381, 0.075, -0.505, 0.438, 0.131, 0xae6871, 0],
-    [0.338, -0.093, -0.484, 0.490, 0.147, 0xc17b77, 0.13],
-    [0.304, -0.124, -0.464, 0.509, 0.151, 0xd7907b, 0.72],
-    [0.264, -0.143, -0.429, 0.465, 0.138, 0xc7786f, 1],
-    [0.221, -0.168, -0.404, 0.379, 0.093, 0x743747, 0.45],
+    [0.453, 0.322, -0.473, 0.242, 0.106, 0x814359, 0],
+    [0.418, 0.236, -0.499, 0.365, 0.137, 0xa25d6b, 0],
+    [0.388, 0.092, -0.527, 0.438, 0.12, 0x995469, 0],
+    [0.326, -0.073, -0.541, 0.499, 0.129, 0xb46a6a, 0.09],
+    [0.297, -0.117, -0.509, 0.533, 0.131, 0xd7907b, 0.72],
+    [0.258, -0.161, -0.47, 0.487, 0.138, 0xb56c6a, 1],
+    [0.223, -0.177, -0.429, 0.39, 0.093, 0x743747, 0.39],
     [0.148, -0.206, -0.365, 0.295, 0.063, 0x5e2a41, 0],
     [0.071, -0.238, -0.331, 0.248, 0.021, 0x461e33, 0],
   ] as const;
   const ivory = new Color(0xf1ba8e), tongue = new Color(0x9b485e);
   for (const [ring, [width, top, bottom, depth, setback, tone, fangHeight]] of rings.entries()) for (let i = 0; i < sides; i++) {
     const theta = i * Math.PI * 2 / sides, side = Math.cos(theta), rise = Math.sin(theta);
-    const x = side * width;
-    const rootDistance = (Math.abs(side) - (rise > 0 ? 0.62 : 0.48)) / (0.193 - 0.058 * fangHeight);
+    // Narrow the chin, tuck the hinge in and project the upper lip beyond the lower jaw.
+    const jaw = open ? MathUtils.smoothstep(ring, 4, 8) : 0;
+    const x = side * width * (1 + jaw * (0.2 * rise - 0.064));
+    const rootDistance = (Math.abs(side) - (rise > 0 ? 0.636 : 0.57)) / (0.217 - 0.057 * fangHeight);
     const tooth = Math.exp(-(rootDistance ** 2));
     const fang = open ? tooth * fangHeight : 0;
     const tongueLift = open && ring >= 9 ? Math.max(0, -rise) ** 3 * Math.exp(-19 * x * x)
       * MathUtils.smoothstep(ring, 9, 10) * (1 - MathUtils.smoothstep(ring, 11, 13)) : 0;
-    const y = MathUtils.lerp(bottom, top, (rise + 1) / 2) - rise * fang * 0.132 + tongueLift * 0.025;
+    const corner = jaw * Math.exp(-((rise - 0.18) ** 2) * 11) * Math.abs(side);
+    const y = MathUtils.lerp(bottom, top, (rise + 1) / 2) - rise * fang * 0.13
+      + tongueLift * 0.026 + jaw * (0.039 * rise - 0.017) - corner * 0.035;
     const closure = open ? 0 : MathUtils.smoothstep(ring, 4, 8);
     const chin = open ? 0 : 0.099 * Math.max(0, -rise) ** 2;
-    positions.push(x, MathUtils.lerp(y + chin, -0.300 + (y + 0.300) * 0.14, closure),
-      depth - setback * side * side + fang * 0.019 + tongueLift * 0.080 - closure * 0.042);
-    tint.setHex(tone).lerp(tongue, tongueLift * 0.77).lerp(ivory, fang * 0.91);
+    positions.push(x, MathUtils.lerp(y + chin, -0.291 + (y + 0.291) * 0.052, closure),
+      depth - setback * side * side + fang * 0.033 + tongueLift * 0.082 - closure * 0.042
+      + jaw * (0.038 * rise + 0.025 - 0.092 * side * side) + corner * 0.031);
+    tint.setHex(tone).lerp(tongue, tongueLift * 0.77).lerp(ivory, fang * 0.96 + 0.34 * corner * fangHeight);
     tint.multiplyScalar(0.86 + 0.14 * Math.max(0, -rise));
     colors.push(tint.r, tint.g, tint.b);
     if (ring === 0) continue;
@@ -170,7 +181,7 @@ function expression(open: boolean) {
   const ray = new Raycaster(new Vector3(0, 0, 1), new Vector3(0, 0, -1));
   const position = eye.getAttribute('position');
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i) - 0.214, y = position.getY(i) + (open ? -0.035 : -0.160);
+    const x = position.getX(i) - 0.214, y = position.getY(i) + (open ? -0.02 : -0.121);
     ray.ray.origin.set(x, y, 1);
     const hit = ray.intersectObject(surface, false)[0];
     position.setXYZ(i, x, y, (hit?.point.z ?? 0.39) + 0.020);
@@ -180,15 +191,40 @@ function expression(open: boolean) {
 const sleepingEye = expression(false), glaringEye = expression(true);
 openFace.morphAttributes.position = [closedMorph.getAttribute('position')];
 openFace.morphAttributes.normal = [closedMorph.getAttribute('normal')];
-const lidMaterial = new MeshBasicMaterial({ color: 0xa36a65 });
-const eyeMaterial = new MeshBasicMaterial({ color: 0xffbd62 });
+const lidMaterial = new MeshBasicMaterial({ color: 0xc37a74 });
+const eyeMaterial = new MeshBasicMaterial({ color: 0xffc269, toneMapped: false });
 const halo = new PlaneGeometry(0.39, 0.29);
-const haloMaterial = new MeshBasicMaterial({ color: 0xff8234, alphaMap: softMask, transparent: true, opacity: 0.38,
+const haloMaterial = new MeshBasicMaterial({ color: 0xff8234, alphaMap: softMask, transparent: true, opacity: 0.50,
   blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+
+// Bake one set for the cave. Each clone keeps the same geometry and material.
+const leaves = new Group();
+leaves.name = 'ochre-leaves';
+for (let i = 0; i < 6; i++) {
+  const angle = (i + 0.5) * Math.PI / 3;
+  const lobe = new Mesh(leaf, paint(i % 2 ? 0xb39a54 : 0xaa8e52, surfaces.fur));
+  lobe.position.set(Math.sin(angle) * 0.338, 0.105, Math.cos(angle) * 0.338);
+  lobe.scale.set(0.293, 0.152, 0.406);
+  lobe.rotation.set(-0.236, angle, 0, 'YXZ');
+  leaves.add(lobe);
+}
+bake(leaves);
+const buds = new Group();
+buds.name = 'gold-buds';
+for (const [x, y, z, roll, length] of [[0.483, 0.587, 0.031, 0.73, 0.236], [-0.265, 0.62, -0.084, -1.32, 0.219]]) {
+  const bud = new Mesh(seed, paint(0xdca661, surfaces.fur));
+  bud.position.set(x, y, z);
+  bud.scale.set(0.119, length, 0.091);
+  bud.rotation.set(0.26, -0.22, roll);
+  buds.add(bud);
+}
+bake(buds);
 
 export class CaveBloom {
   readonly root: Group;
   private readonly head: Group;
+  private readonly leaves: Group;
+  private readonly hood = new Mesh(hood, hoodMaterial);
   private readonly stem = new Mesh(stemGeometry(), stemMaterial);
   private readonly open: Group;
   private readonly closed: Group;
@@ -198,30 +234,15 @@ export class CaveBloom {
   constructor(parent: Group, private readonly home: Point, private readonly index: number, private readonly facing: number) {
     this.root = joint(parent, 'cave-bloom-' + index, home[0], 0, home[1]);
     this.root.add(this.stem);
-    const leaves = joint(this.root, 'ochre-leaves');
-    for (let i = 0; i < 6; i++) {
-      const angle = (i + 0.5) * Math.PI / 3;
-      const lobe = new Mesh(leaf, paint(i % 2 ? 0xcb9751 : 0xb5844e, surfaces.fur));
-      lobe.position.set(Math.sin(angle) * 0.32, 0.095, Math.cos(angle) * 0.32);
-      lobe.scale.set(0.237, 0.116, 0.365);
-      lobe.rotation.set(-0.30, angle, 0, 'YXZ');
-      leaves.add(lobe);
-    }
-    bake(leaves);
+    this.leaves = leaves.clone();
+    this.root.add(this.leaves);
     this.head = joint(this.root, 'petal-hood');
-    this.head.add(new Mesh(hood, hoodMaterial));
+    this.hood.name = 'petals';
+    this.head.add(this.hood);
     this.face.name = 'head-and-jaw';
     this.head.add(this.face);
     this.head.add(new Mesh(arch, stemMaterial));
-    const buds = joint(this.head, 'gold-buds');
-    for (const [x, y, z, roll, length] of [[0.437, 0.598, 0.036, -0.52, 0.208], [-0.197, 0.671, -0.061, 1.0, 0.165]]) {
-      const bud = new Mesh(seed, paint(0xdca661, surfaces.fur));
-      bud.position.set(x, y, z);
-      bud.scale.set(0.124, length, 0.093);
-      bud.rotation.set(0.26, -0.22, roll);
-      buds.add(bud);
-    }
-    bake(buds);
+    this.head.add(buds.clone());
     this.closed = joint(this.head, 'sleeping-eyes');
     this.open = joint(this.head, 'glowing-eyes');
     for (const side of [-1, 1]) {
@@ -233,7 +254,7 @@ export class CaveBloom {
         group.add(eye);
       }
       const glow = new Mesh(halo, haloMaterial);
-      glow.position.set(side * 0.225, -0.068, 0.422);
+      glow.position.set(side * 0.228, -0.055, 0.562);
       glow.rotation.y = side * 0.42;
       this.open.add(glow);
     }
@@ -249,9 +270,12 @@ export class CaveBloom {
     const dz = (challenge?.targetZ ?? this.home[1]) - this.home[1];
     this.root.rotation.y = attacking ? Math.atan2(dx, dz) : this.facing;
     const z = lunge * MathUtils.clamp(Math.hypot(dx, dz) - 0.43, 0, 1.95);
-    const y = 0.53 + rise * 0.74 + z * 0.075 + Math.sin(time * 2.4 + this.index) * 0.016;
+    const y = 0.587 + rise * 0.708 + z * 0.075 + Math.sin(time * 2.4 + this.index) * 0.016;
     this.head.position.set(0, y, z);
-    this.head.rotation.x = 0.015 + lunge * 0.15;
+    this.leaves.scale.set(1, 1.01 - 0.12 * rise, 1.15 - 0.15 * rise);
+    this.hood.position.y = -0.036 + 0.075 * rise;
+    this.hood.scale.set(1 + rise * 0.04, 1 - 0.046 * rise, 1);
+    this.head.rotation.x = 0.012 - 0.023 * rise + lunge * 0.15;
     if (attacking || this.rising) bendStem(this.stem.geometry, y - 0.025, z);
     if (attacking !== this.rising) {
       this.face.geometry = attacking ? openFace : closedFace;

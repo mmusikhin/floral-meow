@@ -313,7 +313,8 @@ export class Game {
       this.action('cancel');
       return true;
     }
-    if (code !== 'Escape' && !(modal === 'book' && code === 'Key' + shortcuts.book)) return false;
+    const toggle = modal === 'dialogue' ? 'KeyE' : modal === 'book' ? 'Key' + shortcuts.book : undefined;
+    if (code !== 'Escape' && code !== toggle) return false;
     this.close(true);
     return true;
   }

@@ -242,7 +242,8 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
   await page.getByRole('button', { name: intro.answers[0].followUp[1].label }).click();
   await expect(page.locator('#line')).toContainText(intro.answers[0].followUp[1].reply);
   await expect(page.locator('#line')).toContainText(offer);
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.keyboard.press('e');
+  await expect(page.locator('.dialog-card')).toBeHidden();
   expect((await state(page)).progress.active).toBeNull();
   await acceptQuest(page, quests[0], 1, 1);
   expect((await state(page)).progress.active).toBe(quests[0].id);
@@ -356,12 +357,13 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await denyPointerLock(page);
   await page.goto(url);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await page.getByLabel('Graphics quality').selectOption('low');
+  await page.getByRole('radio', { name: 'Low' }).check();
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await begin(page);
 
   await expect(page.locator('#objective')).toHaveText('Meet Finch');
   await expect(page.locator('.gear-slot')).toHaveCount(4);
+  await expect(page.locator('.flower-slot svg')).toBeHidden();
   await approachNpc(page, npcs[0].at);
   await acceptQuest(page, quests[0]);
   await expect(page.locator('#count')).toHaveText('0/4');
@@ -1050,7 +1052,7 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await expect(menu.locator('.volume-field span').first()).toHaveText(Math.round(after * 100) + '%');
   await page.keyboard.press('Tab');
   await expect(menu.getByLabel('Sound effects', { exact: true })).toBeFocused();
-  await menu.getByLabel('Graphics quality').selectOption('low');
+  await menu.getByRole('radio', { name: 'Low' }).check();
   await newGame.click();
   const confirmation = page.getByRole('alertdialog');
   await expect(confirmation).toBeVisible();

@@ -67,25 +67,31 @@ button { color: inherit; border: 0; padding: 0; background: none; font-weight: 8
   color: #fff9e6; background: var(--binding); border-color: #204737;
   box-shadow: inset 0 2px #ffffff38, 0 3px var(--lip);
 }
-.ghost { background: transparent; color: #456351; }
+.ghost {
+  --lip: #c3a470;
+  background: #ffedc8; color: #374e40; border-color: #bf9965;
+  box-shadow: inset 0 2px #fff9e6, 0 3px var(--lip);
+}
+.ghost kbd { margin-left: 6px; border: 1px solid #ba9b69; }
 .reply { --lip: #d5b17b; color: #523a25; background: #fae7bc; box-shadow: 0 3px var(--lip); }
 @media (hover: hover) {
   button:enabled:hover { transform: translateY(-2px); }
   .primary:enabled:hover { background-color: #427c5c; }
-  .ghost:enabled:hover { background-color: #ebdfbc; }
+  .ghost:enabled:hover { background-color: #ffe3a3; }
   .reply:enabled:hover { background: var(--honey); }
 }
 button:enabled:active { transform: translateY(2px) scale(.96); transition-duration: 55ms; }
-:is(.primary, .reply):enabled:active { box-shadow: inset 0 1px 3px #66482434, 0 1px var(--lip); }
+:is(.primary, .ghost, .reply):enabled:active { box-shadow: inset 0 1px 3px #66482434, 0 1px var(--lip); }
 #game :is(button, input, select):focus-visible { box-shadow: 0 0 0 2px #fff9e9, 0 0 0 5px #1f4637; }
 #game :is(.gear-slot,.icon):focus-visible { box-shadow: 0 0 0 3px var(--honey), 0 0 0 5px var(--pine); }
 kbd {
   display: inline-block; padding: 2px 6px; min-width: 20px; border-radius: 6px; background: var(--paper);
   color: var(--ink); box-shadow: 0 2px #ad9167; font: 900 12px/1.2 Nunito, sans-serif; text-align: center;
 }
+.frog-icon { background: url('../art/frog.webp') center / 115% auto no-repeat; }
 .portrait {
   display: block; flex: none; aspect-ratio: 1; background: url('../art/forest-friends.webp') no-repeat;
-  background-size: 200% 200%; pointer-events: none; transform-origin: 50% 90%;
+  background-size: 200% 200%; filter: drop-shadow(0 3px 1px #54321838); pointer-events: none; transform-origin: 50% 90%;
 }
 .portrait[data-animal="rabbit"] { background-position: 100% 0; }
 .portrait[data-animal="squirrel"] { background-position: 0 100%; }
@@ -115,7 +121,7 @@ kbd {
   box-shadow: inset 0 3px #ffecab, 0 4px var(--lip), 0 8px 18px #173a306b;
 }
 .start-actions .ghost {
-  background: #203e36ed; color: #fff6db; border-color: #f5e5bb;
+  background: #203e36; color: #fff6db; border-color: #f5e5bb;
   box-shadow: 0 3px #163027;
 }
 #game .start-actions button:focus-visible { box-shadow: 0 0 0 3px #fff5cf, 0 4px var(--lip, #163027), 0 6px 16px #13291e66; }

@@ -80,15 +80,10 @@
   transition: translate 175ms var(--spring), transform 140ms var(--lift), background-color 140ms;
 }
 .gear-slot[data-item=""] { background: #274836d9; border-color: #fae9c0; box-shadow: inset 0 2px #17372b94, var(--shadow); }
-.gear-slot[data-item=""]::before { content: ''; position: absolute; width: 7px; height: 7px; border: 2px solid #ffedc694; rotate: 45deg; border-radius: 3px; }
+.flower-slot:not([data-item]) svg, .flower-slot[data-item=""] svg { display: none; }
 .gear-slot[aria-pressed="true"] {
   translate: 0 -7px; border-color: #774524; background: var(--honey);
   box-shadow: inset 0 -3px #e49a42, 0 0 0 3px #fff5d5, 0 6px #57382288, 0 8px 16px #18352d66;
-}
-.gear-slot[aria-pressed="true"]::before { border-color: #7b4e29a1; }
-.gear-slot[aria-pressed="true"]::after {
-  content: ''; position: absolute; bottom: -12px; width: 13px; height: 9px;
-  background: #fff5d5; clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 .gear-slot :is(canvas,svg) { width: 80%; height: auto; margin-bottom: 4%; }
 .gear-slot[aria-pressed="true"] :is(canvas,svg) { animation: settle 240ms var(--spring); }
@@ -116,7 +111,6 @@
   :is(.icon,.gear-slot):enabled:hover:not(:active) { transform: translateY(-4px); border-color: #66512a; background-color: #ffedb9; }
   .icon:hover svg { rotate: -9deg; }
   :is(.icon, .gear-slot):hover .hint { opacity: 1; visibility: visible; translate: none; }
-  .gear-slot[data-item=""]:hover::before { border-color: #7b4e29a1; }
 }
 
 #prompt, #notice {

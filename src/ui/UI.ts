@@ -193,6 +193,7 @@ export class UI {
   }
   setInventory(items: readonly (Equipment | null)[], selected: number, flowers: { kind: FlowerKind; count: number } | undefined, journal: boolean) {
     this.bookButton.hidden = !journal;
+    if (flowers && flowers.count <= 0) flowers = undefined;
     this.slots.forEach((button, index) => {
       const item = items[index];
       const kind = flowers?.kind;
@@ -207,7 +208,7 @@ export class UI {
       const pressed = String(index === selected);
       if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
       if (index === flowerSlot) {
-        button.dataset.flower = kind ?? '';
+        button.dataset.flower = button.dataset.item = kind ?? '';
         const count = button.querySelector<HTMLElement>('.slot-count')!;
         const total = flowers ? String(flowers.count) : '';
         count.hidden = !kind;
@@ -380,7 +381,7 @@ export class UI {
       ${portrait(npc.animal)}
       <header class="speaker"><h2 id="speaker"></h2><small id="role"></small></header>
       <p id="line"></p>
-      <div class="modal-actions"><button class="ghost" data-action="close">${text.close}</button></div>
+      <div class="modal-actions"><button class="ghost" data-action="close" aria-keyshortcuts="E Escape">${text.close} <kbd aria-hidden="true">E</kbd></button></div>
     </section>`);
     this.modalRoot.querySelector('#speaker')!.textContent = npc.name;
     this.modalRoot.querySelector('#role')!.textContent = npc.role;
@@ -509,18 +510,22 @@ export class UI {
         ${volumeField(text.volume, 'volume')}
         <label>${text.effects} <input data-setting="effects" type="checkbox" ${settings.effects ? 'checked' : ''}></label>
         ${volumeField(text.fxVolume, 'fxVolume')}
-        <label>${text.quality} <select data-setting="quality">${(['low', 'medium', 'high'] as const).map(value =>
-          `<option value="${value}" ${settings.quality === value ? 'selected' : ''}>${text[value]}</option>`).join('')}</select></label>
+        <div class="quality-field" role="radiogroup" aria-labelledby="quality-label">
+          <span id="quality-label">${text.quality}</span>
+          <div class="quality-options">${(['low', 'medium', 'high'] as const).map(value =>
+            `<label><input type="radio" name="quality" data-setting="quality" value="${value}"
+              ${settings.quality === value ? 'checked' : ''}><span>${text[value]}</span></label>`).join('')}</div>
+        </div>
       </div>
       ${controls}
       <div class="modal-actions"><button class="primary" data-action="resume">${text.resume}<kbd aria-hidden="true">${shortcuts.pause}</kbd></button>
         ${playing ? `<button class="ghost" data-action="mainMenu">${text.mainMenu}</button>
         <button class="ghost" data-action="newGame">${text.newGame}</button>` : ''}</div>
       </section>`, '[data-action="resume"]');
-    for (const element of this.modalRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-setting]')) {
+    for (const element of this.modalRoot.querySelectorAll<HTMLInputElement>('[data-setting]')) {
       element.oninput = () => {
         const key = element.dataset.setting as keyof Settings;
-        const value = element instanceof HTMLInputElement ? element.type === 'checkbox' ? element.checked : element.valueAsNumber : element.value;
+        const value = element.type === 'checkbox' ? element.checked : element.type === 'radio' ? element.value : element.valueAsNumber;
         if (typeof value === 'number') {
           const percent = Math.round(value * 100) + '%';
           element.style.setProperty('--volume', percent);

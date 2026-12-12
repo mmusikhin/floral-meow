@@ -4,7 +4,8 @@ export function drawEquipment(canvas: HTMLCanvasElement, item?: Gift | null) {
   const g = canvas.getContext('2d');
   if (!g) return;
   g.clearRect(0, 0, canvas.width, canvas.height);
-  if (!item) return;
+  canvas.classList.toggle('frog-icon', item === 'frog');
+  if (!item || item === 'frog') return;
   g.save();
   g.scale(canvas.width / 48, canvas.height / 48);
   g.lineWidth = 1.75;
@@ -66,13 +67,6 @@ export function drawEquipment(canvas: HTMLCanvasElement, item?: Gift | null) {
       shape('#b97288', '#905c70', [[21, 24], [28, 25], [33, 38], [27, 35], [19, 38]]);
       dot('#ecacb9', 24, 24, 5.1);
       break;
-    case 'frog':
-      dot('#527642', 13, 34, 7); dot('#527642', 35, 34, 7);
-      dot('#668849', 24, 27, 14); dot('#668849', 16, 17, 8); dot('#668849', 32, 17, 8);
-      dot('#9fc379', 24, 27, 11); dot('#cde690', 16, 17, 5.3); dot('#cde690', 32, 17, 5.3);
-      dot('#28392b', 17, 17, 2.5); dot('#28392b', 31, 17, 2.5);
-      g.beginPath(); g.moveTo(18, 26); g.quadraticCurveTo(24, 31, 30, 26);
-      g.strokeStyle = '#47603c'; g.lineWidth = 1.5; g.stroke();
   }
   g.restore();
 }
