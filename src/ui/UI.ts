@@ -17,6 +17,7 @@ export type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward
 const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
 const menuVideo = new URL('../art/menu-fishing.webm', import.meta.url).href;
 const menuPoster = new URL('../art/menu-fishing.webp', import.meta.url).href;
+const meadowDaisies = new URL('../art/meadow-daisies.webp', import.meta.url).href;
 const seal = '<span class="flower-seal" aria-hidden="true">✿</span>';
 // Cell indices in the 3 × 3 achievement atlas, in reading order.
 const achievementArt: Record<Achievement, number> = {
@@ -88,20 +89,23 @@ export class UI {
             ${index === flowerSlot ? '<span class="slot-flower" aria-hidden="true">✿</span><b class="slot-count" hidden></b>' : ''}
           </button>`).join('')}
         </div>
-        <div class="buttons">
+        <div class="buttons" role="group" aria-label="Quick actions">
           <button id="music" class="icon" data-action="music" title="${text.music} (${shortcuts.music})" aria-label="${text.music}" aria-keyshortcuts="${shortcuts.music}">
-            <span class="music-symbol" aria-hidden="true">♫</span><kbd aria-hidden="true">${shortcuts.music}</kbd>
+            <span class="music-symbol" aria-hidden="true"><i></i></span><kbd aria-hidden="true">${shortcuts.music}</kbd>
           </button>
           <button class="icon" data-action="book" hidden title="${text.book} (${shortcuts.book})" aria-label="${text.book}" aria-keyshortcuts="${shortcuts.book}">
             <span class="book-symbol" aria-hidden="true"></span><kbd aria-hidden="true">${shortcuts.book}</kbd>
           </button>
           <button class="icon" data-action="pause" title="${text.pause} (${shortcuts.pause})" aria-label="${text.pause}" aria-keyshortcuts="${shortcuts.pause}">
-            <span aria-hidden="true">Ⅱ</span><kbd aria-hidden="true">${shortcuts.pause}</kbd>
+            <span class="pause-symbol" aria-hidden="true"></span><kbd aria-hidden="true">${shortcuts.pause}</kbd>
           </button>
         </div>
       </div>
       <div id="start">
-        <header class="brand">${seal}<h1 aria-label="${TITLE}">Floral <em>Meow</em></h1></header>
+        <header class="brand">
+          <img class="brand-daisies" src="${meadowDaisies}" width="680" height="340" alt="">
+          <h1 aria-label="${TITLE}">Floral <em>Meow</em></h1>
+        </header>
         <div class="start-actions">
           <button class="primary" data-action="continueGame" type="button" hidden disabled>${text.continue}<span aria-hidden="true">›</span></button>
           <button class="primary" data-action="newGame" type="button">${text.newGame}<span aria-hidden="true">›</span></button>
@@ -287,7 +291,8 @@ export class UI {
     // Keep the pause shortcut on Resume and let Tab navigate the other controls.
     if (this.modal === 'pause' && !event.shiftKey && active?.matches('[data-action="resume"]')) return;
     event.stopPropagation();
-    const controls = [...this.modalRoot.querySelectorAll<HTMLElement>(':is(button, input, select):enabled:not([hidden])')];
+    const controls = [...this.modalRoot.querySelectorAll<HTMLElement>(':is(button, input, select):enabled:not([hidden])')]
+      .filter(control => control.getClientRects().length);
     const edge = event.shiftKey ? controls.at(0) : controls.at(-1);
     if (active === edge) {
       event.preventDefault();
@@ -374,13 +379,36 @@ export class UI {
 
   book(caught: readonly FishCatch[]) {
     const page = '<ul class="fish-page">' + '<li class="fish-slot" aria-label="Empty fish slot"></li>'.repeat(6) + '</ul>';
-    this.show('book', `<section class="panel fish-book" role="dialog" aria-modal="true" aria-labelledby="book-title">
-      <header class="book-header">
-        <div class="book-heading"><h2 id="book-title">${text.book}</h2><p class="book-tally">${caught.length} / ${fish.length} caught</p></div>
-        <button class="ghost" data-action="close">${text.close}</button>
-      </header>
-      <div class="book-spread">${page + page}</div>
+    this.show('book', `<section class="fish-book" role="dialog" aria-modal="true" aria-label="${text.book}">
+      <button class="book-close" type="button" data-action="close" aria-label="${text.close}" title="${text.close} (Esc)">
+        <span aria-hidden="true">×</span>
+      </button>
+      <div class="book-spread" tabindex="-1">
+        <div class="book-leaf">
+          <header class="book-heading"><h2>${text.book}</h2><p class="book-tally">${caught.length} / ${fish.length} caught</p></header>
+          ${page}
+        </div>
+        <div class="book-leaf">
+          <div class="book-folio" aria-hidden="true"><img src="${meadowDaisies}" width="680" height="340" alt=""></div>
+          ${page}
+        </div>
+      </div>
+      <footer class="book-pagination">
+        <span aria-live="polite">1 / 2</span>
+        <button class="book-turn" type="button">${text.nextPage}</button>
+      </footer>
     </section>`);
+    const journal = this.modalRoot.querySelector<HTMLElement>('.fish-book')!;
+    const spread = journal.querySelector<HTMLElement>('.book-spread')!;
+    const position = journal.querySelector<HTMLElement>('.book-pagination span')!;
+    const turn = journal.querySelector<HTMLButtonElement>('.book-turn')!;
+    turn.onclick = () => {
+      const secondPage = journal.dataset.page !== '2';
+      journal.dataset.page = secondPage ? '2' : '1';
+      position.textContent = secondPage ? '2 / 2' : '1 / 2';
+      turn.textContent = secondPage ? text.previousPage : text.nextPage;
+      spread.scrollTop = 0;
+    };
     const slots = this.modalRoot.querySelectorAll<HTMLElement>('.fish-slot');
     caught.forEach(({ id, count }, i) => {
       const entry = fish.find(fish => fish.id === id)!;

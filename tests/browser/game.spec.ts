@@ -518,6 +518,12 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   await expect.poll(locked).toBe('view');
   await page.keyboard.press('b');
   await expect(book).toBeVisible();
+  for (const leaf of await book.locator('.fish-page').all()) {
+    await expect(leaf.locator('.fish-slot')).toHaveCount(6);
+    await expect(leaf).toHaveCSS('grid-template-rows', /^([\d.]+px ){2}[\d.]+px$/);
+    await expect(leaf).toHaveCSS('grid-template-columns', /^[\d.]+px [\d.]+px$/);
+  }
+  await expect(book.getByRole('button', { name: 'Close' })).toBeFocused();
   await expect.poll(locked).toBe('');
   await page.keyboard.press('b');
   await expect(book).toBeHidden();
@@ -537,6 +543,20 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   await expect.poll(async () => Math.abs((await state(page)).yaw - yaw)).toBeGreaterThan(0.025);
   await page.keyboard.press('ArrowRight');
   await expect.poll(locked).toBe('view');
+
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.keyboard.press('b');
+  const [first, second] = await book.locator('.book-leaf').all();
+  await expect(first).toBeVisible();
+  await expect(second).toBeHidden();
+  await page.keyboard.press('Tab');
+  await expect(book.getByRole('button', { name: /Next page/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(first).toBeHidden();
+  await expect(second).toBeVisible();
+  await expect(book.getByRole('button', { name: /Previous page/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(first).toBeVisible();
 });
 
 test('chooses Pip’s mobility gift and keeps both gifts after reloading', async ({ page }) => {

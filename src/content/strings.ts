@@ -2,7 +2,7 @@ export const text = {
   diary: 'Field notes', objective: 'Your next step', talk: 'Talk', collect: 'Gather',
   clickCamera: 'Click the meadow to use mouse look',
   map: 'Minimap', music: 'Music', pause: 'Pause', paused: 'Taking a breather',
-  book: 'Fish journal',
+  book: 'Fish journal', nextPage: 'Next page', previousPage: 'Previous page',
   resume: 'Resume', newGame: 'New game', mainMenu: 'Main menu', confirm: 'Start a new adventure?',
   resetWarning: 'Your field notes and collected flowers will be cleared.',
   cancel: 'Cancel', accept: 'Accept quest', deliver: 'Give flowers', continue: 'Continue',
