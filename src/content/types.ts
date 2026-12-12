@@ -2,7 +2,7 @@ export type Point = readonly [x: number, z: number];
 export type FlowerKind = 'blue' | 'yellow' | 'pink';
 export type Animal = 'rabbit' | 'fox' | 'squirrel';
 
-export type FlowerRarity = 'common' | 'uncommon' | 'rare';
+type FlowerRarity = 'common' | 'uncommon' | 'rare';
 export interface Flower {
   id: string; name: string; rarity: FlowerRarity; kind: FlowerKind; quest: string; at: Point; elevation?: number; reach?: number; model?: string;
 }
@@ -18,7 +18,7 @@ export type Obstacle = StoneObstacle | (ObstacleBase & { look: 'rock' | 'log' })
 export interface Checkpoint { id: string; at: Point; facing: number; radius: number; cameraPitch?: number; elevation?: number }
 export interface Zone {
   id: string; name: string; bounds: readonly [left: number, right: number, north: number, south: number];
-  color: number; ground: ReadonlyArray<readonly [north: number, south: number]>;
+  ground: ReadonlyArray<readonly [north: number, south: number]>;
   paths: readonly (readonly Point[])[]; npcs: readonly NPC[]; flowers: readonly Flower[];
   obstacles: readonly Obstacle[]; checkpoints: readonly Checkpoint[];
   trees: readonly Point[];

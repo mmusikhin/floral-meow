@@ -376,7 +376,7 @@ export class Game {
   private showHazelReward() {
     if (!this.log.progress.accessory) {
       const hazel = npcs.find(npc => npc.id === summitQuest.receiver)!;
-      this.ui.reward(hazel.name, summitQuest.dialogue.thanks, accessoryChoices, accessory => {
+      this.ui.reward(hazel, summitQuest.dialogue.thanks, accessoryChoices, accessory => {
         if (!this.log.chooseAccessory(accessory)) return;
         this.audio.play('reward');
         this.save();
@@ -399,7 +399,7 @@ export class Game {
     const group = rewardGroups[slot];
     const quest = quests.find(entry => entry.id === group.quest)!;
     const npc = npcs.find(entry => entry.id === quest.receiver)!;
-    this.ui.reward(npc.name, quest.dialogue.thanks, group.items, item => {
+    this.ui.reward(npc, quest.dialogue.thanks, group.items, item => {
       if (!this.log.chooseReward(item)) return;
       this.audio.play('reward');
       this.selectSlot(slot);
@@ -510,7 +510,7 @@ export class Game {
         this.ui.clearToast();
         this.audio.play('catchFish');
         this.freeze();
-        this.ui.catchFish(caught);
+        this.ui.catchFish(caught, this.log.progress.fish.find(entry => entry.id === caught.id)!.count);
       }
       return;
     }
@@ -761,9 +761,11 @@ export class Game {
     else {
       const state = this.log.state(quest);
       const npc = npcs.find(npc => npc.id === (state === 'ready' ? quest.receiver : quest.giver));
-      if (state === 'available') this.ui.setObjective(text.speak(npc?.name ?? ''));
+      const task = { animal: npc?.animal, title: quest.name };
+      if (state === 'available') this.ui.setObjective(text.speak(npc?.name ?? ''), task);
       else this.ui.setObjective(state === 'ready' ? text.return(npc?.name ?? '') : quest.description, {
-        kind: quest.item, value: state === 'ready' ? quest.count : this.log.inventory.count(quest.item), total: quest.count,
+        ...task,
+        progress: { kind: quest.item, value: state === 'ready' ? quest.count : this.log.inventory.count(quest.item), total: quest.count },
       });
     }
     this.mapTime = 1;

@@ -13,7 +13,7 @@ const frogSeat = 0.43;
 const up = new Vector3(0, 1, 0);
 const escapeTurns = [0, 0.79, -0.79, 1.57, -1.57, 2.36, -2.36, Math.PI];
 
-export type PlayerState = 'idle' | 'moving' | 'jumping' | 'falling' | 'interacting' | 'tripping' | 'drowning' | 'eaten' | 'respawning';
+type PlayerState = 'idle' | 'moving' | 'jumping' | 'falling' | 'interacting' | 'tripping' | 'drowning' | 'eaten' | 'respawning';
 type AdvancePlatforms = (dt: number, position: Vector3, feet: number, grounded: boolean, drowning: boolean) => number;
 
 export class PlayerController {

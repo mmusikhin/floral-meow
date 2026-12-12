@@ -1,0 +1,111 @@
+#modal.book { background: radial-gradient(ellipse at 50% 46%, #152b2969, #112621d9); }
+.fish-book {
+  display: flex; flex-direction: column; position: relative; isolation: isolate; overflow: hidden;
+  width: min(704px, 100%); max-height: 100%; padding: 11px 12px 17px; color: var(--ink);
+  border: 1px solid #b39a67; border-radius: 19px;
+  background: repeating-linear-gradient(45deg, #ffffff06 0 1px, transparent 1px 3px), #344f41;
+  box-shadow: inset 0 0 0 4px #23372e, inset 0 0 0 5px #a48d5d, 0 5px #152b22, 0 20px 42px #111f1dd9;
+  animation: journal-open 280ms var(--lift) both;
+}
+.book-spread {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%;
+  padding-bottom: 6px; overflow: auto; scrollbar-color: #a68e61 #ecd9b4; scrollbar-width: thin;
+}
+.book-leaf {
+  position: relative; display: grid; grid-template-rows: 76px 1fr; min-width: 0; gap: 10px;
+  padding: 16px 21px 23px; border: 1px solid #b49768;
+  background: radial-gradient(ellipse at 62% 13%, #fffcf0b3, transparent 50%),
+    linear-gradient(90deg, #e6ca9d, #f8eaca 7% 84%, #e8d2a8 96%, #c4a878);
+  border-radius: 10px 24px 10px 8px / 10px 13px 10px 8px;
+  box-shadow: 0 2px #e6cfa9, 0 3px #a6865c, 0 4px #ead5ac, 0 5px #bda177;
+}
+.book-leaf + .book-leaf {
+  border-left: 0; border-radius: 23px 10px 8px 10px / 13px 10px 8px 10px;
+  background: radial-gradient(ellipse at 55% 18%, #fffcf0ac, transparent 51%),
+    linear-gradient(90deg, #aa8b64, #ead7ac 10%, #f8e9c8 21% 94%, #e5c99c);
+}
+.book-leaf::after {
+  content: ''; position: absolute; inset: 8px 10px 10px; border: 1px solid #ac8b5a68;
+  border-radius: 5px 12px 6px 6px; pointer-events: none;
+}
+.book-heading, .book-folio { border-bottom: 1px solid #b89a6c85; }
+.book-heading { display: grid; align-content: center; justify-items: start; gap: 6px; min-width: 0; padding-block: 4px 10px; }
+.book-heading h2 {
+  margin: 0; font-size: clamp(22px, 3.1vw, 34px); line-height: 1.08;
+  letter-spacing: -.045em; overflow-wrap: anywhere;
+}
+.book-tally { color: #42604c; font-size: 14px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.book-folio { display: grid; place-items: center; }
+.book-folio img {
+  display: block; width: 120px; max-width: 68%; height: auto; opacity: .89;
+  filter: saturate(.8); pointer-events: none;
+}
+.book-close {
+  position: absolute; z-index: 1; top: 19px; right: 25px; display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0; border: 0;
+  background: #8d5c49; color: #fff3d9; font: 27px/1 var(--display);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
+  box-shadow: inset 0 0 0 2px #d8a580; border-radius: 2px 2px 0 0;
+}
+.book-close span { translate: 0 -3px; }
+#game .book-close:focus-visible { background: #294438; box-shadow: inset 0 0 0 3px #e9c789; }
+@media (hover: hover) { .book-close:enabled:hover { background: #693e30; } }
+.book-pagination { display: none; }
+.fish-page {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(96px, 1fr));
+  gap: 8px 10px; list-style: none; margin: 0; min-width: 0; padding: 0;
+}
+.fish-slot {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 3px;
+  min-width: 0; padding: 6px 4px; text-align: center; background: #fff8e463;
+  border-bottom: 1px solid #bc9e7088; border-radius: 9px 5px;
+}
+.fish-slot:empty { background: transparent; }
+.fish-slot:empty::before, .fish-slot:empty::after {
+  content: ''; position: absolute; top: 50%; left: 50%; translate: -50% -50%; background: #987b5069;
+}
+.fish-slot:empty::before { width: 27px; height: 13px; border-radius: 69% 52% 56% 69%; margin-left: -4px; }
+.fish-slot:empty::after { width: 12px; height: 15px; margin-left: 13px; clip-path: polygon(0 50%, 100% 0, 86% 50%, 100% 100%); }
+.fish-slot canvas { width: 98px; max-width: 90%; height: auto; }
+.fish-slot strong { font-size: clamp(12px, 1.25vw, 15px); line-height: 1.12; overflow-wrap: anywhere; }
+.fish-slot small { font-size: 11px; max-width: 100%; overflow-wrap: anywhere; }
+.fish-count { position: absolute; right: 4px; top: 3px; font-size: 12px; font-weight: 900; color: #604627; }
+
+@keyframes journal-open { from { opacity: 0; transform: perspective(750px) rotateX(7deg) translateY(16px) scale(.98); } }
+@keyframes journal-page-in { from { opacity: .6; transform: perspective(600px) rotateY(-12deg); } }
+
+@media (max-width: 650px) {
+  .book-leaf { padding-inline: 14px; }
+  .fish-page { gap: 6px; }
+}
+@media (max-width: 528px) {
+  .fish-book { width: min(340px, 100%); padding: 11px 9px 10px; }
+  .book-spread { grid-template-columns: 1fr; }
+  .fish-book:not([data-page="2"]) .book-leaf + .book-leaf,
+  .fish-book[data-page="2"] .book-leaf:first-child { display: none; }
+  .book-leaf, .book-leaf + .book-leaf {
+    grid-template-rows: 65px auto; padding: 13px 20px 19px; border: 1px solid #b49768;
+    border-radius: 9px; background: linear-gradient(95deg, #e7d0a6, #fcf0d7 13% 88%, #ecd7ad);
+    transform-origin: left center; animation: journal-page-in 210ms var(--lift) both;
+  }
+  .book-close { right: 21px; top: 18px; }
+  .fish-page { grid-template-rows: repeat(3, minmax(83px, 1fr)); }
+  .fish-slot canvas { width: 78px; }
+  .book-pagination {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 3px;
+    color: #ffefce; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums;
+  }
+  .book-turn {
+    min-height: 44px; padding: 0 12px; border: 1px solid #b39a67; border-radius: 9px;
+    background: #253e32; color: #fff1d2; font-weight: 700;
+  }
+  .book-turn::after { content: '›'; padding-left: 7px; }
+  .fish-book[data-page="2"] .book-turn::after { content: none; }
+  .fish-book[data-page="2"] .book-turn::before { content: '‹'; padding-right: 7px; }
+  .book-turn:enabled:hover { background: #49624c; }
+}
+@media (max-height: 530px) {
+  .book-leaf, .book-leaf + .book-leaf { grid-template-rows: 61px 1fr; padding-block: 9px 16px; }
+  .fish-page { grid-template-rows: repeat(3, minmax(74px, 1fr)); }
+  .fish-slot canvas { width: 76px; }
+}

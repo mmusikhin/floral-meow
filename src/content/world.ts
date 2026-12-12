@@ -66,7 +66,7 @@ const stones = [
 ] as const satisfies readonly Pick<StoneObstacle, 'at' | 'size' | 'shape' | 'angle'>[];
 
 export const river: Zone = {
-  id: 'river', name: 'Willow Run', bounds: worldBounds, color: 0x88a753,
+  id: 'river', name: 'Willow Run', bounds: worldBounds,
   ground: [[worldBounds[2], water.north], [water.south, worldBounds[3]]],
   paths: [
     [[0.7, 1], [-0.1, -8], [0.1, -15.6], [0.45, -20.9], [0.3, -24], [0, water.south]],
@@ -105,7 +105,7 @@ export const river: Zone = {
 
 export const glade: Zone = {
   id: 'glade', name: 'Snapflower Glade', bounds: [17, 70, -26.6, -6],
-  color: 0x91a957, ground: [],
+  ground: [],
   paths: [],
   npcs: [{ id: 'pip', name: 'Pip', role: 'The gardener', animal: 'rabbit', at: [13.6, -20.8], angle: -0.35 }],
   flowers: [
@@ -145,7 +145,7 @@ function summitFlower(id: string, name: string, rarity: Flower['rarity'], offset
 
 export const mountain: Zone = {
   id: 'mountain', name: 'Cedar Peak', bounds: [21, 65, -5, 28],
-  color: 0x8ea487, ground: [],
+  ground: [],
   paths: [[[15.5, -17.8], [16.9, -12.5], [19.8, -7.4], [23.7, -3.8], [28, -0.7], [31.7, 1.7], mountainLaunch]],
   npcs: [{ id: 'hazel', name: 'Hazel', role: 'The peak keeper', animal: 'squirrel', at: [27.3, -1.15], angle: -0.95 }],
   flowers: [

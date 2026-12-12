@@ -17,6 +17,7 @@ function showError(cause: unknown) {
   const message = document.createElement('p'), retry = document.createElement('button');
   message.textContent = text.error; retry.textContent = text.retry; retry.className = 'primary';
   retry.onclick = () => location.reload();
+  shell.innerHTML = '<span class="portrait" data-animal="cat" aria-hidden="true"></span>';
   shell.append(heading, message, retry); root.replaceChildren(shell);
   retry.focus({ preventScroll: true });
 }

@@ -7,6 +7,8 @@ export default defineConfig({
   expect: { timeout: 12_000 },
   use: {
     baseURL: 'http://127.0.0.1:4173',
+    // Full Chromium uses the available GPU and still supports SwiftShader without one.
+    channel: 'chromium',
     launchOptions: { args: ['--enable-unsafe-swiftshader'] },
     viewport: { width: 1024, height: 640 },
     trace: { mode: 'retain-on-failure', screenshots: false },

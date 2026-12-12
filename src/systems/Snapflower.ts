@@ -2,7 +2,7 @@ import type { Point } from '../content/types';
 
 export interface SnapflowerSeed { at: Point; facing: number; windup?: number; notice?: number }
 export const snapflower = { notice: 3.22, reach: 2.49, bite: 0.26, recovery: 3, biteRadius: 0.77 };
-export const stunDuration = 8;
+const stunDuration = 8;
 const restMouth = 0.33;
 const jawReach = 0.56;
 const shieldRecoil = 0.36;

@@ -3,9 +3,10 @@ import type { Gift } from '../content/equipment';
 export function drawEquipment(canvas: HTMLCanvasElement, item?: Gift | null) {
   const g = canvas.getContext('2d');
   if (!g) return;
-  g.clearRect(0, 0, 48, 48);
+  g.clearRect(0, 0, canvas.width, canvas.height);
   if (!item) return;
   g.save();
+  g.scale(canvas.width / 48, canvas.height / 48);
   g.lineWidth = 1.75;
   g.lineJoin = g.lineCap = 'round';
   const shape = (fill: string, edge: string, points: number[][]) => {

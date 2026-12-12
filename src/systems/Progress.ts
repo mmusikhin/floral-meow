@@ -24,7 +24,7 @@ export const fresh = (): Progress => ({
   active: null, completed: [], collected: [], inventory: { blue: 0, yellow: 0, pink: 0 }, checkpoint: start.id, rewards: [null, null], expedition: 'sealed', accessory: null, kitClaimed: false, fish: [],
   achievements: [], failedRuns: [],
 });
-export type QuestState = 'locked' | 'available' | 'active' | 'ready' | 'completed';
+type QuestState = 'locked' | 'available' | 'active' | 'ready' | 'completed';
 
 export class Inventory {
   constructor(private readonly quantities: Progress['inventory']) {}

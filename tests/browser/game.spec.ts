@@ -231,6 +231,11 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
   await page.keyboard.press('e');
   await expect(page.locator('#line')).toHaveText(intro.line);
   for (const answer of intro.answers) await expect(page.getByRole('button', { name: answer.label })).toBeVisible();
+  await expect(page.locator('.dialog-card .portrait')).toHaveAttribute('data-animal', 'fox');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: intro.answers[1].label })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: intro.answers[0].label })).toBeFocused();
   await page.getByRole('button', { name: intro.answers[0].label }).click();
   await expect(page.locator('#line')).toHaveText(intro.answers[0].reply);
   for (const choice of intro.answers[0].followUp) await expect(page.getByRole('button', { name: choice.label, exact: true })).toBeVisible();
@@ -377,6 +382,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
     await expect(page.locator('#prompt')).toContainText('Gather');
     await page.keyboard.press('e');
     await expect(page.locator('#count')).toHaveText((index + 1) + '/4');
+    await expect(page.locator('.blossoms .picked')).toHaveCount(index + 1);
   }
   await visit(page, [-3.45, water.north - 1.58]);
   await moveTo(page, [-3.45, water.north + 1.55], 'fall');
@@ -546,7 +552,9 @@ test('returns mouse control when closing the fish journal with the keyboard', as
 
   await page.setViewportSize({ width: 390, height: 640 });
   await page.keyboard.press('b');
-  const [first, second] = await book.locator('.book-leaf').all();
+  const leaves = book.locator('.book-leaf');
+  await expect(leaves).toHaveCount(2);
+  const first = leaves.first(), second = leaves.last();
   await expect(first).toBeVisible();
   await expect(second).toBeHidden();
   await page.keyboard.press('Tab');
@@ -556,6 +564,10 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   await expect(second).toBeVisible();
   await expect(book.getByRole('button', { name: /Previous page/ })).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(first).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(second).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
   await expect(first).toBeVisible();
 });
 
@@ -575,7 +587,9 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
   await interact(page, 'Give flowers');
   const reward = page.getByRole('dialog', { name: 'Choose a gift' });
   await expect(reward.getByRole('button', { name: /Pogo Stick/ })).toBeVisible();
-  await reward.getByRole('button', { name: /Riding Frog/ }).click();
+  await page.keyboard.press('ArrowRight');
+  await expect(reward.getByRole('button', { name: /Riding Frog/ })).toBeFocused();
+  await page.keyboard.press('Enter');
   const frog = page.getByRole('button', { name: '2 · Riding Frog' });
   await expect(frog).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#objective')).toHaveText('Meet Hazel');
@@ -908,6 +922,7 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await expect(result.locator('canvas')).toBeVisible();
   await expect(result.getByText(entry.name, { exact: true })).toBeVisible();
   await expect(result.getByText(rarityName[entry.rarity], { exact: true })).toBeVisible();
+  await expect(result.getByText('New entry in your fish journal')).toBeVisible();
   const nice = result.getByRole('button', { name: 'Nice!' });
   await expect(nice).toBeFocused();
   await page.keyboard.press('Tab');
