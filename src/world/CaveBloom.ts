@@ -63,7 +63,7 @@ const arch = new TubeGeometry(new CatmullRomCurve3([
 ]), 16, 0.086, 10, false);
 const stemRows = 10, stemSides = 10;
 const stemMaterial = new MeshLambertMaterial({ color: 0x874456, emissive: 0x72374d, emissiveIntensity: 0.23, map: petalGrain });
-const faceMaterial = new MeshLambertMaterial({ vertexColors: true, map: petalGrain, emissive: 0x642b41, emissiveIntensity: 0.21 });
+const faceMaterial = new MeshLambertMaterial({ vertexColors: true, map: petalGrain, emissive: 0x763449, emissiveIntensity: 0.27 });
 
 function stemGeometry() {
   const geometry = new BufferGeometry(), vertices = (stemRows + 1) * (stemSides + 1);
@@ -109,32 +109,33 @@ function sculptFace(open: boolean, sides: number, teeth = true) {
     [0.379, 0.335, -0.319, -0.218, 0, 0x955268],
     [0.468, 0.39, -0.36, -0.084, 0.02, 0x914960],
     [0.5, 0.39, -0.41, 0.091, 0.06, 0x8a4158],
-    [0.484, 0.324, -0.503, 0.25, 0.15, 0x823d56],
-    [0.444, 0.235, -0.572, 0.39, 0.215, 0x763449],
-    [0.409, 0.075, -0.574, 0.49, 0.274, 0x74354b],
-    [0.372, -0.048, -0.568, 0.547, 0.312, 0x71334a],
-    [0.332, -0.101, -0.536, 0.574, 0.318, 0x753046],
-    [0.295, -0.136, -0.493, 0.559, 0.314, 0x682b3e],
-    [0.264, -0.152, -0.475, 0.503, 0.298, 0x572138],
-    [0.246, -0.168, -0.469, 0.412, 0.224, 0x43172b],
+    [0.484, 0.324, -0.49, 0.25, 0.09, 0x823d56],
+    [0.444, 0.235, -0.54, 0.39, 0.137, 0x79394e],
+    [0.414, 0.075, -0.573, 0.49, 0.182, 0x894053],
+    [0.376, -0.038, -0.568, 0.547, 0.209, 0x924755],
+    [0.344, -0.091, -0.535, 0.574, 0.216, 0x894054],
+    [0.298, -0.123, -0.503, 0.559, 0.231, 0x682b3e],
+    [0.264, -0.139, -0.482, 0.503, 0.224, 0x572138],
+    [0.246, -0.158, -0.469, 0.412, 0.186, 0x43172b],
     [0.203, -0.196, -0.442, 0.299, 0.137, 0x41172c],
     [0.158, -0.219, -0.42, 0.195, 0.08, 0x351326],
     [0.089, -0.263, -0.376, 0.111, 0.026, 0x351326],
   ] as const;
-  const peach = new Color(0xf4a47b), tongue = new Color(0xbc5267);
+  const peach = new Color(0xf4a47b), tongue = new Color(0xce5a72);
   for (const [ring, [width, top, bottom, depth, setback, tone]] of rings.entries()) for (let i = 0; i < sides; i++) {
     const theta = i * Math.PI * 2 / sides, side = Math.cos(theta), rise = Math.sin(theta);
     const jaw = MathUtils.smoothstep(ring, 2, 8);
     const cheek = MathUtils.smoothstep(rise, -0.96, 0.35);
     const x = side * width * (1 - 0.27 * jaw * (1 - cheek));
-    const lift = Math.max(0, -rise) ** 3 * MathUtils.smoothstep(ring, 9, 11) * (1 - MathUtils.smoothstep(ring, 12, 15));
-    const y = MathUtils.lerp(bottom, top, (rise + 1) / 2) + 0.061 * lift;
+    const lift = Math.max(0, -rise) ** 2 * MathUtils.smoothstep(ring, 9, 11) * (1 - MathUtils.smoothstep(ring, 11, 14));
+    const y = MathUtils.lerp(bottom, top, (rise + 1) / 2) + 0.089 * lift;
     const chin = Math.max(0, -rise) ** 3;
-    const z = depth - setback * side * side * (1 - 0.44 * chin) + jaw * (0.041 * rise + 0.024 * lift);
+    // Keep the cheeks continuous around the hinge and set the chin behind the brow.
+    const z = depth - setback * side * side + jaw * (0.041 * rise - 0.087 * chin + 0.037 * lift);
     const close = open ? 0 : MathUtils.smoothstep(ring, 4, 9);
     positions.push(x, MathUtils.lerp(y, -0.29 + 0.012 * rise, close), z - close * 0.098);
     const lip = MathUtils.smoothstep(ring, 4, 7) * (1 - MathUtils.smoothstep(ring, 9, 11));
-    tint.setHex(tone).lerp(peach, 0.59 * lip * (1 - MathUtils.smoothstep(rise, -0.88, 0.64))).lerp(tongue, lift);
+    tint.setHex(tone).lerp(peach, 0.74 * lip * (1 - MathUtils.smoothstep(rise, -0.15, 0.51))).lerp(tongue, lift);
     colors.push(tint.r, tint.g, tint.b);
     if (ring === 0) continue;
     const a = (ring - 1) * sides + i, b = (ring - 1) * sides + (i + 1) % sides;
@@ -172,23 +173,18 @@ function sculptFace(open: boolean, sides: number, teeth = true) {
   if (teeth) {
     for (const s of [-1, 1]) {
       sweep([
-        [s * 0.345, 0.091, 0.245, 0.05], [s * 0.391, -0.04, 0.302, 0.099],
-        [s * 0.39, -0.152, 0.33, 0.088], [s * 0.372, -0.251, 0.349, 0.062],
-        [s * 0.33, -0.341, 0.338, 0.027], [s * 0.31, -0.376, 0.315, 0],
-      ]);
-      sweep([
-        [s * 0.186, -0.082, 0.417, 0.043], [s * 0.191, -0.156, 0.446, 0.047],
-        [s * 0.188, -0.208, 0.456, 0.037], [s * 0.174, -0.248, 0.453, 0.023],
-        [s * 0.164, -0.262, 0.443, 0.012], [s * 0.159, -0.268, 0.44, 0],
+        [s * 0.184, -0.069, 0.456, 0.036], [s * 0.184, -0.13, 0.48, 0.043],
+        [s * 0.183, -0.17, 0.49, 0.035], [s * 0.18, -0.202, 0.49, 0.024],
+        [s * 0.177, -0.224, 0.484, 0.012], [s * 0.175, -0.231, 0.48, 0],
       ]);
     }
     const rim: Section[] = [
-      [0.115, -0.355, 0.468, 0], [0.116, -0.363, 0.47, 0.017],
-      [0.119, -0.399, 0.483, 0.038], [0.119, -0.457, 0.496, 0.057],
-      [0.097, -0.507, 0.507, 0.064], [0.053, -0.543, 0.518, 0.054],
+      [0.109, -0.39, 0.429, 0], [0.11, -0.396, 0.434, 0.013],
+      [0.113, -0.426, 0.44, 0.031], [0.112, -0.469, 0.445, 0.048],
+      [0.092, -0.507, 0.445, 0.054], [0.051, -0.54, 0.443, 0.049],
     ];
     const left = rim.map(([x, y, z, r]): Section => [-x, y, z, r]);
-    sweep([...left, [0, -0.557, 0.523, 0.05], ...rim.reverse()], true);
+    sweep([...left, [0, -0.554, 0.442, 0.045], ...rim.reverse()], true);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
@@ -312,7 +308,7 @@ export class CaveBloom {
     this.leaves.scale.set(1, 1.01 - 0.12 * rise, 1.15 - 0.15 * rise);
     this.hood.position.y = -0.036 + 0.075 * rise;
     this.hood.scale.set(1 + rise * 0.04, 1 - 0.046 * rise, 1);
-    this.head.rotation.x = 0.012 - 0.023 * rise + lunge * 0.15;
+    this.head.rotation.x = 0.012 - 0.04 * rise + lunge * 0.085;
     if (attacking || this.rising) bendStem(this.stem.geometry, y - 0.025, z);
     if (attacking !== this.rising) {
       this.face.geometry = attacking ? openFace : closedFace;

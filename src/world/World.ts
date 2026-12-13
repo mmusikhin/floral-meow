@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight,
+  BufferAttribute, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Fog, Group, HemisphereLight,
   LineBasicMaterial, LineSegments, MathUtils, Mesh, PlaneGeometry, Scene, Vector3,
 } from 'three';
 import { Cave } from './Cave';
@@ -327,23 +327,56 @@ export class World {
       model.add(rock.model);
       this.physics.propBody(x, z, rock.vertices, true);
     } else if (obstacle.look === 'log') {
-      const trunk = part(model, 'cylinder', 0xad825d,
-        0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.wood);
+      const trunk = part(model, 'cylinder', 0x896046,
+        0, h / 2, 0, h * 0.51, w, d * 0.5, surfaces.bark);
       trunk.rotation.z = Math.PI / 2;
       this.addPropCollider(x, z, trunk, 'wood');
-      const endGeometry = new CircleGeometry(0.40, 10, Math.PI / 10);
-      for (const side of [-1, 1]) {
-        const end = new Mesh(endGeometry, paint(0xcfab83, surfaces.endGrain));
-        end.position.y = side * (0.5 + 0.003 / w);
-        end.rotation.x = -side * Math.PI / 2;
-        trunk.add(end);
-      }
+      this.fallenTree(model, trunk, w, h, d);
     } else {
       const rock = part(model, 'leaf', 0xb5ab9a, 0, h * 0.42, 0, w * 0.59, h * 0.64, d * 0.59, surfaces.stone);
       rock.rotation.y = 0.38;
       this.addPropCollider(x, z, rock);
     }
     this.root.add(shadow(x, z, w * 0.62, d * 0.6));
+  }
+
+  private fallenTree(model: Group, trunk: Mesh, w: number, h: number, d: number) {
+    // Keep the smooth jump collider. Only the painted bark follows the twisted grain.
+    const bark = new CylinderGeometry(.91, 1.04, 1, 18, 5);
+    const pos = bark.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const a = Math.atan2(z, x);
+      const r = 1 + .058 * Math.cos(a * 8 + y) + .038 * Math.sin(a * 3 - y * 4);
+      pos.setXYZ(i, x * r, y, z * r + .11 * Math.cos(y * Math.PI));
+    }
+    bark.computeVertexNormals();
+    trunk.geometry = bark;
+    const side = w > 2 ? 1 : -1;
+    for (const sign of [-1, 1]) {
+      const end = new Mesh(new CircleGeometry(sign > 0 ? .72 : .83, 16), paint(0xedbc83, surfaces.endGrain));
+      end.position.y = sign * (.5 + .003 / w);
+      end.rotation.x = -sign * Math.PI / 2;
+      trunk.add(end);
+      const twig = joint(model, 'Snag', sign * w * .26, h * .69, side * sign * d * .26);
+      twig.rotation.set(sign * side * .85, 0, -.54);
+      const branch = part(twig, 'cylinder', 0x815438, 0,.103,0, .081,.21,.081, surfaces.bark);
+      branch.geometry = new CylinderGeometry(.65, 1.42, 1, 8);
+      part(twig, 'cylinder', 0xe7b57b, 0,.21,0, .042,.01,.042, surfaces.endGrain);
+    }
+    for (let i = 0; i < 7; i++) {
+      const t = (i - 3) / 10;
+      const angle = side * (.5 + .55 * Math.sin(i * 1.15));
+      part(model, 'leaf', [0x788b3c, 0x94a64c, 0x677f42][i % 3],
+        w * t, h * (.46 + .46 * Math.cos(angle)), d * .48 * Math.sin(angle), w * .098, .069, .13).rotation.x = angle;
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = side * (.1 + i * .105), y = h * (.52 + i * .08);
+      const r = [.09, .12, .072][i];
+      part(model, 'leaf', 0xf6d095, x, y, d * .49, r, .027, r);
+      part(model, 'leaf', 0xcf6a2f, x, y + .02, d * .49, r * .93, .035, r * .93);
+    }
+    bake(model, true);
   }
 
   private addPropCollider(x: number, z: number, mesh: Mesh, surface: 'wood' | 'stone' = 'stone') {

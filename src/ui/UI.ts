@@ -18,6 +18,17 @@ const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume',
 const menuVideo = new URL('../art/menu-fishing.webm', import.meta.url).href;
 const menuPoster = new URL('../art/menu-fishing.webp', import.meta.url).href;
 const wordmark = new URL('../art/floral-meow.webp', import.meta.url).href;
+const silhouettes = new Map<string, string>();
+function fishSilhouette(entry: Fish) {
+  const cached = silhouettes.get(entry.id);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = fishArtWidth; canvas.height = fishArtHeight;
+  drawFish(canvas, entry);
+  const mask = 'url(' + canvas.toDataURL() + ')';
+  silhouettes.set(entry.id, mask);
+  return mask;
+}
 const controls = `<div class="controls">
   <span><kbd>WASD</kbd> ${text.move}</span><span><kbd>Shift</kbd> ${text.sprint}</span>
   <span><kbd>Space</kbd> ${text.jump}</span><span><kbd>E</kbd> ${text.interact}</span>
@@ -45,6 +56,8 @@ export class UI {
   private readonly newGameButton: HTMLButtonElement;
   private readonly modalRoot: HTMLElement;
   private readonly objective: HTMLElement;
+  private readonly taskPanel: HTMLElement;
+  private readonly navigation: HTMLElement;
   private readonly prompt: HTMLElement;
   private readonly notice: HTMLElement;
   private readonly achievementNotices: HTMLElement;
@@ -52,6 +65,7 @@ export class UI {
   private readonly zone: HTMLElement;
   private readonly musician: HTMLButtonElement;
   private readonly label: HTMLElement;
+  private readonly pin: HTMLElement;
   private readonly shade: HTMLElement;
   private readonly count: HTMLElement;
   private readonly objectiveMeter: HTMLProgressElement;
@@ -93,6 +107,13 @@ export class UI {
           <span id="zone"></span>
         </aside>
         <div id="npc-label" class="npc-label" hidden></div>
+        <div id="waypoint" aria-hidden="true" hidden>
+          <svg viewBox="0 0 36 42" fill="#ffca37" stroke="#79441e" stroke-width="2" stroke-linejoin="round">
+            <path class="pin" d="M18 40C14 31 3 25 3 17a15 15 0 1 1 30 0c0 8-11 14-15 23Z"/>
+            <path class="arrow" d="M18 39 3 6l15 7 15-7Z"/>
+            <path class="pin" fill="#fff9db" stroke="#cc7726" stroke-width="1.3" d="M18 6q2 9 10 11-8 2-10 11-2-9-10-11Q16 15 18 6Z"/>
+          </svg>
+        </div>
         <div id="prompt" hidden><kbd>E</kbd><span></span></div>
         <div id="notice" role="status" hidden></div>
         ${controls}
@@ -134,8 +155,10 @@ export class UI {
     this.continueButton = get('#start [data-action="continueGame"]');
     this.newGameButton = get('#start [data-action="newGame"]');
     this.objective = get('#objective'); this.prompt = get('#prompt'); this.notice = get('#notice');
+    this.taskPanel = get('.objective'); this.navigation = get('.navigation');
     this.achievementNotices = get('#achievement-notices');
     this.zone = get('#zone'); this.musician = get<HTMLButtonElement>('#music'); this.label = get('#npc-label');
+    this.pin = get('#waypoint');
     this.shade = get('#shade'); this.count = get('#count');
     this.objectiveMeter = get<HTMLProgressElement>('#objective-meter');
     this.blossoms = get('.blossoms');
@@ -273,9 +296,39 @@ export class UI {
   npcLabel(message?: string, x = 0, y = 0) {
     if (message && y < 152 && (x < 350 || x > window.innerWidth - 196)) message = undefined;
     if (this.label.hidden !== !message) this.label.hidden = !message;
-    if (!message) return;
+    if (!message) return false;
     if (this.label.textContent !== message) this.label.textContent = message;
     this.label.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
+    return true;
+  }
+  waypoint(x?: number, y = 0, depth = 0, bearing = 0) {
+    if (this.pin.hidden !== (x === undefined)) this.pin.hidden = x === undefined;
+    if (x === undefined) return;
+    const w = this.surface.clientWidth, h = this.surface.clientHeight;
+    const bottom = h - Math.min(h * 0.4, w <= 418 ? 190 : 116);
+    const topAt = (px: number) => {
+      let top = 25;
+      for (const panel of [this.taskPanel, this.navigation, this.achievementNotices]) {
+        if (panel.offsetHeight && px > panel.offsetLeft - 20 && px < panel.offsetLeft + panel.offsetWidth + 20) {
+          top = Math.max(top, panel.offsetTop + panel.offsetHeight + 24);
+        }
+      }
+      return Math.min(top, bottom);
+    };
+    const behind = depth < -1 || depth > 1 || !Number.isFinite(depth);
+    const edge = behind || x < 24 || x > w - 24 || y < topAt(x) || y > bottom;
+    let turn = 0;
+    if (edge) {
+      // Behind the camera projection reverses. Use the horizontal bearing instead.
+      const dx = behind ? Math.sin(bearing) : x - w / 2;
+      const dy = behind ? -Math.cos(bearing) : y - h / 2;
+      turn = Math.atan2(-dx, dy);
+      const k = 1 / Math.max(0.0001, Math.abs(dx) / Math.max(1, w / 2 - 25), Math.abs(dy) / Math.max(1, h / 2 - 25));
+      x = w / 2 + dx * k;
+      y = Math.max(topAt(x), Math.min(bottom, h / 2 + dy * k));
+    }
+    this.pin.classList.toggle('edge', edge);
+    this.pin.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${turn}rad)`;
   }
   fade(value: number, caveTransition = false) {
     this.shade.classList.toggle('cave-transition', caveTransition);
@@ -462,6 +515,7 @@ export class UI {
           ${page}
         </div>
       </div>
+      <span class="folio-number" aria-hidden="true">1</span><span class="folio-number" aria-hidden="true">2</span>
       <footer class="book-pagination">
         <span aria-live="polite">1 / 2</span>
         <button class="book-turn" type="button">${text.nextPage}</button>
@@ -479,6 +533,8 @@ export class UI {
       spread.scrollTop = 0;
     };
     const slots = this.modalRoot.querySelectorAll<HTMLElement>('.fish-slot');
+    const remaining = fish.filter(entry => !caught.some(record => record.id === entry.id));
+    remaining.forEach((entry, i) => slots[caught.length + i].style.setProperty('--silhouette', fishSilhouette(entry)));
     caught.forEach(({ id, count }, i) => {
       const entry = fish.find(fish => fish.id === id)!;
       const slot = slots[i];

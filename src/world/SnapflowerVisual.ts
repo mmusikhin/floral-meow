@@ -12,7 +12,7 @@ import { surfaces } from './Textures';
 function snapHead(open: boolean) {
   const vertices: number[] = [], colors: number[] = [], triangles: number[] = [];
   const color = new Color(), olive = new Color(0xa6ac65);
-  const gap = (z: number) => open ? 0.235 * MathUtils.clamp((z + 0.224) / 0.69, 0, 1) : 0;
+  const gap = (z: number) => open ? 0.297 * MathUtils.clamp((z + 0.224) / 0.69, 0, 1) : 0;
   function join(count: number, reverse: boolean, fromPole: boolean, toPole: boolean) {
     const start = vertices.length / 3 - count;
     for (let i = 0; i < count; i++) {
@@ -28,9 +28,9 @@ function snapHead(open: boolean) {
     [0, 0.46, 0.26, 0xb7bd73], [0.41, 0.42, 0.31, 0xb2b86e], [0.72, 0.33, 0.51, 0xa9b066],
     [0.911, 0.205, 0.79, 0xb6b46d], [0.991, 0.088, 0.96, 0xe7b384],
     [1, 0.034, 1, 0xffc99e], [0.962, 0.002, 1, 0xf6b08c], [0.883, 0.017, 1, 0xbb7271],
-    [0.75, 0.05, 0.97, 0x984956], [0.48, 0.058, 0.85, 0x763549], [0, 0.028, 0.5, 0x552537],
+    [0.75, 0.05, 0.97, 0x984956], [0.48, 0.058, 0.85, 0x763549], [0, 0.06, 0.66, 0x552537],
   ];
-  const sides = 20, hinge: [number, number][] = [];
+  const sides = 28, hinge: [number, number][] = [];
   for (const sign of [1, -1]) {
     const top = sign === 1;
     for (const [row, [radius, height, lift, tone]] of rings.entries()) {
@@ -40,8 +40,9 @@ function snapHead(open: boolean) {
         const size = row === 6 ? radius + rear * 0.04 : radius;
         const x = 0.548 * size * Math.sin(angle), z = 0.486 * size * Math.cos(angle);
         const y = height * (top ? 1 : 0.84) + lift * gap(z);
+        const throat = row > 6 ? MathUtils.smoothstep(z, -0.22, -0.04) : 1;
         if (row === 6 && rear === 1) hinge.push([vertices.length / 3, angle]);
-        vertices.push(x, sign * (row === 6 && rear === 1 ? 0 : y - 0.002), z);
+        vertices.push(x, sign * (row === 6 && rear === 1 ? 0 : (y - 0.002) * throat), z);
         color.setHex(tone);
         if (row >= 3 && row <= 6) color.lerp(olive, 1 - MathUtils.smoothstep(z, -0.26, 0.1));
         if (!top && row < 4) color.multiplyScalar(0.89);
@@ -49,32 +50,25 @@ function snapHead(open: boolean) {
       }
       if (row > 0) join(sides, !top, row === 1, row === rings.length - 1);
     }
-    // Close the throat behind the teeth. Its sides tuck inside the shell.
-    if (top) {
-      for (let i = 0; i <= 12; i++) {
-        const a = i * Math.PI / 12;
-        const x = 0.46 * Math.cos(a), z = -0.153 - 0.058 * Math.sin(a);
-        const h = gap(z) + 0.039;
-        const n = vertices.length / 3;
-        vertices.push(x, h, z, x, -h, z);
-        colors.push(...color.setHex(0x592333).toArray(), ...color.setHex(0x813147).toArray());
-        if (i) triangles.push(n - 2, n, n - 1, n - 1, n, n + 1);
-      }
-    }
-    const teeth = top ? [-0.39, -0.143, 0.143, 0.39] : [-0.458, -0.262, 0, 0.262, 0.458];
-    for (const x of teeth) {
-      const radius = Math.sqrt(1 - (x / 0.548) ** 2);
-      const z = (top ? 0.444 : 0.392) * radius;
-      const length = (0.072 + radius * 0.052) * (top || open ? 1 : 0);
-      color.setHex(0xffdbac);
-      for (const [row, [t, width]] of [[-0.18, 0.061], [0.24, 0.055], [0.81, 0.027], [1, 0]].entries()) {
-        for (let i = 0; i < 7; i++) {
-          const angle = i * Math.PI * 2 / 7;
-          vertices.push(x * (1 - 0.047 * t) + width * Math.sin(angle),
-            sign * (gap(z) + (!open && !top ? 0.045 : 0.022) - t * length), z + width * Math.cos(angle) - 0.018 * t);
+    // Interleave the rows at equal angles along the lip. Each root follows the slope of its gum.
+    const teeth = top ? [-3, -1, 1, 3] : [-4, -2, 0, 2, 4];
+    for (const index of teeth) {
+      const arc = index * 0.247;
+      const x = 0.494 * Math.sin(arc), z = 0.438 * Math.cos(arc);
+      const length = top ? 0.115 : open ? 0.106 : 0;
+      for (const [row, [t, width]] of [[-0.52, 0.029], [0.06, 0.055], [0.58, 0.041], [0.93, 0.018], [1, 0]].entries()) {
+        color.setHex(row < 2 ? 0xffc99e : 0xffdfb5);
+        const inset = top && !open ? 0.063 * MathUtils.smoothstep(t, -0.49, 0.69) : -0.016 * t * t;
+        for (let i = 0; i < 10; i++) {
+          const angle = i * Math.PI / 5;
+          const depth = z + width * Math.cos(angle) + inset * Math.cos(arc);
+          const root = !open && !top ? 0.057 : 0.014;
+          const slope = Math.max(0, 1 - t);
+          vertices.push(x + width * Math.sin(angle) + inset * Math.sin(arc),
+            sign * (gap(z) + (gap(depth) - gap(z)) * slope + root - t * length), depth);
           colors.push(color.r, color.g, color.b);
         }
-        if (row > 0) join(7, !top, false, row === 3);
+        if (row > 0) join(10, !top, false, row === 4);
       }
     }
   }

@@ -141,7 +141,7 @@
 .quality-options input:checked + span {
   color: #fff9e6; background: var(--binding); box-shadow: 0 2px #1d4232; transform: translateY(-1px);
 }
-.quality-options input:focus-visible + span { outline: 2px solid #1f4637; outline-offset: 2px; }
+.quality-options input:focus-visible + span { text-decoration: underline 2px #e6a439; text-underline-offset: 3px; }
 @media (max-width: 425px) { .quality-options { width: 100%; } }
 .pause .modal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pause [data-action="resume"] { position: relative; grid-column: 1 / -1; }

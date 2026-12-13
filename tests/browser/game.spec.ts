@@ -413,9 +413,11 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await page.keyboard.press('1');
   await expect(sword).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#objective')).toHaveText('Meet Pip');
+  await expect(page.locator('#waypoint')).toBeVisible();
   await visit(page, [3.3, -21]);
   await approachNpc(page, npcs[1].at);
   await acceptQuest(page, quests[1], 1);
+  await expect(page.locator('#waypoint')).toBeHidden();
   await expectTheme(page, 'pip');
   await expect(page.locator('#count')).toHaveText('0/10');
   expect((await state(page)).progress.completed).toEqual(['yellow-flowers']);

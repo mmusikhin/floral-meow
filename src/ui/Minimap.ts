@@ -1,6 +1,6 @@
 import type { FlowerKind, Point } from '../content/types';
 import { stoneOutline } from '../content/stoneShapes';
-import { caveBackZ, caveCrystals, caveEndDepth, caveFrontZ, caveOpeningX, caveOpeningZ, caveWallX, caveX } from '../content/cave';
+import { caveBackZ, caveCrystals, caveExit, caveEndDepth, caveFrontZ, caveOpeningX, caveOpeningZ, caveWallX, caveX } from '../content/cave';
 import { ledges, peakRings, terraceOutline } from '../content/mountain';
 import { glade, mountain, pipGarden, water, worldBounds, zones } from '../content/world';
 
@@ -117,6 +117,7 @@ export class Minimap {
     const ctx = this.context, k = this.caveScale;
     ctx.fillStyle = '#394c53'; ctx.fillRect(0, 0, size, size);
     ctx.drawImage(this.cavern, (caveX - x) * k, half - (z - caveBackZ) * k);
+    this.goal((caveExit[0] - x) * k, (caveExit[1] - z) * k);
     this.player(facing);
   }
 
@@ -150,23 +151,25 @@ export class Minimap {
       ctx.fillStyle = markerColor[type];
       ctx.fill(); ctx.lineWidth = 1.7; ctx.strokeStyle = '#574531'; ctx.stroke();
     }
-    if (target) {
-      const dx = (target[0] - px) * scale, dy = (target[1] - pz) * scale;
-      // The north badge covers part of the top edge, particularly on narrow screens.
-      const inset = 17 + (dy < 0 ? Math.max(0, 17 - 32 * Math.abs(dx / dy)) : 0);
-      const clamped = Math.min(1, (half - inset) / Math.max(1, Math.abs(dx), Math.abs(dy)));
-      ctx.save(); ctx.translate(half + dx * clamped, half + dy * clamped);
-      ctx.strokeStyle = '#6f452d'; ctx.fillStyle = '#ffcc5a'; ctx.lineJoin = 'round';
-      if (clamped < 1) {
-        ctx.rotate(Math.atan2(dy, dx));
-        ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-5, 8); ctx.lineTo(-5, -8); ctx.closePath();
-        ctx.fill(); ctx.lineWidth = 2.2; ctx.stroke();
-      } else {
-        ctx.beginPath(); ctx.arc(0, 0, 9.5, 0, 2 * Math.PI); ctx.lineWidth = 4; ctx.stroke();
-        ctx.strokeStyle = '#fffbdb'; ctx.lineWidth = 2.2; ctx.stroke();
-      }
-      ctx.restore();
-    }
+    if (target) this.goal((target[0] - px) * scale, (target[1] - pz) * scale);
     this.player(facing);
+  }
+
+  private goal(dx: number, dy: number) {
+    const ctx = this.context;
+    // The north badge covers part of the top edge, particularly on narrow screens.
+    const inset = 17 + (dy < 0 ? Math.max(0, 17 - 32 * Math.abs(dx / dy)) : 0);
+    const clamped = Math.min(1, (half - inset) / Math.max(1, Math.abs(dx), Math.abs(dy)));
+    ctx.save(); ctx.translate(half + dx * clamped, half + dy * clamped);
+    ctx.strokeStyle = '#6f452d'; ctx.fillStyle = '#ffcc5a'; ctx.lineJoin = 'round';
+    if (clamped < 1) {
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-5, 8); ctx.lineTo(-5, -8); ctx.closePath();
+      ctx.fill(); ctx.lineWidth = 2.2; ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(0, 0, 9.5, 0, 2 * Math.PI); ctx.lineWidth = 4; ctx.stroke();
+      ctx.strokeStyle = '#fffbdb'; ctx.lineWidth = 2.2; ctx.stroke();
+    }
+    ctx.restore();
   }
 }

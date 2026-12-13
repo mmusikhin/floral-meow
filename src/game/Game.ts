@@ -60,6 +60,7 @@ export class Game {
   private readonly daylightShadow = this.blob.material;
   private readonly caveShadow = this.daylightShadow.clone();
   private readonly projected = new Vector3();
+  private meeting?: NPC;
   private readonly settings: Settings;
   private log: QuestLog;
   private hasSave: boolean;
@@ -731,6 +732,7 @@ export class Game {
       const previousQuest = this.log.progress.active;
       if (!this.log.gather(target.data.id)) return;
       if (this.log.progress.active !== previousQuest) this.syncMusic();
+      this.avatar.reachFor(target.data.at, this.player);
       this.player.interact(); this.world.pick(target.data.id, this.time);
       this.audio.play('gather');
       if (this.log.readyToCollapse) {
@@ -755,6 +757,7 @@ export class Game {
 
   private refreshHud() {
     this.syncInventory();
+    this.meeting = undefined;
     const quest = this.log.current;
     if (this.insideCave) this.ui.setObjective(text.caveObjective);
     else if (this.log.pendingReward >= 0) this.ui.setObjective('Choose your gift');
@@ -763,6 +766,7 @@ export class Game {
       const state = this.log.state(quest);
       const npc = npcs.find(npc => npc.id === (state === 'ready' ? quest.receiver : quest.giver));
       const task = { animal: npc?.animal, title: quest.name };
+      if (state === 'ready' || state === 'available') this.meeting = npc;
       if (state === 'available') this.ui.setObjective(text.speak(npc?.name ?? ''), task);
       else this.ui.setObjective(state === 'ready' ? text.return(npc?.name ?? '') : quest.description, {
         ...task,
@@ -782,7 +786,7 @@ export class Game {
     const quest = this.summitFall ? undefined : this.log.current;
     const state = quest && this.log.state(quest);
     const visible = state === 'active' ? flowers.filter(flower => this.log.canGather(flower)) : [];
-    const npc = quest ? npcs.find(entry => entry.id === (state === 'ready' ? quest.receiver : quest.giver)) : undefined;
+    const npc = quest && this.meeting;
     const target = state === 'active' ? nearestPoint(visible, x, z)?.at : npc?.at;
     const markers: Marker[] = visible.length ? visible.map(flower => ({ at: flower.at, type: flower.kind }))
       : npc ? [{ at: npc.at, type: 'npc' as const }] : [];
@@ -833,8 +837,8 @@ export class Game {
     const arrivalFade = MathUtils.smoothstep(this.caveArrivalRemaining, 0, caveArrivalFadeTime);
     const opacity = fall ? MathUtils.smoothstep(falling, fall.timing.fadeStart, fall.timing.fadeEnd) : Math.max(fade, arrivalFade);
     this.ui.fade(this.started ? opacity : 0, this.started && (fall !== null || arrivalFade > 0));
-    this.marker();
     this.world.render(this.renderer, this.camera.camera);
+    this.marker();
     this.world.loadNextChunk();
     if (!this.ui.surface.dataset.ready) {
       this.ui.surface.dataset.ready = 'true';
@@ -850,12 +854,31 @@ export class Game {
   }
   private marker() {
     const { x, z } = this.player.position;
-    const npc = this.insideCave || this.summitFall ? undefined : nearestPoint(npcs, x, z);
-    if (!npc || this.ui.modal !== 'none' || distance(x, z, npc.at) > 10) { this.ui.npcLabel(); return; }
-    this.projected.set(npc.at[0], npc.animal === 'rabbit' ? 2.06 : npc.animal === 'squirrel' ? 1.72 : 1.86, npc.at[1]).project(this.camera.camera);
-    const { x: sx, y: sy, z: depth } = this.projected;
-    this.ui.npcLabel(depth < 1 && Math.abs(sx) < 0.93 && Math.abs(sy) < 0.95 ? npc.name : undefined,
-      (sx * 0.5 + 0.5) * this.ui.surface.clientWidth, (0.5 - sy * 0.5) * this.ui.surface.clientHeight);
+    if (!this.started || this.insideCave || this.summitFall || this.ui.modal !== 'none') {
+      this.ui.npcLabel(); this.ui.waypoint(); return;
+    }
+    const width = this.ui.surface.clientWidth, height = this.ui.surface.clientHeight;
+    const project = (npc: NPC) => {
+      const y = npc.animal === 'rabbit' ? 2.06 : npc.animal === 'squirrel' ? 1.72 : 1.86;
+      const point = this.projected.set(npc.at[0], y, npc.at[1]).project(this.camera.camera);
+      point.x = (1 + point.x) * width / 2;
+      point.y = (1 - point.y) * height / 2;
+      return point;
+    };
+    const near = nearestPoint(npcs, x, z);
+    let labelled = false;
+    if (near && distance(x, z, near.at) <= 10) {
+      const p = project(near);
+      if (p.z >= -1 && p.z <= 1 && p.x > 45 && p.x < width - 45 && p.y > 55 && p.y < height - 90) {
+        labelled = this.ui.npcLabel(near.name, p.x, p.y);
+      }
+    }
+    if (!labelled) this.ui.npcLabel();
+    if (!this.meeting) { this.ui.waypoint(); return; }
+    const p = project(this.meeting);
+    const dx = this.meeting.at[0] - x, dz = this.meeting.at[1] - z;
+    const bearing = Math.atan2(dx, -dz) - this.camera.yaw;
+    this.ui.waypoint(p.x, p.y - (near === this.meeting && labelled ? 59 : 20), p.z, bearing);
   }
   private configureDebug() {
     if (!this.debugAllowed) return;

@@ -6,7 +6,7 @@ import { bake } from '../world/Batch';
 import { movement, STEP, tripTiming } from '../game/GameConfig';
 import type { Resources } from '../core/Resources';
 import { EquipmentVisual, pogoPedalTop, rodCastAngle, rodReelAngle, swordMotion } from './EquipmentVisual';
-import type { FlowerKind } from '../content/types';
+import type { FlowerKind, Point } from '../content/types';
 import type { Accessory, Equipment } from '../content/equipment';
 import { swingDuration } from './PlayerController';
 import type { PlayerController } from './PlayerController';
@@ -116,6 +116,8 @@ export class PlayerVisual {
   private proneSlide: number | undefined;
   private customHeadphones?: Object3D;
   private visibility = 1;
+  private gatherTime = 1;
+  private gatherSide = 0;
 
   constructor() {
     const ivory = 0xffe9df;
@@ -219,6 +221,11 @@ export class PlayerVisual {
   }
 
   rodTip(target: Vector3) { return this.held.rodTip.getWorldPosition(target); }
+  reachFor([x, z]: Point, player: PlayerController) {
+    const dx = x - player.position.x, dz = z - player.position.z;
+    this.gatherSide = Math.sin(Math.atan2(dx, dz) - player.facing);
+    this.gatherTime = 0;
+  }
   bodyCenter(target: Vector3) { return this.model.localToWorld(target.set(0, 0.411, 0)); }
   get listening() { return this.headphones.visible; }
 
@@ -233,6 +240,7 @@ export class PlayerVisual {
 
   resetMotion() {
     this.frogPace = this.stride = this.gaitPace = this.tailPhase = 0;
+    this.gatherTime = 1;
     this.proneSlide = undefined;
     for (const paw of this.paws) paw.rotation.x = 0;
   }
@@ -240,6 +248,9 @@ export class PlayerVisual {
   update(player: PlayerController, dt: number, time: number, alpha: number, music: boolean, preview: boolean, item?: Equipment | null, accessory?: Accessory | null, flower?: FlowerKind, cast: number | null = null, reel: number | null = null) {
     const tripping = player.state === 'tripping';
     const bracing = tripping || player.fallingProne;
+    this.gatherTime = bracing || player.blocked || preview ? 1 : Math.min(1, this.gatherTime + dt / 0.42);
+    const reach = MathUtils.smoothstep(this.gatherTime, 0, 0.43) * (1 - MathUtils.smoothstep(this.gatherTime, 0.49, 1));
+    const nod = Math.sin(Math.PI * this.gatherTime) ** 2;
     if (!bracing) this.proneSlide = undefined;
     else this.proneSlide ??= tripping && !player.recoveringFromDrop ? this.tripSlide(player) : 0;
     if (bracing || item === 'frog' && !player.ridingFrog) item = null;
@@ -299,13 +310,20 @@ export class PlayerVisual {
       const support = forepaw ? plantPaws : tuckFeet;
       paw.position.set(side * x - (swordArm ? 0.027 : 0), y - (forepaw ? 0.13 : 0.02) * support,
         z - 0.043 * down + (swordArm ? 0.061 : 0) + (forepaw ? 0.20 : 0.155) * support);
+      if (index === 3 && reach) {
+        paw.rotation.x = MathUtils.lerp(grip, -1.32, reach);
+        paw.rotation.z = MathUtils.lerp(paw.rotation.z, 0.12 + this.gatherSide * 0.52, reach);
+        paw.position.z += 0.13 * reach;
+        paw.position.y += 0.045 * reach;
+      }
     });
     this.held.update(item, sword, hop, landing, frogStep, frogRise, rodAngle);
     this.body.scale.y = (mounted ? 0.82 : 1) + Math.sin(time * 2.9) * 0.025 - player.landing * 0.67;
     this.head.position.set(0, mounted ? 0.85 : 0.985, 0.037 - 0.182 * down);
     this.head.rotation.z = Math.sin(time * 1.7) * 0.044 * (1 - down) - 0.05 * down;
     this.head.rotation.x = bracing ? 0.28 * brace - 0.26 * down - 0.48 * headLift
-      : player.state === 'interacting' ? 0.25 : Math.cos(this.stride) * 0.054 * gaitWeight;
+      : Math.cos(this.stride) * 0.054 * gaitWeight + 0.245 * nod;
+    this.head.rotation.y = 0.23 * this.gatherSide * nod;
     this.tail.rotation.y = Math.sin(this.tailPhase) * 0.26 * (1 - down) + 0.34 * down;
     this.tail.rotation.x = 0.64 * brace + 0.96 * down + 0.23 * tuckFeet;
     this.visibility = MathUtils.lerp(this.visibility, music ? 1 : 0.001, 1 - Math.exp(-9 * dt));

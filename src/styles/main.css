@@ -82,8 +82,10 @@ button { color: inherit; border: 0; padding: 0; background: none; font-weight: 8
 }
 button:enabled:active { transform: translateY(2px) scale(.96); transition-duration: 55ms; }
 :is(.primary, .ghost, .reply):enabled:active { box-shadow: inset 0 1px 3px #66482434, 0 1px var(--lip); }
-#game :is(button, input, select):focus-visible { box-shadow: 0 0 0 2px #fff9e9, 0 0 0 5px #1f4637; }
-#game :is(.gear-slot,.icon):focus-visible { box-shadow: 0 0 0 3px var(--honey), 0 0 0 5px var(--pine); }
+#game :focus { outline: none; }
+#game :is(button, input):focus-visible { filter: brightness(1.09) drop-shadow(0 2px 5px #ee9b2b99); }
+#game button:where(:not(.book-close, .icon, .gear-slot)):focus-visible { text-decoration: underline 2px #eca842; text-underline-offset: 4px; }
+#game :is(.icon,.gear-slot):focus-visible { background-color: #ffc96a; text-decoration: none; }
 kbd {
   display: inline-block; padding: 2px 6px; min-width: 20px; border-radius: 6px; background: var(--paper);
   color: var(--ink); box-shadow: 0 2px #ad9167; font: 900 12px/1.2 Nunito, sans-serif; text-align: center;
@@ -123,7 +125,6 @@ kbd {
   background: #203e36; color: #fff6db; border-color: #f5e5bb;
   box-shadow: 0 3px #163027;
 }
-#game .start-actions button:focus-visible { box-shadow: 0 0 0 3px #fff5cf, 0 4px var(--lip, #163027), 0 6px 16px #13291e66; }
 .start-actions .primary::after {
   content: ''; position: absolute; top: 50%; right: 20px; width: 9px; height: 9px;
   border: solid currentColor; border-width: 3px 3px 0 0; rotate: 45deg; translate: 0 -50%;
