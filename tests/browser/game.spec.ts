@@ -32,13 +32,14 @@ declare global {
 
 const state = (page: Page) => page.evaluate(() => window.floralDebug.snapshot());
 async function trackEffects(page: Page) {
-  await page.addInitScript(() => {
+  const bankEnd = Math.max(...Object.values(foleyClips).flat().map(([start, duration]) => start + duration));
+  await page.addInitScript(foleyEnd => {
     window.playedEffects = [];
     window.rejectedEffectCount = 0;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
       const [, offset, duration] = args;
-      const bank = this.buffer && this.buffer.duration < 10 ? 'foley' : 'effects';
+      const bank = this.buffer && Math.abs(this.buffer.duration - foleyEnd) < 0.25 ? 'foley' : 'effects';
       if (bank === 'foley' && offset !== undefined && offset === window.rejectedEffectOffset) {
         window.rejectedEffectCount++;
         throw new DOMException('Audio device rejected playback', 'InvalidStateError');
@@ -46,7 +47,7 @@ async function trackEffects(page: Page) {
       if (offset !== undefined && duration !== undefined) window.playedEffects.push({ offset, bank });
       return start.apply(this, args);
     };
-  });
+  }, bankEnd);
 }
 async function expectEffect(page: Page, name: keyof typeof soundClips) {
   const revised = foleyClips[name];
@@ -1186,5 +1187,6 @@ test('recovers from corrupt saves and only jumps once when Space is held', async
   expect((await state(page)).state).toBe('idle');
   await page.keyboard.up('Space');
   const played = await page.evaluate(() => window.playedEffects);
-  expect(played).toEqual(foleyClips.turf!.slice(0, 2).map(([offset]) => ({ bank: 'foley', offset })));
+  const [takeoff, landing] = foleyClips.turf!;
+  expect(played).toEqual([takeoff, foleyClips.jump![0], landing].map(([offset]) => ({ bank: 'foley', offset })));
 });

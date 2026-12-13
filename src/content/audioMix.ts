@@ -10,7 +10,7 @@ export const audioMix = {
   ambience: {
     river: 0.43,
     forest: 0.62,
-    wind: 0.52,
+    wind: 1.65,
   },
   effects: {
     // Interface and quest cues
@@ -32,6 +32,7 @@ export const audioMix = {
     turf: 0.57,
     stone: 0.57,
     wood: 0.48,
+    jump: 0.72,
     trip: 0.72,
     rise: 0.84,
     sink: 0.83,

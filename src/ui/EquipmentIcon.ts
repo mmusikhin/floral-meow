@@ -72,14 +72,23 @@ export function drawEquipment(canvas: HTMLCanvasElement, item?: Gift | null) {
       for (let y = 19; y <= 27; y += 4) line('#e3b55d', 2.9, 20, y + 2, 28, y);
       line('#45514a', 4.5, 22, 42, 26, 42);
       break;
-    case 'rod':
-      line('#724e38', 4.3, 10, 39, 35, 10);
-      line('#d59643', 2.5, 23, 24, 36, 9);
-      line('#23695d', 4.8, 14, 34, 20, 27);
-      line('#617578', 1, 36, 9, 40, 30);
-      dot('#f8e0af', 40, 31, 3.6); dot('#b76164', 40, 33, 2.9);
-      dot('#edae50', 20, 31, 5.3); dot('#20665f', 20, 31, 3.8); dot('#ffe196', 20, 31, 1.5);
+    case 'rod': {
+      const ink = '#343b43';
+      g.beginPath(); g.moveTo(11, 34); g.quadraticCurveTo(23, 8, 39, 8);
+      g.strokeStyle = wood; g.lineWidth = 4; g.stroke();
+      g.strokeStyle = '#efb476'; g.lineWidth = 2; g.stroke();
+      line(ink, 5.5, 7, 42, 13, 31);
+      line('#57636b', 1.2, 39, 8, 39, 32);
+      line('#57636b', 1.2, 18, 30, 27, 16);
+      line('#57636b', 1.2, 27, 16, 39, 8);
+      for (const [x, y] of [[19, 21], [27, 13], [35, 9]]) dot(ink, x, y, 1.55);
+      dot(ink, 19, 30, 6); dot('#bdd4db', 19, 30, 4.7); dot('#2479a5', 19, 30, 3.4);
+      line(ink, 1.8, 19, 30, 23, 34); dot(ink, 23, 34, 1.9);
+      dot(ink, 39, 30, 4.7); dot('#287fa9', 39, 30, 3.6);
+      g.beginPath(); g.arc(39, 30, 3.6, Math.PI, 2 * Math.PI); g.fillStyle = '#e94e42'; g.fill();
+      line('#fff7df', 1.5, 35.6, 30, 42.4, 30);
       break;
+    }
     case 'shades':
       line('#30303b', 3.6, 18, 19, 30, 19);
       shape('#333742', '#262530', [[4, 17], [9, 15], [20, 17], [22, 21], [20, 27], [16, 31], [8, 30], [5, 26]]);

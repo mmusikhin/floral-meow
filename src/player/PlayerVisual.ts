@@ -320,7 +320,7 @@ export class PlayerVisual {
         paw.position.y += 0.045 * reach;
       }
     });
-    this.held.update(item, sword, hop, landing, frogStep, frogRise, rodAngle);
+    this.held.update(item, sword, hop, landing, frogStep, frogRise, rodAngle, reel);
     this.body.scale.y = (mounted ? 0.82 : 1) + Math.sin(time * 2.9) * 0.025 - player.landing * 0.67;
     this.head.position.set(0, mounted ? 0.85 : 0.985, 0.037 - 0.182 * down);
     this.head.rotation.z = Math.sin(time * 1.7) * 0.044 * (1 - down) - 0.05 * down;

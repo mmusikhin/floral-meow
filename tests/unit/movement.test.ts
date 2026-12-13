@@ -538,6 +538,7 @@ describe('world collision and platforming', () => {
     const avatar = new PlayerVisual(), visual = new FishingVisual();
     const fishing = new Fishing(() => 0.05);
     const rod = avatar.root.getObjectByName('fishing-rod')!;
+    const crank = rod.getObjectByName('reel-crank')!;
     const caught = visual.root.getObjectByName('hooked-fish')!;
     spawn(0, -25.55);
     const render = () => {
@@ -551,6 +552,7 @@ describe('world collision and platforming', () => {
     fishing.step(reelDuration * 0.35);
     render();
     expect(rod.rotation.x).toBeLessThan(-0.8);
+    expect(crank.rotation.x).toBeGreaterThan(Math.PI);
     expect(caught.visible).toBe(true);
     expect(caught.position.y).toBeGreaterThan(water.surface + 0.65);
 
@@ -558,6 +560,12 @@ describe('world collision and platforming', () => {
     render();
     expect(rod.rotation.x).toBe(0);
     expect(visual.root.visible).toBe(false);
+    expect(crank.rotation.x).toBe(0);
+    const tip = avatar.rodTip(new Vector3());
+    visual.update(fishing, tip, 0, true);
+    expect(visual.root.visible).toBe(true);
+    expect(visual.root.getObjectByName('fishing-float')!.position.y).toBeLessThan(tip.y);
+    expect(caught.visible).toBe(false);
   });
 
   it('turns to the right with the mouse and clamps pitch to the expanded range', () => {

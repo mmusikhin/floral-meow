@@ -89,6 +89,7 @@ export class EquipmentVisual {
   private readonly swordDirection = new Vector3();
   private readonly swordRotation = new Quaternion();
   readonly rodTip: Group;
+  private readonly crank: Group;
 
   constructor(body: Group, mounts: Group, private readonly swordGrip: Group) {
     const sword = joint(swordGrip, 'sword');
@@ -167,45 +168,51 @@ export class EquipmentVisual {
     }
 
     const rod = joint(body, 'fishing-rod', -0.34, 0.47, 0.27);
-    // Cork grip, lacquered bamboo, brass guides and a side-mounted reel, baked together.
-    const teal = 0x20665f, brass = 0xf6bd60, cork = 0xd69555;
-    const axis = new Vector3(0, 0.87, 0.49);
+    // All guides sit on the underside of a single, gently bent maple pole.
+    const graphite = 0x333943, steel = 0xc3cdd1, blue = 0x2479a5;
+    const axis = new Vector3(0, 0.84, 0.54).normalize();
+    const below = new Vector3(0, -axis.z, axis.y);
     const grip = (from: number, to: number, radius: number, color: number) =>
       branch(rod, color, axis.clone().multiplyScalar(from), axis.clone().multiplyScalar(to), radius);
-    grip(-0.19, 0.31, 0.045, cork);
-    grip(-0.19, -0.145, 0.052, teal);
-    grip(0.134, 0.292, 0.05, teal);
-    for (const t of [-0.145, 0.135, 0.266, 0.306]) grip(t, t + 0.016, 0.053, brass);
+    grip(-0.23, 0.145, 0.048, graphite);
+    grip(-0.23, -0.212, 0.05, steel);
+    grip(0.145, 0.32, 0.033, 0xd79c60);
+    grip(0.184, 0.28, 0.042, blue);
+    grip(0.28, 0.302, 0.04, steel);
 
-    const center = axis.clone().multiplyScalar(0.215);
-    const spool = (x: number, radius: number, length: number, color: number) => {
-      part(rod, 'cylinder', color, x, center.y, center.z, radius, length, radius).rotation.z = Math.PI / 2;
+    const seat = axis.clone().multiplyScalar(0.23);
+    const center = seat.clone().addScaledVector(below, 0.126);
+    branch(rod, graphite, seat, center, 0.021);
+    const spool = (x: number, radius: number, width: number, color: number) => {
+      part(rod, 'cylinder', color, x, center.y, center.z, radius, width, radius).rotation.z = Math.PI / 2;
     };
-    spool(-0.065, 0.102, 0.032, teal);
-    spool(-0.103, 0.074, 0.048, 0xffe6af);
-    spool(-0.133, 0.099, 0.018, brass);
-    spool(-0.145, 0.079, 0.012, teal);
-    spool(-0.158, 0.037, 0.026, brass);
-    part(rod, 'box', 0x704831, -0.176, center.y - 0.03, center.z, 0.02, 0.09, 0.027);
-    part(rod, 'cylinder', cork, -0.201, center.y - 0.064, center.z, 0.023, 0.052, 0.023).rotation.z = Math.PI / 2;
+    spool(0, 0.071, 0.073, 0xe9e5d7);
+    for (const side of [-1, 1]) {
+      spool(side * 0.042, 0.093, 0.019, steel);
+      spool(side * 0.056, 0.077, 0.014, blue);
+      spool(side * 0.067, 0.031, 0.016, graphite);
+    }
+    this.crank = joint(rod, 'reel-crank', -0.083, center.y, center.z);
+    branch(this.crank, steel, new Vector3(), new Vector3(0, -0.065, 0.042), 0.012);
+    part(this.crank, 'cylinder', graphite, -0.025, -0.065, 0.042, 0.021, 0.064, 0.021).rotation.z = Math.PI / 2;
+    bake(this.crank);
 
-    const cane = new CatmullRomCurve3([axis.clone().multiplyScalar(0.31),
-      new Vector3(-0.055, 0.56, 0.36), new Vector3(-0.119, 0.795, 0.61), new Vector3(-0.19, 0.96, 0.88)]);
-    const taper = (t: number) => 0.031 - 0.019 * t;
-    let thread = new Vector3(-0.104, center.y, center.z + 0.073);
-    for (let i = 1; i <= 6; i++) {
-      const t = i / 6, tip = cane.getPoint(t), tangent = cane.getTangent(t);
-      const shaft = branch(rod, i < 4 ? 0xc07d3b : 0xe7a857, cane.getPoint(t - 1 / 6), tip, 1);
-      shaft.geometry = new CylinderGeometry(taper(t), taper(t - 1 / 6), 1.014, 8);
-      if (i % 2) continue;
-      branch(rod, teal, tip.clone().addScaledVector(tangent, -0.056), tip, taper(t) + 0.006);
-      branch(rod, brass, tip, tip.clone().addScaledVector(tangent, 0.013), taper(t) + 0.007);
-      const guide = new Mesh(new TorusGeometry(0.021, 0.006, 4, 8), paint(brass));
-      guide.position.copy(tip);
-      guide.position.x -= taper(t) + 0.023;
+    const cane = new CatmullRomCurve3([axis.clone().multiplyScalar(0.30),
+      new Vector3(0, 0.58, 0.40), new Vector3(0, 0.87, 0.76), new Vector3(0, 1.015, 1.22)]);
+    const taper = (t: number) => 0.032 - 0.023 * t;
+    let thread = center.clone().addScaledVector(below, 0.071);
+    for (let i = 1; i <= 12; i++) {
+      const t = i / 12, tip = cane.getPointAt(t), tangent = cane.getTangentAt(t);
+      const shaft = branch(rod, 0xe2a666, cane.getPointAt((i - 1) / 12), tip, 1);
+      shaft.geometry = new CylinderGeometry(taper(t), taper((i - 1) / 12), 1.02, 8);
+      if (i % 3) continue;
+      branch(rod, graphite, tip.clone().addScaledVector(tangent, -0.024), tip, taper(t) + 0.004);
+      const radius = 0.039 - 0.018 * t;
+      const guide = new Mesh(new TorusGeometry(radius, 0.006, 5, 10), paint(steel));
+      guide.position.copy(tip).addScaledVector(new Vector3(0, -tangent.z, tangent.y), taper(t) + radius);
       guide.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), tangent);
       rod.add(guide);
-      branch(rod, 0xe4ddbb, thread, guide.position, 0.003);
+      branch(rod, 0xf3eddd, thread, guide.position, 0.003);
       thread = guide.position;
     }
     this.rodTip = joint(rod, 'rod-tip', thread.x, thread.y, thread.z);
@@ -214,7 +221,7 @@ export class EquipmentVisual {
   }
 
   update(item: Equipment | null | undefined, sword: ReturnType<typeof swordMotion> | undefined,
-    hop: number, landing: number, step: number, rise: number, castAngle: number) {
+    hop: number, landing: number, step: number, rise: number, castAngle: number, reel: number | null) {
     for (const key of Object.keys(this.models) as Equipment[]) this.models[key].visible = key === item;
     if (sword) {
       const horizontal = Math.cos(sword.bladePitch);
@@ -225,7 +232,8 @@ export class EquipmentVisual {
     }
     // Sweep the tip past the outside of the headphone cup on the backswing.
     const outward = MathUtils.smoothstep(-castAngle, 0.18, 0.92);
-    this.models.rod.rotation.set(castAngle, castAngle * 0.13, 0.12 + outward * 0.62);
+    this.models.rod.rotation.set(castAngle, -0.23 + castAngle * 0.13, 0.13 + outward * 0.54);
+    this.crank.rotation.x = reel === null ? 0 : MathUtils.smoothstep(reel, 0, 1) * Math.PI * 4;
     if (item !== 'frog') return;
     const frog = this.models.frog;
     frog.position.y = rise;

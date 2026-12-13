@@ -627,6 +627,7 @@ export class Game {
     this.world.streamAt(position.x, position.z, false);
     if (previousState !== 'jumping' && this.player.state === 'jumping') {
       this.playFootstep(this.lastFooting, 0.68);
+      this.audio.play('jump');
     }
     if (previousState !== 'tripping' && this.player.state === 'tripping') {
       if (fallingProne) this.playFootstep(position, 1.12);
@@ -814,7 +815,6 @@ export class Game {
     if (this.input.enabled) this.camera.input(orbit.dx, orbit.dy, orbit.zoom);
     this.avatar.update(this.player, dt, this.time, alpha, this.settings.music, !this.started, this.started ? this.heldItem : null, this.log.progress.accessory,
       this.started && this.selectedSlot === flowerSlot ? this.log.inventory.flowers?.kind : undefined, this.fishing.castProgress, this.fishing.reelProgress);
-    this.fishingVisual.update(this.fishing, this.fishing.phase === 'idle' ? this.rodTip : this.avatar.rodTip(this.rodTip), this.time);
     const tripping = this.player.state === 'tripping';
     if (tripping) this.avatar.bodyCenter(this.blob.position);
     else this.blob.position.copy(this.avatar.root.position);
@@ -834,6 +834,9 @@ export class Game {
     this.camera.update(this.cameraPoint, dt, false, !this.started);
     if (crackShake) this.camera.camera.rotateZ((Math.sin(collapsing * 39) + Math.sin(collapsing * 75) * 0.31) * 0.015 * crackShake);
     this.avatar.root.visible = this.camera.avatarVisible;
+    const carryingRod = this.started && this.heldItem === 'rod' && !this.player.blocked && this.avatar.root.visible;
+    if (carryingRod || this.fishing.phase !== 'idle') this.avatar.rodTip(this.rodTip);
+    this.fishingVisual.update(this.fishing, this.rodTip, this.time, carryingRod);
     this.world.renderRiverStones(alpha);
     this.world.update(dt, this.time, fall?.breaksFloor ? fall.elapsed : null, this.cave);
     this.audio.update(riverAmbience(this.avatar.root.position.z, this.insideCave), this.avatar.root.position.y);

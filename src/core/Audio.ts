@@ -276,7 +276,7 @@ export class Audio {
     if (kind === 'ui' && !this.foley) { this.clickPending = true; return; }
     const revised = this.foley && foleyClips[kind];
     const buffer = revised ? this.foley : this.recordings;
-    const clips = revised ?? (kind === 'hint' || kind === 'meow' ? undefined : soundClips[kind]);
+    const clips = revised ?? (kind === 'hint' || kind === 'meow' || kind === 'jump' ? undefined : soundClips[kind]);
     if (!buffer || !clips) return;
     const take = this.takes[kind] ?? 0;
     const [offset, duration] = clips[take % clips.length];

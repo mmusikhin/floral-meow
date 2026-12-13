@@ -28,11 +28,14 @@ The revised effects bank uses these CC0 recordings in `assets/audio-source/`.
 | --- | --- | --- |
 | [SlowStepsOnGrass04 by falcospizaetus](https://freesound.org/people/falcospizaetus/sounds/489950/) | grass-steps.mp3 | Eight individual contacts, filtered and shortened to soften the scrape |
 | [Retro-Styled Footsteps – Stone by MalikArsYasakani](https://freesound.org/people/MalikArsYasakani/sounds/845027/) | stone-steps.mp3 | Three isolated taps for rocks and cave floors |
-| [Plant Harvest 03 by Valenspire](https://freesound.org/people/Valenspire/sounds/699492/) | flower-pick.wav | Flower harvest, 0.052–0.490 seconds with short fades |
-| [Swishes by artisticdude](https://opengameart.org/content/swishes-sound-pack) | plant-swish.wav | Swish 7 for the river plant, played at three-quarter speed in the cave |
+| [Plant Harvest 04 by Valenspire](https://freesound.org/people/Valenspire/sounds/699493/) | flower-pick.wav | Soft stem pluck, 0.040–0.500 seconds with short fades |
+| [Swishes by artisticdude](https://opengameart.org/content/swishes-sound-pack) | plant-swish.wav | Swish 7 under both plant voices, filtered and shortened for jumps |
+| [Monster Grunt 1 by jackieAZ](https://freesound.org/people/jackieAZ/sounds/262430/) | snapflower-grunt.wav | Snapflower lunge, 0.045–0.540 seconds |
+| [Single Monster Grunt by surfaceknight68](https://freesound.org/people/surfaceknight68/sounds/432194/) | cave-growl.wav | Cave bloom lunge, 0.310–1.060 seconds at 1.28× speed |
+| [Spinning reel by tosha73](https://freesound.org/people/tosha73/sounds/509902/) | fishing-reel.wav | Line retrieval, 22.260–23.040 seconds with a soft tail |
 | [Water, Splash and Slime by rubberduck](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | fish-splash.wav | Splash 02 on a successful hook |
 
-Ground travel drives both the paw animation and the audio cadence. Running raises playback rate and gain. Takeoff and landing use the material at each contact, including wood from the original bank. There is no airborne jump cue. A push-off within 95 ms of the previous contact shares its sound.
+Ground travel drives both the paw animation and the audio cadence. Running raises playback rate and gain. Takeoff and landing use the material at each contact, including wood from the original bank. A push-off within 95 ms of the previous contact shares its sound. Each jump also triggers a 156 ms air swish at takeoff, including frog and pogo jumps.
 
 The six recordings below were supplied for Floral Meow. The CC0 designation above does not apply to them. The original files are stored in `assets/audio-source/`. The builder trims unused silence, sets peaks and packs the clips into `foley.mp3`.
 
@@ -45,4 +48,4 @@ The six recordings below were supplied for Floral Meow. The CC0 designation abov
 | Teeth_Chattering.mp3 | teeth.mp3 | `snap` on a miss and `shield` on a block share a clip |
 | Сrunch.mp3 | crunch.mp3 | `bite` and `caveBite` share a clip when the kitten is caught |
 
-The bank also contains synthesized cues for sword impact, the reel and the catch reward. Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank and its time index. Production builds load the checked-in audio files directly.
+The bank also contains synthesized cues for sword impact and the catch reward. Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank and its time index. Production builds load the checked-in audio files directly.
