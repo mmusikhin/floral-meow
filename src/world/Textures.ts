@@ -60,17 +60,47 @@ const ripples = [
   [0.80, 0.35, 0.12], [0.13, 0.76, 0.073], [0.64, 0.72, 0.148], [0.97, 0.91, 0.10],
 ];
 
-function meadowStrokes(u: number, v: number) {
-  const x = u * 47, y = v * 39;
-  const col = Math.floor(x), row = Math.floor(y);
-  const tileCol = (col % 47 + 47) % 47, tileRow = (row % 39 + 39) % 39;
-  const seed = hash(tileCol, tileRow);
-  const dx = (x - col - 0.47 + (seed - 0.5) * 0.30) * 1.28;
-  const dy = y - row - 0.55 + (hash(tileRow, tileCol) - 0.5) * 0.27;
-  const bend = dy * (0.35 + seed * 0.54);
-  const tip = smooth(dy, -0.33, -0.19) * (1 - smooth(dy, 0.11, 0.28));
-  return tip * Math.max(1 - smooth(Math.abs(dx + bend), 0.025, 0.13),
-    1 - smooth(Math.abs(dx - bend - 0.13), 0.018, 0.094));
+// Bake small, curved leaf strokes once. Write through the tile edges so tufts never get cut in half.
+function meadowTexture() {
+  const size = 512;
+  const strokes = new Float32Array(size * size);
+  function blade(x: number, y: number, angle: number, length: number, width: number, shade: number) {
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const reach = Math.ceil(length + width);
+    for (let j = Math.floor(y) - reach; j <= y + reach; j++) {
+      for (let i = Math.floor(x) - reach; i <= x + reach; i++) {
+        const t = ((i - x) * dx + (j - y) * dy) / length;
+        if (t <= 0 || t >= 1) continue;
+        const arc = 4 * t * (1 - t);
+        const across = Math.abs((j - y) * dx - (i - x) * dy - arc * width * 0.48);
+        const radius = width * arc * (1.25 - 0.65 * t);
+        const coverage = 1 - smooth(across, radius - 0.65, radius + 0.65);
+        const index = ((j + size) % size) * size + (i + size) % size;
+        strokes[index] += coverage * (shade * (0.55 + t) - 0.11 * (1 - t));
+      }
+    }
+  }
+
+  for (let i = 1; i <= 1050; i++) {
+    const x = hash(i, 1) * size, y = hash(i, 2) * size;
+    const angle = hash(i, 3) * tau;
+    const length = 4 + hash(i, 4) * 7;
+    const shade = (hash(i, 5) - 0.49) * 0.46;
+    blade(x, y, angle, length, length * 0.16, shade);
+    if (i % 4 === 0) {
+      blade(x, y, angle - 0.74, length * 0.82, length * 0.14, shade - 0.055);
+      blade(x, y, angle + 0.83, length * 0.67, length * 0.12, shade + 0.045);
+    }
+  }
+
+  return texture('Meadow · painted grass', size, (u, v) => {
+    const wash = washes(u, v);
+    const grain = tileNoise(u + v * 2, v, 47, 67);
+    const moss = tileNoise(u + 0.045 * wash, v + 0.035 * grain, 15, 17);
+    const leaf = strokes[Math.floor(v * size) * size + Math.floor(u * size)];
+    const shade = 0.14 + 0.36 * wash + 0.26 * moss + 0.10 * grain + leaf;
+    return mix([153, 183, 162], [241, 252, 192], Math.max(0, Math.min(1, shade)));
+  });
 }
 
 export const surfaces = {
@@ -78,12 +108,7 @@ export const surfaces = {
     const shade = tileNoise(u, v, 7) * 0.69 + tileNoise(u, v, 13, 9) * 0.31;
     return mix([220, 212, 206], [255, 250, 243], shade);
   }),
-  meadow: texture('Meadow · painted grass', 256, (u, v) => {
-    const patches = smooth(washes(u, v) * 0.65 + tileNoise(u + v, v, 12, 11) * 0.35, 0.17, 0.83);
-    const flecks = tileNoise(u, v, 45, 44);
-    const tufts = meadowStrokes(u, v);
-    return mix([171, 195, 147], [255, 254, 222], patches * 0.61 + flecks * 0.10 + tufts * 0.29);
-  }),
+  meadow: meadowTexture(),
   path: texture('Trail · brushed sand', 128, (u, v) => {
     const patches = washes(u, v) * 0.68 + tileNoise(u + v, v, 14, 11) * 0.2;
     const grit = smooth(tileNoise(u, v, 84), 0.30, 0.82);

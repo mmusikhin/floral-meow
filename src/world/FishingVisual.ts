@@ -1,11 +1,35 @@
-import { BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, MathUtils, Vector3 } from 'three';
+import {
+  BufferAttribute, BufferGeometry, Color, Group, LatheGeometry, Line, LineBasicMaterial, MathUtils,
+  Mesh, MeshLambertMaterial, Vector2, Vector3,
+} from 'three';
 import type { FishId } from '../content/fish';
 import { water } from '../content/world';
 import { castRelease } from '../systems/Fishing';
 import type { Fishing } from '../systems/Fishing';
-import { joint, part } from './Models';
-import { bake } from './Batch';
+import { joint } from './Models';
 import { fishModel } from './FishModel';
+
+function bobber() {
+  // A single turned profile keeps the band flush even at grazing angles.
+  const profile = [
+    [0, -0.116], [0.026, -0.111], [0.052, -0.098], [0.073, -0.077],
+    [0.089, -0.048], [0.095, -0.019], [0.096, 0.003], [0.095, 0.025],
+    [0.088, 0.054], [0.073, 0.081], [0.053, 0.103], [0.032, 0.116],
+    [0.016, 0.121], [0.014, 0.126], [0.014, 0.193], [0.011, 0.199], [0, 0.2],
+  ].map(([r, y]) => new Vector2(r, y));
+  const geometry = new LatheGeometry(profile, 24).toNonIndexed();
+  const positions = geometry.getAttribute('position');
+  const colors = new Float32Array(positions.count * 3);
+  const red = new Color(0xf04b3d), cream = new Color(0xfff6df), blue = new Color(0x217bad);
+  // Colour whole faces, preserving smooth normals across the two paint boundaries.
+  for (let i = 0; i < positions.count; i += 3) {
+    const height = (positions.getY(i) + positions.getY(i + 1) + positions.getY(i + 2)) / 3;
+    const tint = height < -0.019 ? blue : height > 0.025 ? red : cream;
+    for (let j = i; j < i + 3; j++) tint.toArray(colors, j * 3);
+  }
+  geometry.setAttribute('color', new BufferAttribute(colors, 3));
+  return new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true }));
+}
 
 export class FishingVisual {
   readonly root = new Group();
@@ -18,11 +42,7 @@ export class FishingVisual {
   private showingCast = false;
   private readonly thread = new BufferAttribute(new Float32Array(12), 3);
   constructor() {
-    part(this.float, 'ball', 0x287fa9, 0, -0.02, 0, 0.087, 0.106, 0.087);
-    part(this.float, 'ball', 0xe94e42, 0, 0.044, 0, 0.084, 0.089, 0.084);
-    part(this.float, 'cylinder', 0xfff7df, 0, 0.018, 0, 0.087, 0.038, 0.087);
-    part(this.float, 'cylinder', 0xe94e42, 0, 0.15, 0, 0.016, 0.1, 0.016);
-    bake(this.float);
+    this.float.add(bobber());
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', this.thread);
     const line = new Line(geometry, new LineBasicMaterial({ color: 0xe3dbcc, transparent: true, opacity: 0.86 }));

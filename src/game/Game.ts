@@ -232,13 +232,12 @@ export class Game {
     } else if (action === 'pause') this.pause();
     else if (action === 'book') this.openBook();
     else if (action === 'close' && (modal === 'dialogue' || modal === 'book' || modal === 'catch')
-      || action === 'resume' && modal === 'pause') this.dismiss();
+      || action === 'resume' && modal === 'pause') this.close(true);
     else if (action === 'mainMenu' && this.started && modal === 'pause') this.returnToMenu();
     else if (action === 'newGame' && (modal === 'pause' || !this.started && modal === 'none')) {
       if (this.hasSave) this.ui.confirm();
       else this.reset();
     } else if (action === 'cancel' && modal === 'confirm') {
-      this.audio.play('close');
       if (this.started) this.pause();
       else this.close();
     }
@@ -304,7 +303,7 @@ export class Game {
   private handleShortcut(code: string) {
     const modal = this.ui.modal;
     if (code === shortcuts.pause) {
-      if (modal === 'pause') this.dismiss();
+      if (modal === 'pause') this.close(true);
       else if (modal === 'none' && !this.summitFall) { this.audio.play('ui'); this.pause(); }
       return true;
     }
@@ -316,12 +315,8 @@ export class Game {
     }
     const toggle = modal === 'dialogue' ? 'KeyE' : modal === 'book' ? 'Key' + shortcuts.book : undefined;
     if (code !== 'Escape' && code !== toggle) return false;
-    this.dismiss();
-    return true;
-  }
-  private dismiss() {
-    this.audio.play(this.ui.modal === 'book' ? 'book' : 'close');
     this.close(true);
+    return true;
   }
   private close(fromGesture = false) {
     const relock = fromGesture && (this.restorePointerLock || this.ui.modal === 'pause');
@@ -367,13 +362,14 @@ export class Game {
       : dialogue[state === 'completed' ? 'complete' : state];
     this.ui.dialogue(npc, message, [{
       label: deliverable ? text.deliver : text.continue,
+      dismiss: !deliverable,
       action: () => {
         if (deliverable && this.log.deliver(quest, npc.id)) {
           if (quest.id === 'blue-flowers') this.award('clean-glade');
           this.save(); this.refreshHud(); this.audio.play('turnIn');
           if (this.log.pendingReward >= 0) this.showReward();
           else this.showHazelReward();
-        } else this.dismiss();
+        } else this.close(true);
       },
     }]);
   }

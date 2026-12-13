@@ -39,7 +39,8 @@ const groundMaterial = new MeshLambertMaterial({ vertexColors: true, map: surfac
 groundMaterial.onBeforeCompile = shader => {
   shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', radialFog('length(vViewPosition)'));
 };
-const meadowDark = new Color(0x65976c), meadowLight = new Color(0xc3cf83);
+const meadowScale = 1 / 10;
+const meadowDark = new Color(0x639971), meadowLight = new Color(0xb1cc83);
 const gladeGreen = new Color(0x86b084);
 
 function meadowTint(x: number, z: number) {
@@ -70,8 +71,8 @@ export function ground(root: Group, zone: Pick<Zone, 'bounds'>, north: number, s
     const x = position.getX(i) + centerX;
     meadowTint(x, z).toArray(colors, i * 3);
     position.setZ(i, z - centerZ);
-    uv[i * 2] = x / 19;
-    uv[i * 2 + 1] = z / 17;
+    uv[i * 2] = x * meadowScale;
+    uv[i * 2 + 1] = z * meadowScale;
   }
   geometry.setAttribute('uv', new BufferAttribute(uv, 2));
   geometry.setAttribute('color', new BufferAttribute(colors, 3));
@@ -489,8 +490,9 @@ function addBank(root: Group, left: number, right: number, bank: number, intoRiv
     const bevel = 0.15 + 0.068 * Math.sin(x * 0.91) + 0.032 * Math.sin(x * 2.13);
     points.push(x, 0, bank, x, water.surface * 0.48, bank + intoRiver * bevel,
       x, water.surface - 0.024, bank + intoRiver * (bevel + 0.14));
-    uv.push(x / 19, bank / 17, x / 19, (bank + intoRiver * bevel) / 17,
-      x / 19, (bank + intoRiver * (bevel + 0.14)) / 17);
+    const u = x * meadowScale;
+    uv.push(u, bank * meadowScale, u, (bank + intoRiver * bevel) * meadowScale,
+      u, (bank + intoRiver * (bevel + 0.14)) * meadowScale);
     const grass = meadowTint(x, bank);
     tones.push(grass.r, grass.g, grass.b);
     grass.lerp(bankSand, 0.63);

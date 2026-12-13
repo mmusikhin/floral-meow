@@ -1,7 +1,6 @@
 // Start and length in seconds in public/audio/effects.mp3. See docs/AUDIO_SOURCES.md.
 export const soundClips = {
   ui: [[0.710313, 0.011625]],
-  close: [[0.999719, 0.190000]],
   book: [[1.254719, 0.340313]],
   equip: [[1.660031, 0.220312]],
   dialogue: [[1.945344, 0.125312]],

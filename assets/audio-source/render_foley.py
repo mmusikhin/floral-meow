@@ -4,7 +4,6 @@ import argparse
 from array import array
 from math import exp, sin, tau
 from pathlib import Path
-from random import Random
 from subprocess import check_output, run
 from tempfile import TemporaryDirectory
 import wave
@@ -46,12 +45,6 @@ def bandpass(signal, low, high):
     return [value - base for value, base in zip(upper, lowpass(upper, low))]
 
 
-def noise(length, low, high, gain, seed, attack=0.012, decay=0.09):
-    rng = Random(seed)
-    signal = bandpass([rng.uniform(-1, 1) for _ in range(samples(length))], low, high)
-    return [gain * value * envelope(i / RATE, length, attack, decay) for i, value in enumerate(signal)]
-
-
 def layer(length, *events):
     result = [0.0] * samples(length)
     for delay, signal in events:
@@ -60,13 +53,6 @@ def layer(length, *events):
                 break
             result[i] += value
     return result
-
-
-def knock(length, pitch, seed):
-    return layer(length,
-                 (0, tone(length, pitch, pitch * 0.84, 0.8, 0.0025, 0.026)),
-                 (0, tone(length, pitch * 2.63, pitch * 2.48, 0.32, 0.002, 0.016)),
-                 (0.002, noise(length, 550, 2650, 0.46, seed, 0.002, 0.018)))
 
 
 def read_recording(ffmpeg, name, rate=RATE):
@@ -105,6 +91,7 @@ def build(ffmpeg):
         'meow': (0.46, [read_recording(ffmpeg, 'meow.mp3')[samples(0.09):samples(1.02)]]),
         'gather': (0.35, [read_recording(ffmpeg, 'flower-pick.wav')]),
         'quest': (0.29, [read_recording(ffmpeg, 'quest-notification.wav')]),
+        'reward': (0.34, [read_recording(ffmpeg, 'ting-coins.wav')[samples(0.06):]]),
         # Each pair in the recording contains two contacts. Cut before the next rustle.
         'turf': (0.28, [paw_step(grass, start, length)
                         for start, length in [(0.255, 0.190), (0.566, 0.148), (1.213, 0.175), (1.465, 0.165),
@@ -112,7 +99,7 @@ def build(ffmpeg):
         'stone': (0.26, [excerpt(stone, start, length, 105, 4300)
                          for start, length in [(0.205, 0.110), (1.132, 0.093), (1.635, 0.080)]]),
         'jump': (0.14, [jump]),
-        'strike': (0.32, [knock(0.16, 314, 17), knock(0.16, 346, 42)]),
+        'strike': (0.36, [read_recording(ffmpeg, 'wood-hit.wav')]),
         'warning': (0.42, [read_recording(ffmpeg, 'preparation.mp3')[:samples(0.72)]]),
         'lunge': (0.40, [layer(len(grunt) / RATE, (0, grunt), (0, air))]),
         'snap': (0.40, [read_recording(ffmpeg, 'teeth.mp3')[:samples(0.22)]]),

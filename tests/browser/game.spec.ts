@@ -485,6 +485,7 @@ test('a snapflower takes the glade haul, revives the kitten at the entrance and 
 });
 
 test('returns pointer lock after dialogue and after resuming from pause', async ({ page }) => {
+  await trackEffects(page);
   await page.goto(url);
   const locked = () => page.evaluate(() => document.pointerLockElement?.id ?? '');
   await begin(page);
@@ -513,20 +514,25 @@ test('returns pointer lock after dialogue and after resuming from pause', async 
   await page.keyboard.press('e');
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
   await expect.poll(locked).toBe('');
+  await page.evaluate(() => { window.playedEffects = []; });
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await page.evaluate(() => window.playedEffects)).toEqual([]);
   await expect.poll(locked).toBe('view');
 
   // The browser can release the mouse before pause opens, for example after Escape.
   await page.evaluate(() => document.exitPointerLock());
   await expect.poll(locked).toBe('');
   await page.keyboard.press('Tab');
+  await page.evaluate(() => { window.playedEffects = []; });
   await page.getByRole('button', { name: 'Resume' }).click();
+  expect(await page.evaluate(() => window.playedEffects)).toEqual([]);
   await expect(page.locator('#view')).toBeFocused();
   await expect.poll(locked).toBe('view');
 });
 
 test('returns mouse control when closing the fish journal with the keyboard', async ({ page }) => {
+  await trackEffects(page);
   const progress: Progress = {
     ...fresh(), checkpoint: nearBank.id, expedition: 'escaped', accessory: 'bow', kitClaimed: true,
     completed: quests.map(quest => quest.id),
@@ -550,8 +556,10 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   }
   await expect(book.getByRole('button', { name: 'Close' })).not.toBeFocused();
   await expect.poll(locked).toBe('');
+  await page.evaluate(() => { window.playedEffects = []; });
   await page.keyboard.press('b');
   await expect(book).toBeHidden();
+  expect(await page.evaluate(() => window.playedEffects)).toEqual([]);
   await expect.poll(locked).toBe('view');
 
   await page.keyboard.press('b');
@@ -587,6 +595,7 @@ test('returns mouse control when closing the fish journal with the keyboard', as
 });
 
 test('chooses Pip’s mobility gift and keeps both gifts after reloading', async ({ page }) => {
+  await trackEffects(page);
   const progress: Progress = { ...fresh(), active: 'blue-flowers', completed: ['yellow-flowers'],
     checkpoint: gladeEntry.id, collected: [...river.flowers, ...glade.flowers].map(flower => flower.id),
     inventory: { yellow: 0, blue: 10, pink: 0 }, rewards: ['shield', null] };
@@ -605,6 +614,7 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
   await page.keyboard.press('ArrowRight');
   await expect(reward.getByRole('button', { name: /Riding Frog/ })).not.toBeFocused();
   await reward.getByRole('button', { name: /Riding Frog/ }).click();
+  await expectEffect(page, 'reward');
   const frog = page.getByRole('button', { name: '2 · Riding Frog' });
   const frogVisible = () => frog.locator('canvas').evaluate((canvas: HTMLCanvasElement) =>
     canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0);

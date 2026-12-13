@@ -166,8 +166,12 @@ export class UI {
     this.bookButton = get<HTMLButtonElement>('[data-action="book"]');
     this.slots.forEach((button, index) => { button.onclick = () => selectSlot(index); });
     // Treat a label and its input as one hover target. Only the forwarded input click makes sound.
-    const control = (node: EventTarget | null) => node instanceof Element
-      ? node.closest('button:enabled, label:has(input:enabled), input:enabled') : null;
+    const control = (node: EventTarget | null) => {
+      if (!(node instanceof Element)) return null;
+      const element = node.closest('button:enabled, label:has(input:enabled), input:enabled');
+      return element?.matches('[data-action="close"], [data-action="resume"], [data-action="cancel"], [data-dismiss]')
+        ? null : element;
+    };
     const hoverTarget = (node: EventTarget | null) => {
       const element = control(node);
       return element?.closest('label') ?? element;
@@ -399,7 +403,7 @@ export class UI {
     this.showAchievements();
     this.overlay.inert = this.surface.inert = this.start.inert = false;
   }
-  dialogue(npc: NPC, message: string, choices: readonly { label: string; action: () => void }[]) {
+  dialogue(npc: NPC, message: string, choices: readonly { label: string; action: () => void; dismiss?: boolean }[]) {
     const continuing = this.modal === 'dialogue';
     this.show('dialogue', `<section class="dialog-card panel${continuing ? ' continuing' : ''}" data-speaker="${npc.animal}"
         role="dialog" aria-modal="true" aria-labelledby="speaker" aria-describedby="line">
@@ -417,6 +421,7 @@ export class UI {
       button.type = 'button';
       button.className = choices.length === 1 ? 'primary' : 'reply';
       button.textContent = choice.label;
+      if (choice.dismiss) button.dataset.dismiss = '';
       button.onclick = choice.action;
       close.before(button);
     }
