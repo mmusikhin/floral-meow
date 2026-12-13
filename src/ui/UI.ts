@@ -51,7 +51,8 @@ export class UI {
   private readonly overlay: HTMLElement;
   private readonly start: HTMLElement;
   private readonly backdrop: HTMLVideoElement;
-  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly collapseShade: HTMLElement;
   private readonly continueButton: HTMLButtonElement;
   private readonly newGameButton: HTMLButtonElement;
   private readonly modalRoot: HTMLElement;
@@ -84,6 +85,7 @@ export class UI {
       <canvas id="view" aria-label="${TITLE}" tabindex="-1"></canvas>
       <video id="menu-backdrop" muted loop playsinline preload="none" poster="${menuPoster}" aria-hidden="true"></video>
       <div class="vignette" aria-hidden="true"></div>
+      <div id="collapse-shade" aria-hidden="true" hidden></div>
       <div id="hud">
         <section class="objective" aria-label="${text.objective}">
           ${portrait('cat')}
@@ -159,6 +161,7 @@ export class UI {
     this.zone = get('#zone'); this.musician = get<HTMLButtonElement>('#music'); this.label = get('#npc-label');
     this.pin = get('#waypoint');
     this.shade = get('#shade'); this.count = get('#count');
+    this.collapseShade = get('#collapse-shade');
     this.objectiveMeter = get<HTMLProgressElement>('#objective-meter');
     this.blossoms = get('.blossoms');
     this.objectiveTitle = get('.objective h2'); this.friend = get('.objective .portrait');
@@ -329,6 +332,14 @@ export class UI {
     }
     this.pin.classList.toggle('edge', edge);
     this.pin.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${turn}rad)`;
+  }
+  collapseEdges(strength: number) {
+    const active = strength > 0;
+    if (this.collapseShade.hidden === active) {
+      this.collapseShade.hidden = !active;
+      this.overlay.classList.toggle('collapsing', active);
+    }
+    if (active) this.collapseShade.style.opacity = String(strength);
   }
   fade(value: number, caveTransition = false) {
     this.shade.classList.toggle('cave-transition', caveTransition);

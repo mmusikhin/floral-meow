@@ -348,8 +348,12 @@ function summitDebris(root: Group) {
     geometry.setIndex(faces);
     geometry.computeVertexNormals();
     const tone = new Color(summitTint).lerp(stone, (i % 4) * 0.033);
-    chip.add(new Mesh(geometry, new MeshLambertMaterial({ color: tone, map: surfaces.stone, flatShading: true })));
-    return { chip, x, z, breaksAt: summitDropAt - (i % 2 ? 0 : 0.08) + (i * 11 % 13) * 0.020 };
+    const surface = new MeshLambertMaterial({ color: tone, map: surfaces.stone, flatShading: true });
+    chip.add(new Mesh(geometry, surface));
+    // The core gives way first. Fragments at the lip hang on briefly, then tip inward.
+    const delay = (i * 11 % 13) / 12;
+    const breaksAt = summitDropAt + (i % 2 ? delay * 0.18 : -0.12 + delay * 0.10);
+    return { chip, x, z, surface, tone, breaksAt };
   });
   const shape = new IcosahedronGeometry(1, 0);
   const rubble = new InstancedMesh(shape, new MeshLambertMaterial({ color: 0x9a907a, flatShading: true }), 26);
@@ -364,32 +368,36 @@ function summitDebris(root: Group) {
     lid.visible = time !== null && time >= 0.055;
     rubble.visible = dust.visible = time !== null && time >= 0.18 && time < 1.6;
     if (time === null) return;
-    for (const [i, { chip, x, z, breaksAt }] of fragments.entries()) {
-      const spread = MathUtils.smoothstep(time, 0.06 + i % 5 * 0.017, breaksAt) * 0.070;
+    for (const [i, { chip, x, z, surface, tone, breaksAt }] of fragments.entries()) {
+      const split = MathUtils.smoothstep(time, 0.055 + i % 5 * 0.021, breaksAt);
       const drop = Math.max(0, time - breaksAt);
-      chip.position.set(x * (1 + spread - drop * 0.43), Math.sin(time * 50 + i * 1.7) * spread * 0.24 - drop * drop * (5.4 + i % 6 * 0.63),
-        z * (1 + spread - drop * 0.37));
-      chip.rotation.set(drop * (0.9 + i % 6 * 0.41), drop * (i % 2 ? 1 : -1) * 0.62,
-        (i % 3 - 1) * (spread * 0.37 + drop * 1.16));
+      const depth = drop * ((i % 2 ? 0.8 : 2.3) + drop * (8.3 + i % 4 * 0.46));
+      const drift = 1 + split * 0.025 - drop * (i % 2 ? 0.36 : 0.06);
+      const tilt = split * 0.065 + drop * (1.2 + i % 5 * 0.36);
+      chip.scale.setScalar(1 - split * (0.045 + i % 3 * 0.025));
+      chip.position.set(x * drift, Math.sin(time * 52 + i * 1.7) * split * 0.024 - depth, z * drift);
+      chip.rotation.set(-z * tilt, drop * (i % 2 ? 1 : -1) * 0.62, x * tilt);
+      surface.color.copy(tone).multiplyScalar(1 - 0.96 * MathUtils.smoothstep(depth, 0, 4.5));
     }
     if (!rubble.visible) return;
     for (let i = 0; i < rubble.count; i++) {
       const angle = i * 2.39996, radius = 0.58 + (i * 11 % 19) * 0.063;
-      const launch = 0.18 + (i * 7 % 19) * 0.018, age = Math.max(0, time - launch);
-      const size = time < launch ? 0 : 0.026 + i % 5 * 0.026;
-      const drift = radius + age * (i % 2 ? 0.72 : -0.49);
-      body.position.set(sx + Math.sin(angle) * drift, summit.elevation - 0.12 + age * (1.05 + i % 4 * 0.34) - 8.5 * age ** 2,
+      const launch = (i % 3 ? summitDropAt - 0.05 : 0.18) + (i * 7 % 19) * 0.008;
+      const age = Math.max(0, time - launch);
+      const size = time < launch ? 0 : (0.03 + i % 5 * 0.023) * (1 - MathUtils.smoothstep(age, 0.62, 1));
+      const drift = radius + age * (i % 2 ? 0.62 : -0.49);
+      body.position.set(sx + Math.sin(angle) * drift, summit.elevation - 0.04 + age * (1.8 + i % 4 * 0.65) - 8.5 * age ** 2,
         sz + Math.cos(angle) * drift);
       body.rotation.set(i + age * 4, i * 1.4 - age * 3, age * 2 + i * 0.7);
       body.scale.set(size * 1.27, size * 0.64, size);
       body.updateMatrix(); rubble.setMatrixAt(i, body.matrix);
     }
     rubble.instanceMatrix.needsUpdate = true;
-    dustMaterial.opacity = MathUtils.smoothstep(time, 0.19, 0.53) * (1 - MathUtils.smoothstep(time, 0.65, 1.56)) * 0.136;
+    dustMaterial.opacity = MathUtils.smoothstep(time, 0.19, 0.53) * (1 - MathUtils.smoothstep(time, 0.68, 1.46)) * 0.21;
     for (let i = 0; i < dust.count; i++) {
       const age = Math.max(0, time - 0.19 - i % 5 * 0.053), angle = i * 2.39;
-      const radius = 0.72 + i % 6 * 0.192 + age * 0.62;
-      body.position.set(sx + Math.sin(angle) * radius, summit.elevation - 0.13 + age * (0.55 + i % 4 * 0.25) - age ** 2 * 1.8,
+      const radius = 1.02 + i % 6 * 0.165 + age * 0.62;
+      body.position.set(sx + Math.sin(angle) * radius, summit.elevation - 0.09 + age * (0.92 + i % 4 * 0.22) - age ** 2 * 0.84,
         sz + Math.cos(angle) * radius);
       const size = age * (0.48 + (i * 7 % 5) * 0.12);
       body.scale.set(size * 1.56, size * 0.64, size);

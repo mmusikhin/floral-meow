@@ -31,7 +31,7 @@ import type { Quality } from './GameConfig';
 
 const riverDrowning = { fadeStart: 0.12, duration: 0.57 };
 const stoneDrowning = { fadeStart: 0, duration: 0.38 };
-const collapseTiming = { dropAt: summitDropAt, fadeStart: 1.38, fadeEnd: 1.90, enterAt: 2.0 };
+const collapseTiming = { dropAt: summitDropAt, fadeStart: summitDropAt + 0.56, fadeEnd: summitDropAt + 1.04, enterAt: summitDropAt + 1.14 };
 const repeatFallTiming = { dropAt: 0, fadeStart: 0, fadeEnd: 0.52, enterAt: 0.62 };
 const caveArrivalHold = 2;
 const caveArrivalFadeTime = 0.36;
@@ -430,7 +430,7 @@ export class Game {
 
   private startSummitFall(breaksFloor: boolean) {
     this.summitFall = {
-      elapsed: 0, y: this.player.position.y, speed: breaksFloor ? 0.66 : Math.max(0.66, -this.player.velocity.y),
+      elapsed: 0, y: this.player.position.y, speed: breaksFloor ? 1.65 : Math.max(0.66, -this.player.velocity.y),
       breaksFloor, timing: breaksFloor ? collapseTiming : repeatFallTiming,
     };
     this.player.halt();
@@ -837,10 +837,27 @@ export class Game {
     const fall = this.summitFall;
     const falling = fall ? fall.elapsed + alpha * STEP : 0;
     const collapsing = fall?.breaksFloor ? falling : 0;
-    const crackShake = MathUtils.smoothstep(collapsing, 0.03, 0.17) * (1 - MathUtils.smoothstep(collapsing, 0.47, 1.14));
-    this.cameraPoint.y += Math.sin(collapsing * 61) * 0.07 * crackShake;
-    this.camera.update(this.cameraPoint, dt, false, !this.started);
-    if (crackShake) this.camera.camera.rotateZ((Math.sin(collapsing * 39) + Math.sin(collapsing * 75) * 0.31) * 0.015 * crackShake);
+    let dive = 0, impact = 0, edges = 0;
+    if (collapsing > 0) {
+      // Stay above the rim instead of following the player through the falling slabs.
+      this.cameraPoint.y = Math.max(this.cameraPoint.y, summit.elevation - 0.55);
+      const drop = Math.max(0, collapsing - summitDropAt);
+      const crack = MathUtils.smoothstep(collapsing, 0, 0.045) * Math.exp(-6 * collapsing);
+      const snap = MathUtils.smoothstep(drop, 0, 0.04) * Math.exp(-5.4 * drop);
+      edges = 0.54 * crack + 0.34 * snap + 0.83 * MathUtils.smoothstep(collapsing, 0.13, 1.03);
+      if (!this.ui.reducedMotion.matches) {
+        dive = MathUtils.smoothstep(collapsing, summitDropAt - 0.12, summitDropAt + 0.65);
+        impact = crack + snap * 1.22;
+      }
+    }
+    this.ui.collapseEdges(edges);
+    this.camera.update(this.cameraPoint, dt, false, !this.started, dive);
+    if (impact > 0) {
+      // Apply the short impulses after camera smoothing so the first hit lands with the sound.
+      const camera = this.camera.camera;
+      camera.rotateX((Math.sin(collapsing * 57) + 0.38 * Math.sin(collapsing * 91)) * 0.026 * impact);
+      camera.rotateZ(Math.sin(collapsing * 41) * 0.028 * impact);
+    }
     this.avatar.root.visible = this.camera.avatarVisible;
     const carryingRod = this.started && this.heldItem === 'rod' && !this.player.blocked && this.avatar.root.visible;
     if (carryingRod || this.fishing.phase !== 'idle') this.avatar.rodTip(this.rodTip);

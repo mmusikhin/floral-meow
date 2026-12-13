@@ -46,16 +46,16 @@ export class OrbitCamera {
     this.update(point, 0, true);
   }
 
-  update(point: Vector3, dt: number, snap = false, preview = false) {
+  update(point: Vector3, dt: number, snap = false, preview = false, dive = 0) {
     this.target.copy(point); this.target.y += 0.5;
     this.focus.lerp(this.target, snap ? 1 : 1 - Math.exp(-11 * dt));
     const yaw = this.yaw + (preview ? -0.71 : 0);
-    const pitch = preview ? 0.28 : this.pitch;
+    const pitch = preview ? 0.28 : MathUtils.lerp(this.pitch, 1.31, dive);
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
     this.direction.set(-sin * Math.cos(pitch), Math.sin(pitch), cos * Math.cos(pitch));
     this.right.set(cos, 0, sin);
     this.up.crossVectors(this.direction, this.right);
-    const ideal = preview ? this.distance + 0.25 : this.distance;
+    const ideal = preview ? this.distance + 0.25 : MathUtils.lerp(this.distance, 4.25, dive);
     const safe = this.clearDistance(ideal);
     this.currentDistance = snap || safe <= this.currentDistance
       ? safe : MathUtils.damp(this.currentDistance, safe, 5.6, dt);

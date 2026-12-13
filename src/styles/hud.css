@@ -6,6 +6,7 @@
 }
 #hud { isolation: isolate; }
 #hud > * { position: absolute; }
+#hud.collapsing > :not(#notice) { opacity: 0; pointer-events: none; transition: opacity 140ms; }
 #hud:not(.playing) > :not(.buttons), #hud:not(.playing) [data-action="book"] { display: none; }
 .objective {
   top: var(--gutter); left: var(--gutter); max-width: clamp(280px, 27vw, 394px);

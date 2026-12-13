@@ -101,6 +101,10 @@ kbd {
 
 .vignette, #hud, #shade { position: absolute; inset: 0; pointer-events: none; }
 .vignette { background: linear-gradient(0deg, #102d2573, transparent 20%); }
+#collapse-shade {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse closest-side, transparent 33%, #16122145 78%, #09091591 112%, #070810ec 145%);
+}
 #game:has(#start:not([hidden])) .vignette {
   background: linear-gradient(90deg, #1a3e304d, transparent 62%), linear-gradient(0deg, #122e257d, transparent 43%);
 }
