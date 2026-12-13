@@ -232,12 +232,13 @@ export class Game {
     } else if (action === 'pause') this.pause();
     else if (action === 'book') this.openBook();
     else if (action === 'close' && (modal === 'dialogue' || modal === 'book' || modal === 'catch')
-      || action === 'resume' && modal === 'pause') this.close(true);
+      || action === 'resume' && modal === 'pause') this.dismiss();
     else if (action === 'mainMenu' && this.started && modal === 'pause') this.returnToMenu();
     else if (action === 'newGame' && (modal === 'pause' || !this.started && modal === 'none')) {
       if (this.hasSave) this.ui.confirm();
       else this.reset();
     } else if (action === 'cancel' && modal === 'confirm') {
+      this.audio.play('close');
       if (this.started) this.pause();
       else this.close();
     }
@@ -296,15 +297,15 @@ export class Game {
   }
   private openBook() {
     if (!this.log.hasRod || !this.started || this.summitFall || this.ui.modal !== 'none') return;
+    this.audio.play('book');
     this.freeze();
     this.ui.book(this.log.progress.fish);
   }
   private handleShortcut(code: string) {
     const modal = this.ui.modal;
     if (code === shortcuts.pause) {
-      if (modal === 'pause' || modal === 'none' && !this.summitFall) this.audio.play('ui');
-      if (modal === 'pause') this.close(true);
-      else if (modal === 'none') this.pause();
+      if (modal === 'pause') this.dismiss();
+      else if (modal === 'none' && !this.summitFall) { this.audio.play('ui'); this.pause(); }
       return true;
     }
     if (this.summitFall || modal === 'none' || modal === 'reward') return false;
@@ -315,9 +316,12 @@ export class Game {
     }
     const toggle = modal === 'dialogue' ? 'KeyE' : modal === 'book' ? 'Key' + shortcuts.book : undefined;
     if (code !== 'Escape' && code !== toggle) return false;
-    this.audio.play(modal === 'book' ? 'book' : 'close');
-    this.close(true);
+    this.dismiss();
     return true;
+  }
+  private dismiss() {
+    this.audio.play(this.ui.modal === 'book' ? 'book' : 'close');
+    this.close(true);
   }
   private close(fromGesture = false) {
     const relock = fromGesture && (this.restorePointerLock || this.ui.modal === 'pause');
@@ -366,10 +370,10 @@ export class Game {
       action: () => {
         if (deliverable && this.log.deliver(quest, npc.id)) {
           if (quest.id === 'blue-flowers') this.award('clean-glade');
-          this.save(); this.refreshHud(); this.audio.play('quest');
+          this.save(); this.refreshHud(); this.audio.play('turnIn');
           if (this.log.pendingReward >= 0) this.showReward();
           else this.showHazelReward();
-        } else this.close(true);
+        } else this.dismiss();
       },
     }]);
   }
@@ -579,7 +583,7 @@ export class Game {
     if (this.summitFall) { this.advanceSummitFall(dt); return; }
     if (this.ui.modal === 'reward') return;
     if (this.input.take('Key' + shortcuts.book)) {
-      if (this.ui.modal === 'none' && this.log.hasRod && this.started) { this.audio.play('book'); this.openBook(); }
+      this.openBook();
       return;
     }
     if (this.input.take('Escape')) {
@@ -737,10 +741,14 @@ export class Game {
     if (interact && target?.type === 'flower' && this.player.state !== 'interacting') {
       const previousQuest = this.log.progress.active;
       if (!this.log.gather(target.data.id)) return;
-      if (this.log.progress.active !== previousQuest) this.syncMusic();
+      const startedQuest = this.log.progress.active !== previousQuest;
+      if (startedQuest) this.syncMusic();
       this.avatar.reachFor(target.data.at, this.player);
       this.player.interact(); this.world.pick(target.data.id, this.time);
       this.audio.play('gather');
+      const quest = this.log.current;
+      if (startedQuest) this.audio.play('quest');
+      if (quest && this.log.state(quest) === 'ready') this.audio.play('bouquet');
       if (this.log.readyToCollapse) {
         this.syncInventory();
         this.startCollapse();

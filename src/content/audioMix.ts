@@ -1,62 +1,70 @@
 import type { CueName } from './foleyClips';
 
-// Linear volume multipliers. 0 mutes a recording, 1 uses its original level.
-// The in-game volume controls still apply on top of these values.
+// Громкость до применения общих ползунков в паузе. Меняйте только числа.
+// 0 — выключить, 0.5 — половина амплитуды, 1 — исходный уровень, выше 1 — усилить.
+// После сохранения обновите страницу в режиме разработки. Для dist повторите npm run build.
 export const audioMix = {
   music: {
-    meadow: 0.58,
-    cave: 0.86,
+    menu: 0.58,       // Главное меню
+    main: 0.58,       // Долина и свободная прогулка
+    pip: 0.58,        // Тема Пипа
+    hazel: 0.58,      // Тема Хейзел
+    cave: 0.86,       // Пещера
   },
+  // Окружение и отдельные эффекты зависят от ползунка Effects volume.
   ambience: {
-    river: 0.43,
-    forest: 0.62,
-    wind: 1.65,
+    river: 0.43,      // Река вблизи берега
+    forest: 0.62,     // Лес и птицы
+    wind: 1.40,       // Максимум ветра на вершине
   },
   effects: {
-    // Interface and quest cues
-    begin: 0.90,
-    ui: 0.70,
-    hint: 0.54,
-    meow: 0.84,
-    menu: 0.65,
-    close: 0.65,
-    book: 0.58,
-    equip: 0.55,
-    dialogue: 0.82,
-    gather: 0.66,
-    quest: 0.86,
-    reward: 0.78,
-    checkpoint: 0.80,
-    portal: 0.76,
-    // Movement and water
-    turf: 0.57,
-    stone: 0.57,
-    wood: 0.48,
-    jump: 0.72,
-    trip: 0.72,
-    rise: 0.84,
-    sink: 0.83,
-    splash: 0.65,
-    // Equipment, plants and the cave
-    sword: 0.78,
-    strike: 0.54,
-    shield: 0.90,
-    warning: 0.94,
-    lunge: 0.99,
-    snap: 0.90,
-    bite: 0.96,
-    caveLunge: 0.97,
-    caveBite: 0.98,
-    crack: 0.60,
-    crystal: 0.62,
-    collapse: 0.70,
-    // Fishing
-    cast: 0.80,
-    floatLand: 0.67,
-    floatBite: 0.67,
-    reel: 0.66,
-    catchSplash: 0.64,
-    catchFish: 0.83,
-    miss: 0.66,
+    // Интерфейс и задания
+    ui: 0.70,         // Нажатие
+    hint: 0.54,       // Наведение
+    close: 0.65,      // Закрытие окна или разговора
+    book: 0.58,       // Журнал рыбалки
+    equip: 0.55,      // Переключение слота клавишей
+    dialogue: 0.82,   // Начало разговора
+    gather: 0.66,     // Срыв одного цветка
+    quest: 0.86,      // Начало задания
+    bouquet: 0.86,    // Собран последний нужный цветок
+    turnIn: 0.86,     // Передача букета
+    reward: 0.78,     // Получение подарка
+    checkpoint: 0.80, // Контрольная точка
+    portal: 0.76,     // Проход в пещеру и обратно
+
+    // Движение и вода
+    turf: 0.57,       // Шаги по траве
+    stone: 0.57,      // Шаги по камням и в пещере
+    wood: 0.48,       // Шаги по дереву
+    jump: 0.72,       // Свист воздуха при прыжке
+    trip: 0.72,       // Падение
+    rise: 0.84,       // Подъём после падения
+    sink: 0.83,       // Погружение камня
+    splash: 0.65,     // Падение в воду
+    meow: 0.84,       // Мяуканье при поражении и падении в пещеру
+
+    // Снаряжение, растения и пещера
+    sword: 0.78,      // Взмах меча
+    strike: 0.54,     // Попадание мечом
+    shield: 0.90,     // Удар в щит
+    warning: 0.94,    // Подготовка к атаке
+    lunge: 0.99,      // Выпад кусачего растения
+    snap: 0.90,       // Клацанье при промахе
+    bite: 0.96,       // Укус на поляне
+    caveLunge: 0.97,  // Рык пещерного цветка
+    caveBite: 0.98,   // Укус в пещере
+    crack: 0.60,      // Трещины на вершине
+    crystal: 0.62,    // Касание кристалла
+    collapse: 0.70,   // Обвал
+
+    // Рыбалка
+    cast: 0.80,       // Заброс
+    floatLand: 0.67,  // Поплавок касается воды
+    floatBite: 0.67,  // Поклёвка
+    reel: 0.66,       // Подмотка лески
+    catchSplash: 0.64, // Всплеск при подсечке
+    catchFish: 0.83,  // Окно с уловом
+    miss: 0.66,       // Рыба сорвалась или подсекли слишком рано
   } satisfies Record<CueName, number>,
 };

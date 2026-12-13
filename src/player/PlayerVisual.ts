@@ -17,9 +17,9 @@ const headGeometry = plushHead('cat');
 const earGeometry = sculptSphere(10, 8, (x, y, z) => [x * (1 - y * 0.49), y, z]);
 const petalGeometry = sculptSphere(9, 6, (x, y, z) => [x, y, z]);
 const brush = new CatmullRomCurve3([
-  new Vector3(0, 0, 0), new Vector3(0, -0.084, -0.215),
-  new Vector3(0.018, -0.046, -0.393), new Vector3(0.036, 0.045, -0.469),
-  new Vector3(0.046, 0.152, -0.495),
+  new Vector3(0, 0, 0), new Vector3(0, -0.042, -0.15), new Vector3(0, -0.084, -0.305),
+  new Vector3(0.018, -0.046, -0.483), new Vector3(0.036, 0.045, -0.559),
+  new Vector3(0.046, 0.152, -0.585),
 ]);
 const tailRings = 16, tailSides = 10;
 const tailGeometry = new TubeGeometry(brush, tailRings, 0.113, tailSides, false);
@@ -27,7 +27,7 @@ const tailPositions = tailGeometry.getAttribute('position'), tailPoint = new Vec
 for (let ring = 0; ring <= tailRings; ring++) {
   const t = ring / tailRings, center = brush.getPointAt(t);
   const cap = MathUtils.clamp((t - 0.81) / 0.19, 0, 1);
-  const width = Math.sqrt(Math.max(0.0001, 1 - cap ** 2));
+  const width = (0.72 + 0.28 * MathUtils.smoothstep(t, 0, 0.22)) * Math.sqrt(Math.max(0.0001, 1 - cap ** 2));
   for (let side = 0; side <= tailSides; side++) {
     const i = ring * (tailSides + 1) + side;
     tailPoint.fromBufferAttribute(tailPositions, i).lerp(center, 1 - width);
@@ -101,7 +101,7 @@ export class PlayerVisual {
   private readonly held: EquipmentVisual;
   private readonly body = joint(this.model, 'body');
   private readonly head = joint(this.model, 'head', 0, 0.985, 0.037);
-  private readonly tail = joint(this.model, 'tail', 0, 0.4, -0.22);
+  private readonly tail = joint(this.model, 'tail', 0, 0.4, -0.13);
   private readonly headphones = joint(this.head, 'headphones');
   private readonly shades = joint(this.head, 'sunglasses');
   private readonly bow = joint(this.head, 'ribbon-bow', 0.339, 0.317, 0.245);
@@ -327,6 +327,8 @@ export class PlayerVisual {
     this.head.rotation.x = bracing ? 0.28 * brace - 0.26 * down - 0.48 * headLift
       : Math.cos(stride) * 0.054 * gaitWeight + 0.245 * nod;
     this.head.rotation.y = 0.23 * this.gatherSide * nod;
+    // Keep the open root inside the hips as the torso squashes, without flattening the curl.
+    this.tail.position.y = 0.4 * this.body.scale.y;
     this.tail.rotation.y = Math.sin(this.tailPhase) * 0.26 * (1 - down) + 0.34 * down;
     this.tail.rotation.x = 0.64 * brace + 0.96 * down + 0.23 * tuckFeet;
     this.visibility = MathUtils.lerp(this.visibility, music ? 1 : 0.001, 1 - Math.exp(-9 * dt));

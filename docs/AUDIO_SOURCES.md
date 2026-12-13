@@ -20,7 +20,7 @@ The sound bank also contains level-matched edits of the project’s supplied swo
 
 Level-match short cues over the loudest 100 ms using a perceptual filter and control their peaks before encoding. In-game volume sliders control music and effects independently.
 
-Edit `src/content/audioMix.ts` to set the gain for each recording. The sound-bank clips use short fades at their boundaries and a high-shelf cut to soften sharp high frequencies.
+Edit `src/content/audioMix.ts` to set the gain of each of the five music themes, three ambience loops and individual effects. The sound-bank clips use short fades at their boundaries and a high-shelf cut to soften sharp high frequencies. The original quest chime in `effects.mp3` is now the hand-in sound (`turnIn`).
 
 The revised effects bank uses these CC0 recordings in `assets/audio-source/`.
 
@@ -32,17 +32,18 @@ The revised effects bank uses these CC0 recordings in `assets/audio-source/`.
 | [Swishes by artisticdude](https://opengameart.org/content/swishes-sound-pack) | plant-swish.wav | Swish 7 under both plant voices, filtered and shortened for jumps |
 | [Monster Grunt 1 by jackieAZ](https://freesound.org/people/jackieAZ/sounds/262430/) | snapflower-grunt.wav | Snapflower lunge, 0.045–0.540 seconds |
 | [Single Monster Grunt by surfaceknight68](https://freesound.org/people/surfaceknight68/sounds/432194/) | cave-growl.wav | Cave bloom lunge, 0.310–1.060 seconds at 1.28× speed |
-| [Spinning reel by tosha73](https://freesound.org/people/tosha73/sounds/509902/) | fishing-reel.wav | Line retrieval, 22.260–23.040 seconds with a soft tail |
+| [reel.wav by j1987](https://freesound.org/people/j1987/sounds/95564/) | fishing-reel.wav | Line retrieval, 14.610–15.390 seconds with short fades |
 | [Water, Splash and Slime by rubberduck](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | fish-splash.wav | Splash 02 on a successful hook |
 
 Ground travel drives both the paw animation and the audio cadence. Running raises playback rate and gain. Takeoff and landing use the material at each contact, including wood from the original bank. A push-off within 95 ms of the previous contact shares its sound. Each jump also triggers a 156 ms air swish at takeoff, including frog and pogo jumps.
 
-The six recordings below were supplied for Floral Meow. The CC0 designation above does not apply to them. The original files are stored in `assets/audio-source/`. The builder trims unused silence, sets peaks and packs the clips into `foley.mp3`.
+The recordings below were supplied for Floral Meow. The CC0 designation above does not apply to them. The original files are stored in `assets/audio-source/`. The builder trims unused silence, sets peaks and packs the clips into `foley.mp3`.
 
 | Supplied file | Local source | Cue and trigger |
 | --- | --- | --- |
 | Click.wav | click.wav | `ui` on control activation |
 | Hint_Light.mp3 | hint-light.mp3 | `hint` on entering a control with a pointer |
+| email-notification-message-cue.wav | quest-notification.wav | `quest` on acceptance and `bouquet` on the last required flower use one clip with separate levels |
 | Meow.mp3 | meow.mp3 | `meow` on drowning, being eaten, falling out of the world or dropping from the summit |
 | Preparation_Atack.mp3 | preparation.mp3 | `warning` when a snapflower winds up |
 | Teeth_Chattering.mp3 | teeth.mp3 | `snap` on a miss and `shield` on a block share a clip |

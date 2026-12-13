@@ -12,8 +12,9 @@ const asset = (name: string) => import.meta.env.BASE_URL + 'audio/' + name;
 const musicFiles = {
   menu: 'main-menu-theme.mp3', main: 'main-theme.mp3', pip: 'pip-theme.mp3',
   hazel: 'hazel-theme.mp3', cave: 'cave-theme.mp3',
-};
+} satisfies Record<keyof typeof audioMix.music, string>;
 type Theme = keyof typeof musicFiles;
+const originalClips: typeof foleyClips = soundClips;
 type MusicRamp = { from: number; to: number; start: number; end: number };
 type MusicTrack = { theme: Theme; element: HTMLAudioElement; gain: GainNode; pending?: Promise<void>; ramp?: MusicRamp };
 const foreground = new Set<CueName>(['sword', 'strike', 'shield', 'warning', 'lunge', 'snap', 'bite',
@@ -173,7 +174,9 @@ export class Audio {
     this.mixMusic();
   }
 
-  private get wantedTheme() { return this.settings.music && !this.hidden ? this.theme : undefined; }
+  private get wantedTheme() {
+    return this.settings.music && !this.hidden && audioMix.music[this.theme] > 0 ? this.theme : undefined;
+  }
 
   private mixMusic() {
     const theme = this.wantedTheme, context = this.context;
@@ -188,7 +191,7 @@ export class Audio {
     const active = this.activeTrack;
     if (active) {
       if (active === track && this.restartTheme !== theme) {
-        if (active.ramp?.to === 0) this.rampMusic(active, this.musicLevel(active.theme), musicFadeIn);
+        if (active.ramp?.to === 0) this.rampMusic(active, audioMix.music[active.theme], musicFadeIn);
         return;
       }
       if (active.pending) this.pauseMusic();
@@ -209,11 +212,9 @@ export class Audio {
     void pending.then(() => {
       if (track.pending !== pending) return;
       track.pending = undefined;
-      this.rampMusic(track, this.musicLevel(track.theme), musicFadeIn);
+      this.rampMusic(track, audioMix.music[track.theme], musicFadeIn);
     }, () => { if (track.pending === pending) this.pauseMusic(); });
   }
-
-  private musicLevel(theme: Theme) { return theme === 'cave' ? audioMix.music.cave : audioMix.music.meadow; }
 
   private rampMusic(track: MusicTrack, to: number, duration: number) {
     const start = this.context!.currentTime;
@@ -276,7 +277,7 @@ export class Audio {
     if (kind === 'ui' && !this.foley) { this.clickPending = true; return; }
     const revised = this.foley && foleyClips[kind];
     const buffer = revised ? this.foley : this.recordings;
-    const clips = revised ?? (kind === 'hint' || kind === 'meow' || kind === 'jump' ? undefined : soundClips[kind]);
+    const clips = revised ?? originalClips[kind];
     if (!buffer || !clips) return;
     const take = this.takes[kind] ?? 0;
     const [offset, duration] = clips[take % clips.length];

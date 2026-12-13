@@ -57,6 +57,9 @@ async function expectEffect(page: Page, name: keyof typeof soundClips) {
     window.playedEffects.some(effect => effect.bank === bank && offsets.includes(effect.offset)), { offsets, bank }),
     { message: `Audio cue ${name}` }).toBe(true);
 }
+const questNotifications = (page: Page) => page.evaluate(offset =>
+  window.playedEffects.filter(e => e.bank === 'foley' && e.offset === offset).length, foleyClips.quest![0][0]);
+
 async function denyPointerLock(page: Page) {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new DOMException('Pointer lock denied'));
@@ -354,6 +357,7 @@ test('drowns and returns to the bank if the kitten stays on a sinking stone', as
 
 test('plays the river quest first, crosses both ways and opens Pip’s quest', async ({ page }) => {
   test.setTimeout(290_000);
+  await trackEffects(page);
   const errors: string[] = [];
   await trackMusic(page);
   page.on('pageerror', error => errors.push(error.message));
@@ -370,6 +374,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await approachNpc(page, npcs[0].at);
   await acceptQuest(page, quests[0]);
   await expect(page.locator('#count')).toHaveText('0/4');
+  expect(await questNotifications(page)).toBe(1);
   await visit(page, [0.1, -25.3]);
   await expect.poll(async () => (await state(page)).progress.checkpoint).toBe('near-bank');
   await moveTo(page, [3.5, water.south - 1.6], 'fall');
@@ -388,6 +393,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
     await page.keyboard.press('e');
     await expect(page.locator('#count')).toHaveText((index + 1) + '/4');
     await expect(page.locator('.blossoms .picked')).toHaveCount(index + 1);
+    expect(await questNotifications(page)).toBe(index + 1 === quests[0].count ? 2 : 1);
   }
   await visit(page, [-3.45, water.north - 1.58]);
   await moveTo(page, [-3.45, water.north + 1.55], 'fall');
@@ -652,6 +658,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
     await expect.poll(async () => (await state(page)).state).toBe('idle');
   }
   expect((await state(page)).progress.active).toBe('pink-flowers');
+  expect(await questNotifications(page)).toBe(1);
   await expectTheme(page, 'hazel');
   const beforeCollapse = await state(page);
   await expect(page.locator('#prompt')).toContainText('Gather');
@@ -700,6 +707,7 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   });
   await page.keyboard.press('e');
   await expect(page.locator('#notice')).toContainText('summit is crumbling');
+  expect(await questNotifications(page)).toBe(2);
   const dropPoint = () => page.evaluate(() => window.summitDrop);
   await expect.poll(dropPoint).toBeDefined();
   const falling = (await dropPoint())!;
@@ -1155,10 +1163,11 @@ test('serves valid local assets after malformed paths and decodes every audio-ba
       return (await context.decodeAudioData(await response.arrayBuffer())).duration;
     }, bank);
     let previousEnd = 0;
-    const { shield, caveBite, ...unique } = index;
+    const { shield, caveBite, bouquet, ...unique } = foleyClips;
     if (bank === 'foley') {
       expect(shield).toEqual(index.snap);
       expect(caveBite).toEqual(index.bite);
+      expect(bouquet).toEqual(foleyClips.quest);
     }
     for (const [start, length] of Object.values(bank === 'foley' ? unique : index).flat()) {
       expect(start).toBeGreaterThanOrEqual(previousEnd);

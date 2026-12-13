@@ -1,14 +1,12 @@
 // Start and length in seconds in public/audio/effects.mp3. See docs/AUDIO_SOURCES.md.
 export const soundClips = {
-  begin: [[0.065000, 0.580313]],
   ui: [[0.710313, 0.011625]],
-  menu: [[0.786937, 0.147781]],
   close: [[0.999719, 0.190000]],
   book: [[1.254719, 0.340313]],
   equip: [[1.660031, 0.220312]],
   dialogue: [[1.945344, 0.125312]],
   gather: [[2.135656, 0.240000]],
-  quest: [[2.440656, 0.655312]],
+  turnIn: [[2.440656, 0.655312]],
   reward: [[3.160969, 0.985313]],
   checkpoint: [[4.211281, 0.254375]],
   portal: [[4.530656, 0.120313]],
