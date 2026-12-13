@@ -31,7 +31,7 @@ The revised effects bank uses these CC0 recordings in `assets/audio-source/`.
 | [Plant Harvest 04 by Valenspire](https://freesound.org/people/Valenspire/sounds/699493/) | flower-pick.wav | Soft stem pluck, 0.040–0.500 seconds with short fades |
 | [Swishes by artisticdude](https://opengameart.org/content/swishes-sound-pack) | plant-swish.wav | Swish 7 under both plant voices, filtered and shortened for jumps |
 | [Monster Grunt 1 by jackieAZ](https://freesound.org/people/jackieAZ/sounds/262430/) | snapflower-grunt.wav | Snapflower lunge, 0.045–0.540 seconds |
-| [Single Monster Grunt by surfaceknight68](https://freesound.org/people/surfaceknight68/sounds/432194/) | cave-growl.wav | Cave bloom lunge, 0.310–1.060 seconds at 1.28× speed |
+| [Monster snarl 3 by pikachu09](https://freesound.org/people/pikachu09/sounds/204610/) | cave-growl.wav | Cave bloom lunge, 0.440–1.300 seconds at original speed, selection 03 «Резкий оскал» |
 | [reel.wav by j1987](https://freesound.org/people/j1987/sounds/95564/) | fishing-reel.wav | Line retrieval, 14.610–15.390 seconds with short fades |
 | [75 CC0 breaking / falling / hit sfx by rubberduck](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | wood-hit.wav | `bfh1_wood_hit_03.ogg` for `strike` on contact, separate from the swing |
 | [Water, Splash and Slime by rubberduck](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | fish-splash.wav | Splash 02 on a successful hook |
