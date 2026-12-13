@@ -464,6 +464,11 @@ test('a snapflower takes the glade haul, revives the kitten at the entrance and 
   await page.keyboard.press('e');
   await expect(page.locator('#count')).toHaveText('1/10');
   await expect(page.locator('.flower-slot')).toHaveAttribute('data-flower', 'blue');
+  const petals = page.locator('.flower-slot [fill="currentColor"]');
+  await expect(petals).toHaveCSS('fill', 'rgb(158, 172, 255)');
+  await page.keyboard.press('4');
+  await expect(page.locator('.flower-slot')).toHaveAttribute('aria-pressed', 'true');
+  await expect(petals).toHaveCSS('fill', 'rgb(158, 172, 255)');
   await expect(page.locator('.slot-count')).toHaveText('1');
 });
 
@@ -593,12 +598,16 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
   await expect(reward.getByRole('button', { name: /Riding Frog/ })).toBeFocused();
   await page.keyboard.press('Enter');
   const frog = page.getByRole('button', { name: '2 · Riding Frog' });
+  const frogVisible = () => frog.locator('canvas').evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0);
   await expect(frog).toHaveAttribute('aria-pressed', 'true');
+  expect(await frogVisible()).toBe(true);
   await expect(page.locator('#objective')).toHaveText('Meet Hazel');
   await page.reload();
   await begin(page);
   await expect(page.getByRole('button', { name: '1 · Wooden Shield' })).toBeVisible();
   await expect(frog).toBeVisible();
+  expect(await frogVisible()).toBe(true);
   expect((await state(page)).progress.rewards).toEqual(['shield', 'frog']);
   expect(await page.evaluate(id => window.floralDebug.checkpoint(id), mountainEntry.id)).toBe(true);
   await approachNpc(page, mountain.npcs[0].at);

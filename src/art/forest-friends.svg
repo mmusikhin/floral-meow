@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512"
+     stroke="#603e36" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6">
+  <defs>
+    <linearGradient id="ginger" x2="0.28" y2="1">
+      <stop stop-color="#ffb45c"/><stop offset="1" stop-color="#db6338"/>
+    </linearGradient>
+    <linearGradient id="cream" x2="0.2" y2="1">
+      <stop stop-color="#fff5df"/><stop offset="1" stop-color="#f2bc9e"/>
+    </linearGradient>
+    <linearGradient id="chestnut" x2="0.3" y2="1">
+      <stop stop-color="#eea161"/><stop offset="1" stop-color="#b65833"/>
+    </linearGradient>
+    <linearGradient id="tabby" x2="0.2" y2="1">
+      <stop stop-color="#ceaa93"/><stop offset="1" stop-color="#93685d"/>
+    </linearGradient>
+    <linearGradient id="eye" x2="0" y2="1">
+      <stop stop-color="#392833"/><stop offset=".62" stop-color="#4f3440"/><stop offset="1" stop-color="#945d51"/>
+    </linearGradient>
+    <g id="frame">
+      <circle cx="64" cy="69" r="52" stroke="#fff4d9" stroke-width="8"/>
+      <circle cx="64" cy="69" r="51" fill="none" stroke="#84603b" stroke-width="1.7"/>
+      <path d="M22 84Q14 64 25 48M101 39Q117 58 110 79" fill="none" stroke="#fffae7" opacity=".65"/>
+    </g>
+    <g id="bib">
+      <path d="M29 104Q32 78 64 78T99 104Q67 135 29 104Z"/>
+      <path d="M42 111Q47 92 64 92T86 111Q65 125 42 111" fill="#ffe5c0" stroke="none"/>
+    </g>
+    <g id="paws">
+      <path d="M23 104C23 92 42 90 45 102C50 119 23 119 23 104ZM83 103C85 90 105 93 105 105C105 119 79 119 83 103Z"/>
+      <path d="M30 112L30 108M36 114L36 110M92 114V110M98 112V108" stroke-width="1.8" opacity=".52"/>
+    </g>
+    <g id="eyes">
+      <g fill="url(#eye)" stroke="#4c3034" stroke-width="1.5">
+        <ellipse cx="46" cy="70" rx="7.5" ry="8.3"/><ellipse cx="82" cy="70" rx="7.5" ry="8.3"/>
+      </g>
+      <g fill="#fff7df" stroke="none">
+        <circle cx="48" cy="67" r="2.1"/><circle cx="80" cy="67" r="2.1"/>
+      </g>
+      <g stroke="none" fill="#ed8674" opacity=".65">
+        <ellipse cx="37" cy="80" rx="6.8" ry="3.3"/><ellipse cx="91" cy="80" rx="6.8" ry="3.3"/>
+      </g>
+      <path d="M59 83Q62 84 64 81Q66 84 69 83M64 81V78" fill="none" stroke-width="1.85"/>
+      <path d="M60 76C60 74 68 74 68 76Q64 83 60 76" stroke="none"/>
+    </g>
+    <g id="daisy" stroke="#925935" stroke-width="1.3">
+      <path fill="#fff8e4" d="M-5-7C-6-16 7-16 5-7C13-13 18 0 9 1C17 8 6 16 2 8C1 18-12 13-7 5C-17 8-17-7-8-4Q-9-7-5-7Z"/>
+      <circle r="5" fill="#ffc34e"/>
+    </g>
+  </defs>
+  <!-- Finch -->
+  <g fill="url(#ginger)">
+    <use href="#frame" fill="#b9d6a5"/>
+    <use href="#bib"/>
+    <g transform="rotate(-5 64 68)">
+      <path d="M21 57C17 38 24 11 31 11Q42 11 55 35Q64 33 73 35Q90 9 99 13Q110 18 107 57L114 78Q98 99 64 99Q29 99 14 78Z"/>
+      <path d="M29 50Q26 35 32 22L45 40M83 40L97 23Q102 32 99 51" fill="#ffdbb0" stroke="none"/>
+      <path d="M17 77Q35 76 41 61Q54 62 64 75Q74 62 87 61Q93 76 111 77Q98 97 64 97Q31 97 17 77" fill="#fff0d3" stroke="none"/>
+      <path d="M39 54Q43 51 47 52M81 52Q85 51 89 54" stroke="#ffd394" stroke-width="3.6"/>
+      <use href="#eyes" fill="#5f3931"/>
+    </g>
+    <use href="#paws"/>
+  </g>
+  <!-- Pip -->
+  <g transform="translate(128)" fill="url(#cream)">
+    <use href="#frame" fill="#a5d6d7"/>
+    <use href="#bib"/>
+    <g transform="rotate(4 64 66)">
+      <path d="M29 53C15 9 44-16 55 40Q64 38 73 40C82-17 115 10 99 54C121 92 91 100 64 100C31 100 9 86 29 53Z"/>
+      <path d="M36 47C21 8 42 7 47 42M81 42C87 6 108 11 92 48" fill="#efa79a" stroke="none"/>
+      <ellipse cx="64" cy="83" rx="20" ry="10" stroke="none" fill="#ffe8d1"/>
+      <use href="#eyes" fill="#bd6660"/>
+    </g>
+    <use href="#paws"/>
+  </g>
+  <!-- Hazel -->
+  <g transform="translate(0 128)" fill="url(#chestnut)">
+    <use href="#frame" fill="#f3c5a5"/>
+    <path d="M91 96C122 87 119 48 102 56C92 61 113 69 101 73C78 78 76 34 107 37C133 39 134 99 99 105Z"/>
+    <path d="M99 48Q118 39 119 66Q115 49 99 48" fill="#ffd691" stroke="none"/>
+    <use href="#bib"/>
+    <g transform="translate(-4 0) rotate(-5 64 68)">
+      <path d="M26 56C17 17 35 6 51 35Q62 32 76 35C98 7 110 25 101 56C119 83 99 100 64 100C29 100 9 84 26 56Z"/>
+      <path d="M31 49Q26 15 44 39M84 39Q104 15 96 49" stroke="none" fill="#ffcca0"/>
+      <path d="M55 36L64 63L73 36Q64 34 55 36" stroke="none" fill="#a95839"/>
+      <path d="M21 72C28 54 48 43 63 72C82 42 104 56 107 73Q108 98 64 98Q20 98 21 72Z" fill="#ffe1b7" stroke="none"/>
+      <use href="#eyes" fill="#6a3d32"/>
+    </g>
+    <use href="#paws"/>
+  </g>
+  <!-- Kitten -->
+  <g transform="translate(128 128)" fill="url(#tabby)">
+    <use href="#frame" fill="#efcb75"/>
+    <use href="#bib"/>
+    <g transform="rotate(4 64 66)">
+      <path d="M16 62C13-9 114-9 112 62" fill="none" stroke-width="13"/>
+      <path d="M16 62C13-9 114-9 112 62" fill="none" stroke="#fff3e5" stroke-width="8"/>
+      <path d="M22 55L27 27Q29 20 47 34Q64 30 81 34Q101 17 102 32L106 55C123 88 93 100 64 100C30 100 8 84 22 55Z"/>
+      <path d="M30 48L32 32L43 39M85 39L97 32L97 48" fill="#efb1a1" stroke="none"/>
+      <path d="M59 34Q64 33 69 34Q68 48 64 57Q59 45 59 34M44 37Q50 34 52 37L56 52ZM76 37Q78 34 84 37L72 52Z" fill="#765245" stroke="none"/>
+      <path d="M30 69C41 48 55 54 64 71C75 50 92 54 98 69C103 85 87 98 64 98C37 98 23 83 30 69" fill="#fbd9bb" stroke="none"/>
+      <path d="M26 68L35 70M29 75L35 74M102 68L93 70M99 75L93 74" stroke="#89584b" stroke-width="3"/>
+      <use href="#eyes" fill="#915343"/>
+      <g fill="url(#cream)">
+        <ellipse cx="17" cy="67" rx="12" ry="20"/><ellipse cx="111" cy="67" rx="12" ry="20"/>
+      </g>
+      <use href="#daisy" x="30" y="35"/>
+    </g>
+    <use href="#paws"/>
+  </g>
+</svg>

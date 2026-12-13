@@ -88,9 +88,8 @@ kbd {
   display: inline-block; padding: 2px 6px; min-width: 20px; border-radius: 6px; background: var(--paper);
   color: var(--ink); box-shadow: 0 2px #ad9167; font: 900 12px/1.2 Nunito, sans-serif; text-align: center;
 }
-.frog-icon { background: url('../art/frog.webp') center / 115% auto no-repeat; }
 .portrait {
-  display: block; flex: none; aspect-ratio: 1; background: url('../art/forest-friends.webp') no-repeat;
+  display: block; flex: none; aspect-ratio: 1; background: url('../art/forest-friends.svg') no-repeat;
   background-size: 200% 200%; filter: drop-shadow(0 3px 1px #54321838); pointer-events: none; transform-origin: 50% 90%;
 }
 .portrait[data-animal="rabbit"] { background-position: 100% 0; }

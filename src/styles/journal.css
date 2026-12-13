@@ -36,10 +36,7 @@
 }
 .book-tally { color: #42604c; font-size: 14px; font-weight: 850; font-variant-numeric: tabular-nums; }
 .book-folio { display: grid; place-items: center; }
-.book-folio img {
-  display: block; width: 120px; max-width: 68%; height: auto; opacity: .89;
-  filter: saturate(.8); pointer-events: none;
-}
+.book-folio svg { display: block; width: min(158px, 72%); max-height: 100%; margin-right: 14px; }
 .book-close {
   position: absolute; z-index: 1; top: 19px; right: 25px; display: grid; place-items: center;
   width: 44px; height: 44px; padding: 0; border: 0;

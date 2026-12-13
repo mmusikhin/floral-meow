@@ -10,20 +10,12 @@ import type { FlowerKind } from '../content/types';
 import type { Accessory, Equipment } from '../content/equipment';
 import { swingDuration } from './PlayerController';
 import type { PlayerController } from './PlayerController';
-import { characterCoat, plushHead } from '../world/CharacterCoats';
+import { characterCoat, plushArm, plushBody, plushFoot, plushHead } from '../world/CharacterCoats';
 import { smoothWrappedNormals } from '../world/SurfaceGeometry';
 
 const headGeometry = plushHead('cat');
-const bodyGeometry = sculptSphere(14, 10, (x, y, z) => [
-  x * (1 - 0.15 * y), y + 0.125 * MathUtils.smoothstep(-y, 0.61, 1), z,
-]);
-const pawGeometry = sculptSphere(12, 8, (x, y, z) => [x, y, z]);
 const earGeometry = sculptSphere(10, 8, (x, y, z) => [x * (1 - y * 0.49), y, z]);
-const footGeometry = sculptSphere(12, 8, (x, y, z) => [
-  x * (1 - y * 0.19),
-  y < -0.57 ? -0.57 + (y + 0.57) * 0.16 : y,
-  z * (1 - 0.13 * y) - MathUtils.smoothstep(y, -0.08, 0.89) * 0.36,
-]);
+const petalGeometry = sculptSphere(9, 6, (x, y, z) => [x, y, z]);
 const brush = new CatmullRomCurve3([
   new Vector3(0, 0, 0), new Vector3(0, -0.084, -0.215),
   new Vector3(0.018, -0.046, -0.393), new Vector3(0.036, 0.045, -0.469),
@@ -94,8 +86,8 @@ const shadeFrame = wrapLens(new ExtrudeGeometry(frameShape, {
 }), 0.420);
 const shadeLens = curvedLens();
 const lensMaterial = new MeshPhongMaterial({ color: 0x171b26, specular: 0x8c94ad, shininess: 39 });
-const pawsStanding = [[0.154, 0.177, 0.085], [0.238, 0.592, 0.025]] as const;
-const pawsSeated = [[0.30, 0.095, 0.20], [0.238, 0.46, 0.19]] as const;
+const pawsStanding = [[0.143, 0.177, 0.085], [0.238, 0.592, 0.025]] as const;
+const pawsSeated = [[0.267, 0.112, 0.162], [0.238, 0.46, 0.19]] as const;
 const pawsOnPogo = [[0.18, 0.177, 0.287], [0.271, 0.587, 0.145]] as const;
 
 
@@ -129,41 +121,41 @@ export class PlayerVisual {
     const ivory = 0xffe9df;
     const coat = characterCoat('cat');
     const fur = (part: keyof NonNullable<typeof coat>) => paint(coat ? 0xffffff : 0xa08075, coat?.[part]);
-    const body = new Mesh(bodyGeometry, fur('body'));
-    body.position.y = 0.411;
-    body.scale.set(0.305, 0.329, 0.263);
+    const body = new Mesh(plushBody, fur('body'));
+    body.position.y = 0.39;
+    body.scale.set(0.298, 0.348, 0.266);
     this.body.add(body);
     const head = new Mesh(headGeometry, fur('head'));
-    head.scale.set(0.49, 0.394, 0.405);
+    head.scale.set(0.488, 0.403, 0.407);
     this.head.add(head);
     if (!coat) face(this.head, 0.175, -0.045, 0.36, 0xe5c3ad, 0x845850);
     for (const side of [-1, 1]) {
-      const ear = joint(this.head, 'ear', side * 0.292, 0.26, -0.046);
-      ear.rotation.z = -side * 0.41;
+      const ear = joint(this.head, 'ear', side * 0.29, 0.258, 0.034);
+      ear.rotation.z = -side * 0.33;
       const outer = new Mesh(earGeometry, fur('ear'));
       outer.position.y = 0.024;
-      outer.scale.set(0.143, 0.166, 0.106);
+      outer.scale.set(0.142, 0.16, 0.115);
       ear.add(outer);
       for (const front of [false, true]) {
         const [x, y, z] = pawsStanding[Number(front)];
         const paw = joint(this.model, 'paw', side * x, y, z);
         if (front) {
           paw.rotation.z = side * 0.57;
-          const arm = new Mesh(pawGeometry, fur('paw'));
-          arm.position.set(0, -0.105, 0.035); arm.scale.set(0.113, 0.193, 0.112);
+          const arm = new Mesh(plushArm, fur('paw'));
+          arm.position.set(0, -0.103, 0.027); arm.scale.set(0.105, 0.19, 0.105);
           paw.add(arm);
         } else {
-          const foot = new Mesh(footGeometry, fur('paw'));
-          foot.position.set(0, -0.033, -0.052);
-          foot.scale.set(0.137, 0.220, 0.158);
+          const foot = new Mesh(plushFoot, fur('paw'));
+          foot.position.set(0, -0.055, -0.074);
+          foot.scale.set(0.127, 0.185, 0.145);
           paw.add(foot);
         }
 
         this.paws.push(paw);
       }
       const cup = new Mesh(cupGeometry, paint(ivory));
-      cup.position.set(side * 0.514, -0.04, 0.005);
-      cup.scale.set(0.165, 0.26, 0.23);
+      cup.position.set(side * 0.503, -0.032, 0.005);
+      cup.scale.set(0.176, 0.26, 0.249);
       cup.rotation.z = -0.068 * side;
       this.headphones.add(cup);
     }
@@ -178,7 +170,16 @@ export class PlayerVisual {
     const band = new TubeGeometry(strap, 24, 0.074, 10, false);
     band.scale(1, 1, 1.53);
     this.headphones.add(new Mesh(band, paint(ivory)));
-    bloom(this.headphones, -0.322, 0.283, 0.24, 0xffeee8, 0.133, 0xf0bb50).rotation.x = Math.PI / 2.2;
+    const daisy = joint(this.headphones, 'daisy', -0.304, 0.295, 0.232);
+    daisy.rotation.set(-0.25, -0.42, 0.24);
+    for (let i = 0; i <= 6; i++) {
+      const angle = i * Math.PI / 3;
+      const petal = new Mesh(petalGeometry, paint(i === 6 ? 0xf9bd4f : 0xffede8));
+      if (i < 6) petal.position.set(Math.cos(angle) * 0.094, Math.sin(angle) * 0.094, 0);
+      else petal.position.z = 0.035;
+      petal.scale.set(0.059, 0.053, 0.049);
+      daisy.add(petal);
+    }
     const frameColor = 0x262733;
     for (const side of [-1, 1]) {
       const lens = joint(this.shades, 'lens');

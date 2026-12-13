@@ -19,22 +19,41 @@ type Region = keyof typeof regions;
 const parts = Object.keys(regions) as Region[];
 const coats: Partial<Record<Character, Record<Region, CanvasTexture>>> = {};
 
+// A broad hip blends into the belly and the sole stays level as the paws swing.
+export const plushFoot = sculptSphere(12, 8, (x, y, z) => [
+  x * (1 + 0.06 * y), y < -0.57 ? -0.57 + (y + 0.57) * 0.16 : y,
+  z * (1 - 0.08 * y) - smooth(y, 0, 0.95) * 0.19,
+]);
+export const plushArm = sculptSphere(12, 8, (x, y, z) => [x * (1 - 0.2 * y), y, z * (1 - 0.18 * y)]);
+export const plushBody = sculptSphere(16, 12, (x, y, z) => [
+  x * (1 - y * 0.21), y + 0.155 * smooth(-y, 0.59, 1), z * (1 - y * 0.12),
+]);
+
+// Keep the light continuous across the hip crease even though the feet move independently.
+for (const shape of [plushFoot, plushBody]) {
+  const normal = shape.getAttribute('normal');
+  for (let i = 0; i < normal.count; i++) {
+    const y = normal.getY(i);
+    if (shape === plushFoot ? y > 0 : y < 0) normal.setY(i, y * 0.46);
+  }
+}
+
 // Project the face from the front. Longitude alone pulls eyes sideways over the cheeks.
 export function plushHead(animal: Character) {
   const cat = animal === 'cat';
-  const geometry = sculptSphere(cat ? 28 : 26, cat ? 16 : 14, (x, y, z) => {
+  const geometry = sculptSphere(cat ? 32 : 26, cat ? 18 : 14, (x, y, z) => {
     const cheek = Math.exp(-7 * (y + 0.36) ** 2);
-    const muzzle = Math.max(0, z) * Math.exp(-6 * x * x - 12 * (y + 0.43) ** 2);
-    const width = animal === 'fox' ? 0.116 : cat ? 0.067 : 0.054;
+    const muzzle = Math.max(0, z) * Math.exp(-5 * x * x - 11 * (y + 0.47) ** 2);
+    const width = animal === 'fox' ? 0.136 : cat ? 0.056 : 0.07;
     return [x * (1 + cheek * width - y * 0.046), y * (1.13 - 0.13 * y * y),
-      z + (animal === 'fox' ? 0.21 : 0.165) * muzzle];
+      z + (animal === 'fox' ? 0.235 : 0.193) * muzzle];
   });
   const position = geometry.getAttribute('position'), uv = geometry.getAttribute('uv');
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i);
     const weight = smooth(position.getZ(i), 0.12, 0.73);
-    const u = ((cat ? 67.5 : 64.8) + x * (cat ? 46 : 47.5)) / 256;
-    const v = 1 - ((cat ? 70.5 : 71.5) - 48 * y) / 144;
+    const u = ((cat ? 67.5 : 64.8) + x * (cat ? 48.5 : 47.5)) / 256;
+    const v = 1 - ((cat ? 69.5 : 71.5) - 48 * y) / 144;
     uv.setXY(i, uv.getX(i) * (1 - weight) + u * weight, uv.getY(i) * (1 - weight) + v * weight);
   }
   return geometry;
@@ -49,60 +68,89 @@ function faceDetails(canvas: HTMLCanvasElement, animal: Character) {
   const context = detail.getContext('2d')!;
   context.scale(1.5, 1.5);
   context.drawImage(canvas, 0, 0);
+  const cat = animal === 'cat';
+  const wash = (x: number, y: number, w: number, h: number, color: string, angle = 0) => {
+    context.save();
+    context.translate(x, y); context.rotate(angle); context.scale(w, h);
+    const brush = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+    brush.addColorStop(0, color); brush.addColorStop(1, color.slice(0, 7) + '00');
+    context.fillStyle = brush; context.fillRect(-1, -1, 2, 2);
+    context.restore();
+  };
+  if (cat) wash(67.5, 46, 8, 30, '#593e3a9c');
   const eyes = { cat: [48.5, 86.8, 80.4], fox: [44.5, 81.8, 80], rabbit: [44.3, 82.4, 80.6], squirrel: [43.4, 84.9, 81.4] };
   const [left, right, y] = eyes[animal];
   for (const x of [left, right]) {
     context.save();
     context.translate(x, y);
     const side = x < 64 ? -1 : 1;
-    const cheek = context.createRadialGradient(side * 4, 12, 0, side * 4, 12, 11);
-    cheek.addColorStop(0, animal === 'rabbit' ? '#ef93764d' : '#f2976e38');
-    cheek.addColorStop(1, '#f1887500');
-    context.fillStyle = cheek;
-    context.fillRect(-16, 1, 32, 23);
-    context.scale(0.87, 0.98);
+    // Break the horizontal seam of the source atlas with soft brows, fur and cheek markings.
+    if (cat) {
+      wash(side * 13, -2, 17, 12, '#a97d6ee5');
+      wash(-side * 6, -23, 5, 16, '#64403892', side * 0.43);
+      wash(0, -11, 14, 6, '#ffe3cecb', -side * 0.2);
+      wash(side * 14, 7, 13, 3.5, '#643e37a8', -side * 0.19);
+      wash(side * 15, 13, 13, 3, '#693e3890', -side * 0.24);
+    } else {
+      wash(side * 12, -1, 11, 7, animal === 'fox' ? '#e8955ee0' : '#ffdbc1c4');
+    }
+    wash(0, 7.5, 14, 5.2, '#fff0dbee');
+    wash(side * 3, 12.5, 10, 5.8, animal === 'rabbit' ? '#ed88728c' : '#f697786c');
+    wash(side * 1.7, -4.7, 12, 5.8, '#674036c9', -side * 0.12);
+    context.scale(cat ? 0.94 : 0.92, 1.04);
     const iris = context.createRadialGradient(0, -2, 1, 0, 0, 10);
-    iris.addColorStop(0, '#503c4a');
-    iris.addColorStop(0.58, '#57414c');
-    iris.addColorStop(0.8, '#68474fdc');
+    iris.addColorStop(0, '#57414d');
+    iris.addColorStop(0.63, '#604951');
+    iris.addColorStop(0.82, '#75555af2');
     iris.addColorStop(1, '#6d424100');
     context.fillStyle = iris;
     context.fillRect(-10, -10, 20, 20);
-    const glint = -side * 2.65;
-    const light = context.createRadialGradient(glint, -3.1, 0, glint, -3.1, 2.27);
-    light.addColorStop(0, '#e3ccddcf');
-    light.addColorStop(0.35, '#dac5d894');
-    light.addColorStop(1, '#f3d9ff00');
-    context.fillStyle = light;
-    context.fillRect(glint - 3, -6, 6, 6);
+    wash(0, 5, 7, 3.5, '#aa786e70');
+    wash(-side * 2.3, -3.4, 2.2, 2.2, '#edd9ebda');
     context.restore();
   }
-  context.translate(animal === 'cat' ? 67.5 : 64.8, animal === 'cat' ? 96.2 : 94.5);
+  context.translate(cat ? 67.5 : 64.8, cat ? 94.6 : 93.6);
+  wash(0, 10, 20, 10, cat ? '#ebc3a9f0' : '#ffe3c3cf');
   const muzzle = context.createRadialGradient(0, 3, 3.9, 0, 3, 12);
-  muzzle.addColorStop(0, animal === 'rabbit' ? '#fff1e0' : animal === 'cat' ? '#ebcabb' : '#fcd4ae');
+  muzzle.addColorStop(0, animal === 'rabbit' ? '#fff1e0' : cat ? '#ebcabb' : '#fcd4ae');
   muzzle.addColorStop(1, '#f4cbaa00');
   context.fillStyle = muzzle;
   context.fillRect(-13, -10, 26, 26);
+  for (const side of [-1, 1]) {
+    wash(side * 7, 2, 10, 7, '#fff1dce0');
+    if (!cat) continue;
+    context.strokeStyle = '#ffead452'; context.lineWidth = 0.34;
+    for (let row = 0; row < 3; row++) {
+      context.beginPath();
+      context.moveTo(side * 8, row * 1.3);
+      context.quadraticCurveTo(side * 17, row * 2.3 - 1, side * (26 - row), row * 4 - 3);
+      context.stroke();
+    }
+  }
+  wash(0, 3.7, 5, 2.8, '#ba82727d');
   const nose = context.createLinearGradient(0, -3, 0, 3);
-  nose.addColorStop(0, animal === 'rabbit' ? '#da9484' : '#975e51');
-  nose.addColorStop(1, animal === 'rabbit' ? '#a26361' : '#593632');
+  nose.addColorStop(0, animal === 'rabbit' ? '#e5a192' : cat ? '#bc8475' : '#955c51');
+  nose.addColorStop(1, animal === 'rabbit' ? '#aa6864' : '#713f37');
   context.fillStyle = nose;
   context.beginPath();
-  context.moveTo(-3.9, -1.5);
-  context.bezierCurveTo(-3.7, -3, 3.7, -3, 3.9, -1.5);
-  context.bezierCurveTo(3.9, -0.5, 1, 2.8, 0, 2.8);
-  context.bezierCurveTo(-1, 2.8, -3.9, -0.5, -3.9, -1.5);
+  context.moveTo(-4.2, -1);
+  context.bezierCurveTo(-4.2, -3.3, 4.2, -3.3, 4.2, -1);
+  context.bezierCurveTo(4.2, 0.5, 1.2, 2.8, 0, 2.8);
+  context.bezierCurveTo(-1.2, 2.8, -4.2, 0.5, -4.2, -1);
   context.fill();
-  context.lineWidth = 0.77;
+  const smile = context.createLinearGradient(0, 3, 7, 3);
+  smile.addColorStop(0, animal === 'rabbit' ? '#965c56bb' : '#66392ec2');
+  smile.addColorStop(1, '#904c3900');
+  context.lineWidth = 0.85;
   context.lineCap = 'round';
-  context.strokeStyle = animal === 'rabbit' ? '#a66f6cbb' : '#653c329e';
-  context.beginPath();
-  context.moveTo(0, 2);
-  context.lineTo(0, 5);
-  context.quadraticCurveTo(-1, 6, -4.1, 7.1);
-  context.moveTo(0, 5);
-  context.quadraticCurveTo(1, 6, 4.1, 7.1);
-  context.stroke();
+  context.strokeStyle = smile;
+  for (const side of [1, -1]) {
+    context.scale(side, 1);
+    context.beginPath(); context.moveTo(0, 2.3);
+    context.quadraticCurveTo(0, 4.1, 0.65, 4.5);
+    context.bezierCurveTo(2.4, 5.5, 4.9, 6.1, 6.7, 5.4);
+    context.stroke();
+  }
   return detail;
 }
 
@@ -171,7 +219,7 @@ function extractCoat(image: HTMLImageElement, animal: Character, region: Region)
       }
     }
   }
-  const warmth = animal === 'rabbit' ? 1.1 : 1.045;
+  const warmth = animal === 'rabbit' ? 1.1 : animal === 'cat' ? 1.075 : 1.045;
   const chinTint = [33, 23, 16];
   // Fine, low-contrast marks follow the coat's UVs without a second texture or lighting pass.
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -185,7 +233,12 @@ function extractCoat(image: HTMLImageElement, animal: Character, region: Region)
     // Keep the pale chin and cheeks visible in the shadow of the head.
     const chin = region === 'head' ? smooth(y, 78, 105) * (1 - smooth(Math.abs(x - 64), 30, 60))
       * smooth(brightness, 75, 135) : 0;
-    const shade = region === 'paw' ? 0.83 + 0.18 * smooth(v, 0.12, 0.7) : 1;
+    const tabby = animal === 'cat' && (region === 'body' || region === 'head');
+    const back = smooth(Math.abs(u - 0.25), 0.08, 0.22);
+    const stripe = !tabby ? 0 : region === 'body'
+      ? back * (0.03 + 0.12 * Math.cos(v * 8 * Math.PI + Math.cos(2 * Math.PI * u)))
+      : back * smooth(v, 0.04, 0.18) * (1 - smooth(v, 0.49, 0.78)) * Math.cos(14 * Math.PI * (u - 0.75)) * 0.115;
+    const shade = region === 'paw' ? 0.79 + 0.21 * smooth(v, 0.27, 0.72) : 1 - stripe;
     for (let channel = 0; channel < 3; channel++) {
       let value = pixels.data[offset + channel];
       if (tail) value = brushMarkings(animal, u, v, channel, value);

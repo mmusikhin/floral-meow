@@ -10,14 +10,13 @@ import { drawEquipment } from './EquipmentIcon';
 import { fish, rarityName } from '../content/fish';
 import type { Fish, FishCatch } from '../content/fish';
 import { drawFish, fishArtHeight, fishArtWidth } from '../world/FishArt';
-import { flower, headphones, journal, pauseBars, portrait } from './illustrations';
+import { flower, headphones, journal, pauseBars, portrait, riverFish } from './illustrations';
 import { Minimap } from './Minimap';
 
 type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward' | 'catch';
 const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
 const menuVideo = new URL('../art/menu-fishing.webm', import.meta.url).href;
 const menuPoster = new URL('../art/menu-fishing.webp', import.meta.url).href;
-const meadowDaisies = new URL('../art/meadow-daisies.webp', import.meta.url).href;
 const wordmark = new URL('../art/floral-meow.webp', import.meta.url).href;
 const controls = `<div class="controls">
   <span><kbd>WASD</kbd> ${text.move}</span><span><kbd>Shift</kbd> ${text.sprint}</span>
@@ -85,7 +84,12 @@ export class UI {
           </div>
         </section>
         <aside class="navigation" aria-label="${text.map}">
-          <div class="map-shell"><canvas id="map" aria-label="${text.map}"></canvas><span class="north" aria-hidden="true">N</span></div>
+          <div class="map-shell">
+            <canvas id="map" aria-label="${text.map}"></canvas>
+            <svg class="north" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M8 17V7l8 10V7" stroke="currentColor" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"/>
+            </svg>
+          </div>
           <span id="zone"></span>
         </aside>
         <div id="npc-label" class="npc-label" hidden></div>
@@ -198,7 +202,7 @@ export class UI {
       const item = items[index];
       const kind = flowers?.kind;
       const hint = index === flowerSlot
-        ? flowers ? flowers.count + ' ' + flowers.kind + ' flowers' : 'Flower pouch'
+        ? flowers ? flowers.count + ' ' + flowers.kind + (flowers.count === 1 ? ' flower' : ' flowers') : 'Flower pouch'
         : item ? equipment[item].name : 'Empty';
       const label = (index + 1) + ' · ' + hint;
       if (button.getAttribute('aria-label') !== label) {
@@ -454,7 +458,7 @@ export class UI {
           ${page}
         </div>
         <div class="book-leaf">
-          <div class="book-folio" aria-hidden="true"><img src="${meadowDaisies}" width="680" height="340" alt=""></div>
+          <div class="book-folio" aria-hidden="true">${riverFish}</div>
           ${page}
         </div>
       </div>

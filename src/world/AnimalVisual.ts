@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, Group, MathUtils, Mesh, TubeGeometry, Vector3 } from 'three';
 import type { Animal, NPC } from '../content/types';
 import { bake } from './Batch';
-import { characterCoat, plushHead } from './CharacterCoats';
+import { characterCoat, plushArm, plushBody, plushFoot, plushHead } from './CharacterCoats';
 import { face, joint, paint, sculptSphere } from './Models';
 import { smoothWrappedNormals } from './SurfaceGeometry';
 
@@ -11,13 +11,6 @@ const styles = {
   squirrel: { fur: 0xc68158, pale: 0xf0c49d, head: [0.478, 0.377, 0.413], ear: [0.163, 0.236, 0.12], earY: 0.145 },
 } as const;
 const heads = { fox: plushHead('fox'), rabbit: plushHead('rabbit'), squirrel: plushHead('squirrel') };
-const armShape = sculptSphere(10, 7, (x, y, z) => [x * (1 - 0.13 * y), y, z]);
-const bodyShape = sculptSphere(14, 10, (x, y, z) => [
-  x * (1 - y * 0.16), y + 0.125 * MathUtils.smoothstep(-y, 0.61, 1), z * (1 - y * 0.08),
-]);
-const pawShape = sculptSphere(10, 7, (x, y, z) => [
-  x * (1 - 0.16 * y), y < -0.58 ? -0.58 + (y + 0.58) * 0.23 : y, z,
-]);
 const earShape = sculptSphere(10, 8, (x, y, z) => [
   x * (1 - 0.46 * y) + 0.05 * y * y, y, z * (1 - 0.33 * y) + 0.095 * y,
 ]);
@@ -76,13 +69,13 @@ export class AnimalVisual {
     this.root.rotation.y = angle;
     const { fur, pale, head, ear, earY } = styles[animal];
     const coat = characterCoat(animal);
-    const add = (parent: Group, shape: typeof pawShape, region: keyof NonNullable<typeof coat>, tint: number, x: number, y: number, z: number,
+    const add = (parent: Group, shape: typeof plushFoot, region: keyof NonNullable<typeof coat>, tint: number, x: number, y: number, z: number,
       scale: readonly [number, number, number]) => {
       const mesh = new Mesh(shape, paint(coat ? 0xffffff : tint, coat?.[region]));
       mesh.position.set(x, y, z); mesh.scale.set(...scale);
       parent.add(mesh);
     };
-    add(this.pose, bodyShape, 'body', fur, 0, 0.42, 0, [0.302, 0.325, 0.259]);
+    add(this.pose, plushBody, 'body', fur, 0, 0.402, 0, [0.296, 0.34, 0.26]);
     add(this.head, heads[animal], 'head', fur, 0, 0, 0, head);
     if (!coat) face(this.head, 0.18, -0.045, 0.35, pale, 0x80514b);
     for (const side of [-1, 1]) {
@@ -90,11 +83,11 @@ export class AnimalVisual {
       add(earJoint, animal === 'rabbit' ? rabbitEarShape : earShape, 'ear', fur, 0, earY, 0, ear);
       this.ears.push(earJoint);
       const arm = joint(this.pose, 'arm', side * 0.234, 0.626, 0.015);
-      add(arm, armShape, 'paw', fur, 0, -0.132, 0.046, [0.107, 0.185, 0.106]);
+      add(arm, plushArm, 'paw', fur, 0, -0.124, 0.042, [0.103, 0.19, 0.105]);
       this.arms.push(arm);
-      add(this.pose, pawShape, 'paw', fur, side * 0.144, 0.14, 0.008, [0.137, 0.208, 0.158]);
+      add(this.pose, plushFoot, 'paw', fur, side * 0.143, 0.121, 0.012, [0.126, 0.19, 0.146]);
     }
-    if (animal === 'rabbit') add(this.tail, armShape, 'tail', pale, 0, -0.055, -0.136, [0.134, 0.139, 0.14]);
+    if (animal === 'rabbit') add(this.tail, plushArm, 'tail', pale, 0, -0.055, -0.136, [0.134, 0.139, 0.14]);
     else this.tail.add(new Mesh(tails[animal], paint(coat ? 0xffffff : fur, coat?.tail)));
     for (const group of [this.pose, this.head, ...this.ears, ...this.arms]) bake(group);
     this.update(0, 0);

@@ -4,8 +4,7 @@ export function drawEquipment(canvas: HTMLCanvasElement, item?: Gift | null) {
   const g = canvas.getContext('2d');
   if (!g) return;
   g.clearRect(0, 0, canvas.width, canvas.height);
-  canvas.classList.toggle('frog-icon', item === 'frog');
-  if (!item || item === 'frog') return;
+  if (!item) return;
   g.save();
   g.scale(canvas.width / 48, canvas.height / 48);
   g.lineWidth = 1.75;
@@ -25,6 +24,29 @@ export function drawEquipment(canvas: HTMLCanvasElement, item?: Gift | null) {
   };
   const wood = '#704831';
   switch (item) {
+    case 'frog': {
+      const ink = '#4c4932';
+      const oval = (fill: string, x: number, y: number, w: number, h: number, edge = false) => {
+        g.beginPath(); g.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+        g.fillStyle = fill; g.fill();
+        if (edge) { g.strokeStyle = ink; g.stroke(); }
+      };
+      for (const x of [10, 38]) oval('#7fa867', x, 32, 7, 6, true);
+      oval('#91bd70', 24, 29, 15, 11, true);
+      oval('#ffedbe', 24, 32, 10, 7);
+      for (const x of [14, 34]) oval('#9ec978', x, 15, 8, 8, true);
+      oval('#a2cd7a', 24, 22, 18, 11, true);
+      for (const x of [14, 34]) {
+        dot('#a2cd7a', x, 16, 6.5);
+        dot('#48303a', x, 15, 4.3);
+        dot('#fff8dc', x + (x < 24 ? 1 : -1), 13.7, 1.15);
+        oval('#f3997b', x, 23, 3.4, 1.8);
+        oval('#b3d585', x, 36, 4, 3.4, true);
+      }
+      g.beginPath(); g.moveTo(19, 23); g.quadraticCurveTo(24, 27.3, 29, 23);
+      g.strokeStyle = '#633e31'; g.stroke();
+      break;
+    }
     case 'sword':
       g.translate(24, 24); g.rotate(Math.PI / 4); g.translate(-24, -24);
       shape('#a36a42', wood, [[21, 32], [27, 32], [27, 43], [21, 43]]);
