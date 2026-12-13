@@ -444,17 +444,18 @@ export class Game {
   private advanceSummitFall(dt: number) {
     const sequence = this.summitFall!;
     const { timing, breaksFloor, speed } = sequence;
-    const wasHolding = sequence.elapsed <= timing.dropAt;
-    const wasBright = sequence.elapsed < timing.fadeStart;
+    const previous = sequence.elapsed;
     sequence.elapsed += dt;
-    if (wasBright && sequence.elapsed >= timing.fadeStart) this.audio.setTheme('cave');
+    if (previous < timing.fadeStart && sequence.elapsed >= timing.fadeStart) this.audio.setTheme('cave');
     this.player.previous.copy(this.player.position);
     const drop = Math.max(0, sequence.elapsed - timing.dropAt);
-    if (drop > 0 && wasHolding) this.audio.play('meow');
-    if (breaksFloor && drop > 0 && wasHolding) {
+    if (breaksFloor && drop > 0 && previous <= timing.dropAt) {
       this.ui.toast('The summit is crumbling!');
       this.audio.play('collapse');
     }
+    // Let the loudest stones pass before the single, unpitched Meow.mp3.
+    const meowAt = timing.dropAt + (breaksFloor ? 0.65 : 0);
+    if (previous <= meowAt && sequence.elapsed > meowAt) this.audio.play('meow', 0.55);
     this.player.position.y = sequence.y - drop * (speed + drop * 8.7);
     if (drop > 0) {
       this.player.state = 'falling';

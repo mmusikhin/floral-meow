@@ -734,6 +734,10 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   const landing = () => page.evaluate(() => window.summitLanding);
   await expect.poll(landing).toBeDefined();
   const { impact, resting } = (await landing())!;
+  const fallCues = await page.evaluate(({ meow, collapse }) => window.playedEffects
+    .filter(e => e.bank === 'foley' && e.offset === meow || e.bank === 'effects' && e.offset === collapse)
+    .map(e => e.offset), { meow: foleyClips.meow![0][0], collapse: soundClips.collapse[0][0] });
+  expect(fallCues).toEqual([soundClips.collapse[0][0], foleyClips.meow![0][0]]);
   expect(impact.grounded).toBe(true);
   expect(impact.y).toBeCloseTo(0.57, 1);
   expect(resting.state).toBe('tripping');

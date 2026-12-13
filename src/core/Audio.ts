@@ -44,6 +44,7 @@ export class Audio {
   private activeTrack?: MusicTrack;
   private effects?: GainNode;
   private cueFilter?: BiquadFilterNode;
+  private rockfallFilter?: BiquadFilterNode;
   private ambience?: GainNode;
   private river?: GainNode;
   private forest?: GainNode;
@@ -97,6 +98,12 @@ export class Audio {
     this.cueFilter.frequency.value = 2800;
     this.cueFilter.gain.value = -4;
     this.cueFilter.connect(this.effects);
+    // Keep the stone impacts below the kitten's voice.
+    this.rockfallFilter = context.createBiquadFilter();
+    this.rockfallFilter.type = 'lowpass';
+    this.rockfallFilter.frequency.value = 1300;
+    this.rockfallFilter.Q.value = -3;
+    this.rockfallFilter.connect(this.cueFilter);
     this.caveEcho = context.createDelay(0.15);
     this.caveEcho.delayTime.value = 0.072;
     const echoDamping = context.createBiquadFilter(), echoGain = context.createGain();
@@ -268,7 +275,7 @@ export class Audio {
   }
 
   play(kind: CueName, strength = 1, pan = 0, stepRate = 1) {
-    const context = this.context, bus = this.cueFilter;
+    const context = this.context, bus = kind === 'collapse' ? this.rockfallFilter : this.cueFilter;
     const level = strength * audioMix.effects[kind];
     if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || level <= 0) return;
     // Keep UI confirmations during decoding, but never replay a stale hover or a legacy gift sound.
