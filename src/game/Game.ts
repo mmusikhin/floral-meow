@@ -81,7 +81,7 @@ export class Game {
     this.hasSave = save.hasSave;
     this.audio = new Audio(this.settings);
     this.ui = new UI(root, action => this.action(action), (key, value) => this.setting(key, value),
-      index => { if (this.input.enabled) this.selectSlot(index, true); }, () => this.audio.play('ui'));
+      index => { if (this.input.enabled) this.selectSlot(index, true); }, cue => this.audio.play(cue));
     this.input = new Input(this.ui.surface, code => this.handleShortcut(code),
       () => this.heldItem === 'sword' || this.heldItem === 'rod' && this.fishing.phase === 'bite');
     this.renderer = new WebGLRenderer({ canvas: this.ui.surface, antialias: this.settings.quality !== 'low', powerPreference: 'low-power' });
@@ -116,17 +116,17 @@ export class Game {
     };
     window.addEventListener('blur', () => {
       onFocus();
-      if (!this.failed && this.started && this.ui.modal === 'none') this.pause(false);
+      if (!this.failed && this.started && this.ui.modal === 'none') this.pause();
     });
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', () => {
       onFocus(); this.audio.apply(this.failed || document.hidden);
-      if (!this.failed && this.started && document.hidden && this.ui.modal === 'none') this.pause(false);
+      if (!this.failed && this.started && document.hidden && this.ui.modal === 'none') this.pause();
     });
     window.addEventListener('resize', this.resize);
     this.ui.surface.addEventListener('webglcontextlost', event => {
       event.preventDefault(); this.loop.stop(); onFocus();
-      if (this.started && this.ui.modal === 'none') this.pause(false);
+      if (this.started && this.ui.modal === 'none') this.pause();
     });
     this.ui.surface.addEventListener('webglcontextrestored', () => {
       if (!this.failed) this.loop.start();
@@ -167,6 +167,8 @@ export class Game {
     this.audio.unlock();
     if (key === 'quality') this.applySettings();
     else { this.audio.apply(document.hidden); this.ui.setMusic(this.settings.music); }
+    // The capture-phase click on this checkbox happened while effects were still muted.
+    if (key === 'effects' && value === true) this.audio.play('ui');
     this.save();
   }
   private get heldItem(): Equipment | null {
@@ -179,7 +181,6 @@ export class Game {
   }
   private selectSlot(index: number, fromControl = false) {
     if (this.fishing.phase === 'reeling' || fromControl && this.insideCave && this.player.blocked) return;
-    if (fromControl) this.audio.play('equip');
     if (this.selectedSlot !== index) this.player.attackTimer = 0;
     this.selectedSlot = index;
     if (this.heldItem !== 'rod') this.fishing.cancel();
@@ -227,14 +228,13 @@ export class Game {
       this.begin();
     } else if (action === 'music') {
       this.setting('music', !this.settings.music);
-      this.audio.play('ui');
     } else if (action === 'pause') this.pause();
     else if (action === 'book') this.openBook();
     else if (action === 'close' && (modal === 'dialogue' || modal === 'book' || modal === 'catch')
       || action === 'resume' && modal === 'pause') this.close(true);
     else if (action === 'mainMenu' && this.started && modal === 'pause') this.returnToMenu();
     else if (action === 'newGame' && (modal === 'pause' || !this.started && modal === 'none')) {
-      if (this.hasSave) { this.audio.play('menu'); this.ui.confirm(); }
+      if (this.hasSave) this.ui.confirm();
       else this.reset();
     } else if (action === 'cancel' && modal === 'confirm') {
       if (this.started) this.pause();
@@ -255,7 +255,6 @@ export class Game {
     this.ui.started(true);
     this.syncMusic(restart);
     this.audio.unlock();
-    this.audio.play('begin');
     this.save();
     if (this.log.pendingReward >= 0 || this.log.hazelComplete && !this.log.hasRod) {
       this.freeze();
@@ -289,21 +288,20 @@ export class Game {
     this.input.clear();
     this.ui.setPrompt();
   }
-  private pause(audible = true) {
+  private pause() {
     if (this.summitFall || (this.ui.modal !== 'none' && this.ui.modal !== 'confirm')) return;
-    if (audible) this.audio.play('menu');
     this.freeze();
     this.ui.pause(this.settings, this.started);
   }
   private openBook() {
     if (!this.log.hasRod || !this.started || this.summitFall || this.ui.modal !== 'none') return;
-    this.audio.play('book');
     this.freeze();
     this.ui.book(this.log.progress.fish);
   }
   private handleShortcut(code: string) {
     const modal = this.ui.modal;
     if (code === shortcuts.pause) {
+      if (modal === 'pause' || modal === 'none' && !this.summitFall) this.audio.play('ui');
       if (modal === 'pause') this.close(true);
       else if (modal === 'none') this.pause();
       return true;
@@ -316,13 +314,13 @@ export class Game {
     }
     const toggle = modal === 'dialogue' ? 'KeyE' : modal === 'book' ? 'Key' + shortcuts.book : undefined;
     if (code !== 'Escape' && code !== toggle) return false;
+    this.audio.play(modal === 'book' ? 'book' : 'close');
     this.close(true);
     return true;
   }
   private close(fromGesture = false) {
     const relock = fromGesture && (this.restorePointerLock || this.ui.modal === 'pause');
     this.restorePointerLock = false;
-    if (fromGesture && this.ui.modal !== 'none') this.audio.play(this.ui.modal === 'book' ? 'book' : 'close');
     this.ui.close();
     this.input.clear();
     this.input.enabled = this.started;
@@ -441,12 +439,13 @@ export class Game {
   private advanceSummitFall(dt: number) {
     const sequence = this.summitFall!;
     const { timing, breaksFloor, speed } = sequence;
-    const wasHolding = sequence.elapsed < timing.dropAt;
+    const wasHolding = sequence.elapsed <= timing.dropAt;
     const wasBright = sequence.elapsed < timing.fadeStart;
     sequence.elapsed += dt;
     if (wasBright && sequence.elapsed >= timing.fadeStart) this.audio.setTheme('cave');
     this.player.previous.copy(this.player.position);
     const drop = Math.max(0, sequence.elapsed - timing.dropAt);
+    if (drop > 0 && wasHolding) this.audio.play('meow');
     if (breaksFloor && drop > 0 && wasHolding) {
       this.ui.toast('The summit is crumbling!');
       this.audio.play('collapse');
@@ -488,6 +487,7 @@ export class Game {
       this.player.eaten();
       this.input.clear();
       this.audio.play('caveBite');
+      this.audio.play('meow');
       this.ui.toast('Caught! Back at the start of the cave.');
     } else if (event === 'exit') {
       const firstExit = this.log.escapeCave();
@@ -569,11 +569,11 @@ export class Game {
   }
 
   private simulate(dt: number) {
-    if (this.input.take('Key' + shortcuts.music)) this.action('music');
+    if (this.input.take('Key' + shortcuts.music)) { this.audio.play('ui'); this.action('music'); }
     if (this.summitFall) { this.advanceSummitFall(dt); return; }
     if (this.ui.modal === 'reward') return;
     if (this.input.take('Key' + shortcuts.book)) {
-      if (this.ui.modal === 'none') this.openBook();
+      if (this.ui.modal === 'none' && this.log.hasRod && this.started) { this.audio.play('book'); this.openBook(); }
       return;
     }
     if (this.input.take('Escape')) {
@@ -599,7 +599,10 @@ export class Game {
       this.ui.setPrompt(this.updateFishing(dt, this.heldItem, false));
       return;
     }
-    for (const [index, code] of slotKeys.entries()) if (this.input.take(code)) this.selectSlot(index, true);
+    for (const [index, code] of slotKeys.entries()) if (this.input.take(code)) {
+      this.audio.play('equip');
+      this.selectSlot(index, true);
+    }
     const item = this.heldItem;
     const swing = this.input.take('MouseLeft');
     const { x, z, sprint } = this.input.axis();
@@ -655,6 +658,7 @@ export class Game {
       return;
     }
     if (position.y < -7) {
+      this.audio.play('meow');
       if (this.insideCave && this.log.progress.expedition === 'trapped' && this.log.failRun('clean-cave')) this.save();
       this.teleport(this.insideCave ? caveEntry.id : this.log.progress.checkpoint);
       this.player.respawn();
@@ -703,6 +707,7 @@ export class Game {
       this.ui.setPrompt();
       this.world.applyCollected(this.log.progress.collected);
       this.save(); this.refreshHud(); this.audio.play('bite');
+      this.audio.play('meow');
       this.ui.toast(lost ? text.bitten + ' ' + text.lostFlowers(lost) + '.' : text.bitten);
       return;
     }
@@ -752,6 +757,7 @@ export class Game {
     this.drowning = this.world.onSinkingStone ? stoneDrowning : riverDrowning;
     this.player.drown();
     this.audio.play('splash');
+    this.audio.play('meow');
     return true;
   }
 

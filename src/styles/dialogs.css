@@ -52,7 +52,6 @@
 .reward-option + .reward-option canvas, .kit-icons svg { animation-delay: 50ms; animation-fill-mode: backwards; }
 .reward-option strong { font-size: clamp(18px, 2.3vw, 23px); line-height: 1.12; letter-spacing: -.03em; }
 .reward-option span { font-size: 15px; font-weight: 680; line-height: 1.38; text-wrap: pretty; }
-.reward-option:focus-visible canvas { transform: scale(1.09) rotate(-6deg); }
 @media (hover: hover) {
   .reward-option:hover { border-color: var(--binding); }
   .reward-option:hover canvas { transform: scale(1.1) rotate(-6deg); }
@@ -92,7 +91,6 @@
 }
 .fields label:has(input[type="range"]) { color: #4c6151; min-height: 35px; border: none; margin-bottom: 6px; font-size: 15px; }
 .fields label:has(input[type="checkbox"]) { cursor: pointer; }
-.fields label:focus-within { color: #714528; }
 .fields input { margin: 0; cursor: pointer; }
 .fields input[type="checkbox"] {
   appearance: none; flex: none; width: 47px; height: 27px; padding: 0;
@@ -141,7 +139,6 @@
 .quality-options input:checked + span {
   color: #fff9e6; background: var(--binding); box-shadow: 0 2px #1d4232; transform: translateY(-1px);
 }
-.quality-options input:focus-visible + span { text-decoration: underline 2px #e6a439; text-underline-offset: 3px; }
 @media (max-width: 425px) { .quality-options { width: 100%; } }
 .pause .modal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pause [data-action="resume"] { position: relative; grid-column: 1 / -1; }

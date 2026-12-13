@@ -1,7 +1,7 @@
 import { water } from '../content/world';
 import { summit } from '../content/mountain';
 import { soundClips } from '../content/soundClips';
-import { foleyClips } from '../content/foleyClips';
+import { foleyClips, type CueName } from '../content/foleyClips';
 import { audioMix } from '../content/audioMix';
 import type { Settings } from '../systems/Progress';
 
@@ -9,7 +9,6 @@ const musicFadeOut = 1.5;
 const musicFadeIn = 0.35;
 const asset = (name: string) => import.meta.env.BASE_URL + 'audio/' + name;
 
-type CueName = keyof typeof soundClips;
 const musicFiles = {
   menu: 'main-menu-theme.mp3', main: 'main-theme.mp3', pip: 'pip-theme.mp3',
   hazel: 'hazel-theme.mp3', cave: 'cave-theme.mp3',
@@ -54,7 +53,7 @@ export class Audio {
   private readonly sampleFile = this.fetchRecording('effects.mp3');
   private readonly foleyFile = this.fetchRecording('foley.mp3');
   private readonly takes: Partial<Record<CueName, number>> = {};
-  private introPending = false;
+  private clickPending = false;
   private riverLevel = -1;
   private forestLevel = -1;
   private windLevel = -1;
@@ -114,12 +113,12 @@ export class Audio {
     this.ambientLoop(context, 'mountain-wind.mp3', this.wind);
     void this.sampleFile.then(bytes => bytes && context.decodeAudioData(bytes)).then(buffer => {
       this.recordings = buffer;
-      if (buffer && this.introPending) this.play('begin');
-      this.introPending = false;
-    }).catch(() => { this.introPending = false; });
+    }).catch(() => undefined);
     void this.foleyFile.then(bytes => bytes && context.decodeAudioData(bytes)).then(buffer => {
       this.foley = buffer;
-    }).catch(() => undefined);
+      if (buffer && this.clickPending) this.play('ui');
+      this.clickPending = false;
+    }).catch(() => { this.clickPending = false; });
   }
 
   private musicTrack(context: AudioContext, output: GainNode, theme: Theme): MusicTrack {
@@ -272,13 +271,13 @@ export class Audio {
     const context = this.context, bus = this.cueFilter;
     const level = strength * audioMix.effects[kind];
     if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || level <= 0) return;
+    // Never queue a hover for later. The first click may arrive while the bank is decoding.
+    if (kind === 'hint' && context.state !== 'running') return;
+    if (kind === 'ui' && !this.foley) { this.clickPending = true; return; }
     const revised = this.foley && foleyClips[kind];
     const buffer = revised ? this.foley : this.recordings;
-    if (!buffer) {
-      this.introPending ||= kind === 'begin';
-      return;
-    }
-    const clips = revised ?? soundClips[kind];
+    const clips = revised ?? (kind === 'hint' || kind === 'meow' ? undefined : soundClips[kind]);
+    if (!buffer || !clips) return;
     const take = this.takes[kind] ?? 0;
     const [offset, duration] = clips[take % clips.length];
     let source: AudioBufferSourceNode | undefined, gain: GainNode | undefined, panner: StereoPannerNode | undefined;

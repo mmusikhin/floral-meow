@@ -31,20 +31,22 @@ export function drawEquipment(canvas: HTMLCanvasElement, item?: Gift | null) {
         g.fillStyle = fill; g.fill();
         if (edge) { g.strokeStyle = ink; g.stroke(); }
       };
-      for (const x of [10, 38]) oval('#7fa867', x, 32, 7, 6, true);
-      oval('#91bd70', 24, 29, 15, 11, true);
-      oval('#ffedbe', 24, 32, 10, 7);
-      for (const x of [14, 34]) oval('#9ec978', x, 15, 8, 8, true);
-      oval('#a2cd7a', 24, 22, 18, 11, true);
-      for (const x of [14, 34]) {
-        dot('#a2cd7a', x, 16, 6.5);
-        dot('#48303a', x, 15, 4.3);
-        dot('#fff8dc', x + (x < 24 ? 1 : -1), 13.7, 1.15);
-        oval('#f3997b', x, 23, 3.4, 1.8);
-        oval('#b3d585', x, 36, 4, 3.4, true);
+      for (const x of [10, 38]) oval('#93bd4a', x, 32, 7, 6, true);
+      const leaf = '#add65e';
+      for (const x of [15, 33]) oval(leaf, x, 15, 8, 8, true);
+      oval(leaf, 24, 26, 19, 13, true);
+      oval('#fff1bd', 24, 32, 13, 6);
+      for (const x of [15, 33]) {
+        dot(leaf, x, 16, 6.8);
+        dot('#39211b', x, 16, 4.7);
+        const inward = x < 24 ? 1 : -1;
+        dot('#fff8dc', x + inward, 14.3, 1.24);
+        dot('#fff8dc', x - inward * 2.3, 17.4, 0.6);
+        oval('#ff9881', x - 3 * inward, 23, 3.2, 1.9);
+        oval('#b3d959', x, 37, 4.7, 3.3, true);
       }
-      g.beginPath(); g.moveTo(19, 23); g.quadraticCurveTo(24, 27.3, 29, 23);
-      g.strokeStyle = '#633e31'; g.stroke();
+      g.beginPath(); g.moveTo(22, 21); g.bezierCurveTo(22, 24, 26, 24, 26, 21);
+      g.strokeStyle = '#593927'; g.lineWidth = 1.65; g.stroke();
       break;
     }
     case 'sword':
@@ -72,10 +74,11 @@ export function drawEquipment(canvas: HTMLCanvasElement, item?: Gift | null) {
       break;
     case 'rod':
       line('#724e38', 4.3, 10, 39, 35, 10);
-      line('#aa7c52', 2.2, 26, 20, 36, 9);
+      line('#d59643', 2.5, 23, 24, 36, 9);
+      line('#23695d', 4.8, 14, 34, 20, 27);
       line('#617578', 1, 36, 9, 40, 30);
       dot('#f8e0af', 40, 31, 3.6); dot('#b76164', 40, 33, 2.9);
-      dot('#b78654', 20, 31, 4.7); dot('#645344', 20, 31, 2.3);
+      dot('#edae50', 20, 31, 5.3); dot('#20665f', 20, 31, 3.8); dot('#ffe196', 20, 31, 1.5);
       break;
     case 'shades':
       line('#30303b', 3.6, 18, 19, 30, 19);

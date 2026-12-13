@@ -75,12 +75,11 @@ export class UI {
   private readonly slots: HTMLButtonElement[];
   private readonly bookButton: HTMLButtonElement;
   private toastTimer = 0;
-  private previousFocus: HTMLElement | null = null;
   modal: Modal = 'none';
 
   constructor(root: HTMLElement, private readonly action: (action: Action) => void,
     private readonly setting: (key: keyof Settings, value: boolean | number | string) => void,
-    selectSlot: (index: number) => void, controlSound: () => void) {
+    selectSlot: (index: number) => void, controlSound: (kind: 'ui' | 'hint') => void) {
     root.innerHTML = `
       <canvas id="view" aria-label="${TITLE}" tabindex="-1"></canvas>
       <video id="menu-backdrop" muted loop playsinline preload="none" poster="${menuPoster}" aria-hidden="true"></video>
@@ -166,20 +165,29 @@ export class UI {
     this.slots = [...root.querySelectorAll<HTMLButtonElement>('.gear-slot')];
     this.bookButton = get<HTMLButtonElement>('[data-action="book"]');
     this.slots.forEach((button, index) => { button.onclick = () => selectSlot(index); });
+    // Treat a label and its input as one hover target. Only the forwarded input click makes sound.
+    const control = (node: EventTarget | null) => node instanceof Element
+      ? node.closest('button:enabled, label:has(input:enabled), input:enabled') : null;
+    const hoverTarget = (node: EventTarget | null) => {
+      const element = control(node);
+      return element?.closest('label') ?? element;
+    };
+    root.addEventListener('pointerover', event => {
+      if (event.pointerType === 'touch' || event.buttons) return;
+      const target = hoverTarget(event.target);
+      if (target && target !== hoverTarget(event.relatedTarget)) controlSound('hint');
+    });
     root.addEventListener('click', event => {
-      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null;
-      if (button && !button.disabled && !button.matches('[data-action], .gear-slot')) controlSound();
+      if (control(event.target)?.matches('button, input')) controlSound('ui');
     }, { capture: true });
+    root.addEventListener('focusin', event => {
+      if (event.target instanceof HTMLElement && event.target.matches('button, input')) event.target.blur();
+    });
     root.addEventListener('click', event => {
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-action]') : null;
       const action = actions.find(action => action === button?.dataset.action);
       if (action) this.action(action);
     });
-    root.addEventListener('change', event => {
-      if (event.target instanceof HTMLElement && event.target.matches('[data-setting]')) controlSound();
-    });
-    this.modalRoot.addEventListener('keydown', event => this.navigate(event));
-    this.start.addEventListener('keydown', event => this.navigate(event));
   }
 
   started(value: boolean) {
@@ -209,7 +217,6 @@ export class UI {
     this.continueButton.hidden = !canContinue;
     this.continueButton.disabled = !canContinue;
     this.newGameButton.className = canContinue ? 'ghost' : 'primary';
-    (canContinue ? this.continueButton : this.newGameButton).focus({ preventScroll: true });
   }
   private pulse(element: Element) {
     if (this.reducedMotion.matches) return;
@@ -381,55 +388,16 @@ export class UI {
   }
   clearAchievements() { this.pauseAchievements(); this.achievementNotices.replaceChildren(); }
 
-  private navigate(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const root = event.currentTarget as HTMLElement;
-    if (event.key.startsWith('Arrow') && event.target instanceof HTMLButtonElement) {
-      const next = event.key === 'ArrowRight' || event.key === 'ArrowDown';
-      if (this.modal === 'book') {
-        const book = root.querySelector<HTMLElement>('.fish-book')!;
-        const turn = book.querySelector<HTMLButtonElement>('.book-turn')!;
-        if (!turn.getClientRects().length || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
-        event.preventDefault();
-        if (next !== (book.dataset.page === '2')) turn.click();
-      } else if (this.modal !== 'pause') {
-        const buttons = [...root.querySelectorAll<HTMLButtonElement>('button:enabled')].filter(button => button.getClientRects().length);
-        const index = buttons.indexOf(event.target);
-        if (index < 0) return;
-        event.preventDefault();
-        const active = buttons[(index + (next ? 1 : -1) + buttons.length) % buttons.length];
-        active.focus();
-      }
-      return;
-    }
-    if (event.key !== 'Tab' || root === this.start) return;
-    const active = document.activeElement;
-    // Keep the pause shortcut on Resume and let Tab navigate the other controls.
-    if (this.modal === 'pause' && !event.shiftKey && active?.matches('[data-action="resume"]')) return;
-    event.stopPropagation();
-    const controls = [...this.modalRoot.querySelectorAll<HTMLElement>(':is(button, input, select):enabled:not([hidden])')]
-      .filter(control => control.getClientRects().length);
-    const edge = event.shiftKey ? controls.at(0) : controls.at(-1);
-    if (active === edge) {
-      event.preventDefault();
-      (event.shiftKey ? controls.at(-1) : controls.at(0))?.focus();
-    }
-  }
-
-  private show(modal: Modal, markup: string, initial?: string) {
+  private show(modal: Modal, markup: string) {
     this.pauseAchievements();
-    if (this.modal === 'none') this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.modal = modal; this.modalRoot.className = modal; this.modalRoot.innerHTML = markup;
     this.modalRoot.hidden = false;
     this.overlay.inert = this.surface.inert = this.start.inert = true;
-    this.modalRoot.querySelector<HTMLElement>(initial ?? 'button')?.focus({ preventScroll: true });
   }
   close() {
     this.modal = 'none'; this.modalRoot.hidden = true; this.modalRoot.replaceChildren();
     this.showAchievements();
     this.overlay.inert = this.surface.inert = this.start.inert = false;
-    if (this.previousFocus?.isConnected) this.previousFocus.focus({ preventScroll: true });
-    this.previousFocus = null;
   }
   dialogue(npc: NPC, message: string, choices: readonly { label: string; action: () => void }[]) {
     const continuing = this.modal === 'dialogue';
@@ -452,7 +420,6 @@ export class UI {
       button.onclick = choice.action;
       close.before(button);
     }
-    this.modalRoot.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
   }
   reward<T extends Gift>(npc: NPC, message: string, items: readonly T[], choose: (item: T) => void, title = 'Choose a gift') {
     this.show('reward', `<section class="panel reward-card" role="dialog" aria-modal="true" aria-labelledby="reward-title">
@@ -581,7 +548,7 @@ export class UI {
       <div class="modal-actions"><button class="primary" data-action="resume">${text.resume}<kbd aria-hidden="true">${shortcuts.pause}</kbd></button>
         ${playing ? `<button class="ghost" data-action="mainMenu">${text.mainMenu}</button>
         <button class="ghost" data-action="newGame">${text.newGame}</button>` : ''}</div>
-      </section>`, '[data-action="resume"]');
+      </section>`);
     for (const element of this.modalRoot.querySelectorAll<HTMLInputElement>('[data-setting]')) {
       element.oninput = () => {
         const key = element.dataset.setting as keyof Settings;

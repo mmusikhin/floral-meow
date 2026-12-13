@@ -53,7 +53,9 @@ function wrapLens(geometry: BufferGeometry, depth: number) {
   const positions = geometry.getAttribute('position');
   for (let i = 0; i < positions.count; i++) {
     const x = positions.getX(i) * 0.84, y = positions.getY(i) * 0.76 - 0.042;
-    positions.setXYZ(i, x, y, positions.getZ(i) + depth - 0.145 * (x / 0.41) ** 2 + 0.055 * y);
+    // Give the raised muzzle clearance while keeping the hinges against the temples.
+    const wrap = (x / 0.41) ** 2;
+    positions.setXYZ(i, x, y, positions.getZ(i) + depth + 0.044 - 0.189 * wrap + 0.025 * y);
   }
   geometry.computeVertexNormals();
   return geometry;
@@ -82,7 +84,7 @@ function curvedLens() {
 const frameShape = lensOutline(new Shape());
 frameShape.holes.push(lensOutline(new Path(), 0.89, 0.86));
 const shadeFrame = wrapLens(new ExtrudeGeometry(frameShape, {
-  depth: 0.020, bevelSize: 0.007, bevelThickness: 0.007, bevelSegments: 2, curveSegments: 7,
+  depth: 0.020, bevelSize: 0.007, bevelThickness: 0.007, bevelSegments: 1, curveSegments: 6,
 }), 0.420);
 const shadeLens = curvedLens();
 const lensMaterial = new MeshPhongMaterial({ color: 0x171b26, specular: 0x8c94ad, shininess: 39 });
@@ -190,12 +192,12 @@ export class PlayerVisual {
       const hinge = new Vector3(side * 0.392, -0.013, 0.308);
       const temple = new Vector3(side * 0.482, -0.025, 0.147);
       const arm = new CatmullRomCurve3([hinge, temple, new Vector3(side * 0.472, -0.037, -0.041)]);
-      this.shades.add(new Mesh(new TubeGeometry(arm, 10, 0.018, 8, false), paint(frameColor)));
+      this.shades.add(new Mesh(new TubeGeometry(arm, 8, 0.018, 6, false), paint(frameColor)));
       part(this.bow, 'ball', 0xd98c9e, side * 0.085, 0.009, 0, 0.092, 0.067, 0.046).rotation.z = side * 0.39;
       part(this.bow, 'leaf', 0xb66c86, side * 0.046, -0.075, -0.012, 0.036, 0.077, 0.028).rotation.z = side * 0.41;
     }
     const bridge = new CatmullRomCurve3([
-      new Vector3(-0.055, -0.028, 0.433), new Vector3(0, -0.017, 0.439), new Vector3(0.055, -0.028, 0.433),
+      new Vector3(-0.055, -0.028, 0.477), new Vector3(0, -0.017, 0.483), new Vector3(0.055, -0.028, 0.477),
     ]);
     this.shades.add(new Mesh(new TubeGeometry(bridge, 12, 0.020, 8, false), paint(frameColor)));
     part(this.bow, 'ball', 0xf0acb8, 0, 0, 0.03, 0.049, 0.052, 0.037);
@@ -296,20 +298,22 @@ export class PlayerVisual {
         : Math.sin(phase) * (forepaw ? 0.44 : 0.64) * gaitWeight;
       const swordArm = index === 1 ? sword : undefined;
       const grip = swordArm ? swordArm.armPitch
-        : index === 1 && (item === 'rod' || this.flower.visible) ? -0.52 + rodAngle * 0.62
+        : index === 1 && item === 'rod' ? -0.84 - rodAngle * 0.18
+        : index === 1 && this.flower.visible ? -0.52
           : index === 3 && item === 'shield' ? -0.38
-          : mounted ? (forepaw ? -0.71 : -0.83)
+          : mounted ? (forepaw ? -0.98 : -0.83)
             : pogo ? (forepaw ? -1.08 : 0) : swing;
       const tripGrip = forepaw ? -1.17 * brace - 0.69 * down - 0.37 * plantPaws - side * 0.13 * down
         : 0.59 * brace + 0.32 * down + side * 0.12 * down - 0.49 * tuckFeet;
       paw.rotation.x = MathUtils.lerp(paw.rotation.x, bracing ? tripGrip : grip, bracing || swordArm || pogo ? 1 : blend);
       paw.rotation.z = swordArm && !bracing ? swordArm.armRoll
-        : side * ((forepaw ? pogo ? 0.22 : 0.57 : mounted ? 0.52 : 0)
+        : side * ((forepaw ? mounted ? 0.28 : pogo ? 0.22 : 0.57 : mounted ? 0.52 : 0)
           + (forepaw ? 0.33 : 0.10) * down - (forepaw ? 0.40 * plantPaws : 0));
       const [x, y, z] = pawPlacement[index % 2];
       const support = forepaw ? plantPaws : tuckFeet;
       paw.position.set(side * x - (swordArm ? 0.027 : 0), y - (forepaw ? 0.13 : 0.02) * support,
         z - 0.043 * down + (swordArm ? 0.061 : 0) + (forepaw ? 0.20 : 0.155) * support);
+      if (index === 1 && item === 'rod' && !bracing) paw.position.z += 0.055;
       if (index === 3 && reach) {
         paw.rotation.x = MathUtils.lerp(grip, -1.32, reach);
         paw.rotation.z = MathUtils.lerp(paw.rotation.z, 0.12 + this.gatherSide * 0.52, reach);

@@ -1,4 +1,4 @@
-import { ExtrudeGeometry, MathUtils, Mesh, Quaternion, Shape, Vector3 } from 'three';
+import { CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, MathUtils, Mesh, Quaternion, Shape, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { Group } from 'three';
 import { shieldPose } from '../content/equipment';
 import type { Equipment } from '../content/equipment';
@@ -60,27 +60,26 @@ const frogFace = sculptSphere(32, 20, (x, y, z) => {
   let low = 1, high = 1.65;
   for (let i = 0; i < 10; i++) {
     const r = (low + high) / 2;
-    const brow = Math.hypot(Math.abs(x) * r - 0.51, (y * r - 0.66) * 0.565, (z * r - 0.27) * 0.77) - 0.35;
+    const brow = Math.hypot(Math.abs(x) * r - 0.51, (y * r - 0.72) * 0.61, (z * r - 0.31) * 0.78) - 0.36;
     const cheek = (r - 1) * 0.77;
-    const join = Math.max(0, 0.18 - Math.abs(cheek - brow));
-    if (Math.min(cheek, brow) - join * join / 0.72 < 0) low = r;
+    const join = Math.max(0, 0.24 - Math.abs(cheek - brow));
+    if (Math.min(cheek, brow) - join * join / 0.96 < 0) low = r;
     else high = r;
   }
-  return [x * low, y * low, z * low];
+  const height = y * low;
+  return [x * low * (1 - 0.10 * height), height, z * low * (1 - 0.055 * height)];
 });
-const frogSkin = texture('Frog · cheeks and smile', 128, (u, v) => {
+const frogSkin = texture('Frog · rosy cheeks and cream bib', 128, (u, v) => {
   const x = Math.abs(Math.cos(u * Math.PI * 2)), y = Math.sin((v - 0.5) * Math.PI);
-  const green = mix([139, 184, 104], [179, 209, 126], smooth(y, -0.15, 0.92));
-  const base = mix([255, 234, 183], green, smooth(y + x * 0.11, -0.35, -0.19));
+  const green = mix([143, 191, 74], [195, 226, 95], smooth(y, -0.5, 0.85));
+  const bib = 1 - smooth(y + x * x * 0.77, -0.15, -0.035);
+  const base = mix(green, [255, 242, 188], bib);
   if (u > 0.5) return base;
-  const cheek = Math.exp(-((x - 0.59) ** 2 * 51 + (y - 0.006) ** 2 * 48));
-  const smile = Math.abs(y + 0.105 - 1.52 * x * x);
-  const nose = Math.hypot((x - 0.125) * 1.38, y - 0.175);
-  const ink = Math.max(1 - smooth(nose, 0.029, 0.066),
-    (1 - smooth(x, 0.24, 0.307)) * (1 - smooth(smile, 0.02, 0.075)));
-  return mix(mix(base, [248, 155, 116], cheek), [90, 62, 50], ink);
+  const cheek = 1 - smooth(Math.hypot((x - 0.63) * 1.16, y - 0.115), 0.08, 0.25);
+  return mix(base, [255, 153, 131], cheek * 0.94);
 });
 const bead = sculptSphere(8, 5, (x, y, z) => [x, y, z]);
+const toeShape = sculptSphere(10, 6, (x, y, z) => [x, y, z]);
 const frogLimb = sculptSphere(12, 8, (x, y, z) => [x, y, z]);
 
 export class EquipmentVisual {
@@ -121,30 +120,35 @@ export class EquipmentVisual {
       parent.add(mesh);
       return mesh;
     };
-    part(frog, 'ball', 0x8db768, 0, 0.25, -0.075, 0.44, 0.252, 0.54);
-    part(frog, 'ball', 0xffe6ae, 0, 0.163, 0.24, 0.325, 0.143, 0.325);
+    spot(frog, 0x94c34d, 0, 0.25, -0.06, 0.44, 0.249, 0.513, frogLimb);
     const cheeks = new Mesh(frogFace, paint(0xffffff, frogSkin));
-    cheeks.position.set(0, 0.325, 0.408);
-    cheeks.scale.set(0.463, 0.261, 0.357);
+    cheeks.position.set(0, 0.295, 0.396);
+    cheeks.scale.set(0.463, 0.289, 0.363);
     frog.add(cheeks);
+    const smile = new CatmullRomCurve3([
+      new Vector3(-0.044, 0.39, 0.733), new Vector3(-0.03, 0.366, 0.747),
+      new Vector3(0, 0.357, 0.752), new Vector3(0.03, 0.366, 0.747), new Vector3(0.044, 0.39, 0.733),
+    ]);
+    const cocoa = 0x4b2d23;
+    frog.add(new Mesh(new TubeGeometry(smile, 10, 0.009, 5), paint(cocoa)));
     for (const side of [-1, 1]) {
-      const eye = part(frog, 'ball', 0x58414a, side * 0.232, 0.511, 0.637, 0.088, 0.091, 0.071);
-      eye.rotation.y = side * 0.21;
-      spot(frog, 0xf3dcce, side * 0.215, 0.538, 0.704, 0.014, 0.014, 0.007);
-      spot(frog, 0xb9d582, side * 0.17, 0.315, -0.548, 0.069, 0.043, 0.035);
-      spot(frog, 0xb9d582, side * 0.068, 0.352, -0.559, 0.031, 0.024, 0.016);
-      const front = joint(frog, 'front-leg', side * 0.32, 0.19, 0.37);
-      spot(front, 0x99c172, -side * 0.013, -0.066, 0.026, 0.096, 0.112, 0.187, frogLimb).rotation.x = 0.39;
-      for (const toe of [-1, 0, 1]) {
-        spot(front, 0xb6d583, toe * 0.072, -0.15, 0.178 - Math.abs(toe) * 0.025, 0.047, 0.04, 0.08);
+      spot(frog, cocoa, side * 0.044, 0.39, 0.733, 0.009, 0.009, 0.009);
+      const eye = part(frog, 'ball', 0x39211b, side * 0.231, 0.487, 0.643, 0.096, 0.097, 0.066);
+      eye.rotation.y = side * 0.28;
+      spot(frog, 0xfffbee, side * 0.211, 0.526, 0.703, 0.024, 0.024, 0.012, toeShape);
+      spot(frog, 0xffead9, side * 0.279, 0.461, 0.688, 0.012, 0.012, 0.008);
+      const front = joint(frog, 'front-leg', side * 0.264, 0.19, 0.388);
+      spot(front, 0x9aca52, 0, -0.071, 0.026, 0.108, 0.107, 0.19, frogLimb).rotation.x = 0.39;
+      for (const toe of [-1, 1]) {
+        spot(front, 0xb4da60, toe * 0.052, -0.135, 0.18 - toe * side * 0.015, 0.064, 0.059, 0.084, toeShape);
       }
       bake(front);
       this.frontLegs.push(front);
       const leg = joint(frog, 'hind-leg', side * 0.345, 0.22, -0.25);
-      spot(leg, 0x87b067, side * 0.038, 0, -0.035, 0.173, 0.174, 0.251, frogLimb).rotation.y = side * 0.36;
-      spot(leg, 0xa1c370, side * 0.115, -0.145, 0.045, 0.109, 0.069, 0.205, frogLimb).rotation.y = side * 0.37;
-      for (const toe of [-1, 0, 1]) {
-        spot(leg, 0xb6d583, side * (0.157 + toe * 0.063), -0.17, 0.193 - toe * 0.032, 0.045, 0.038, 0.071);
+      spot(leg, 0x98c74f, side * 0.038, 0.006, -0.035, 0.185, 0.19, 0.258, frogLimb).rotation.y = side * 0.36;
+      spot(leg, 0xa2cd54, side * 0.101, -0.14, 0.076, 0.109, 0.071, 0.205, frogLimb).rotation.y = side * 0.37;
+      for (const toe of [-1, 1]) {
+        spot(leg, 0xb0d95b, side * (0.134 + toe * 0.045), -0.165, 0.242 - toe * 0.02, 0.059, 0.052, 0.082);
       }
       bake(leg);
       this.hindLegs.push(leg);
@@ -163,12 +167,48 @@ export class EquipmentVisual {
     }
 
     const rod = joint(body, 'fishing-rod', -0.34, 0.47, 0.27);
-    const pole = [[0, -0.16, -0.07], [0, 0.27, 0.16], [-0.07, 0.68, 0.49], [-0.19, 0.96, 0.88]] as const;
-    for (let i = 1; i < pole.length; i++) branch(rod, [0x8f5c41, 0xba8b5b, 0xd2a875][i - 1],
-      new Vector3(...pole[i - 1]), new Vector3(...pole[i]), [0.052, 0.032, 0.017][i - 1]);
-    part(rod, 'cylinder', 0xa4754d, 0.05, 0.20, 0.072, 0.085, 0.081, 0.085).rotation.z = Math.PI / 2;
-    part(rod, 'ball', 0xead2a4, 0.10, 0.20, 0.072, 0.028, 0.041, 0.041);
-    this.rodTip = joint(rod, 'rod-tip', ...pole[3]);
+    // Cork grip, lacquered bamboo, brass guides and a side-mounted reel, baked together.
+    const teal = 0x20665f, brass = 0xf6bd60, cork = 0xd69555;
+    const axis = new Vector3(0, 0.87, 0.49);
+    const grip = (from: number, to: number, radius: number, color: number) =>
+      branch(rod, color, axis.clone().multiplyScalar(from), axis.clone().multiplyScalar(to), radius);
+    grip(-0.19, 0.31, 0.045, cork);
+    grip(-0.19, -0.145, 0.052, teal);
+    grip(0.134, 0.292, 0.05, teal);
+    for (const t of [-0.145, 0.135, 0.266, 0.306]) grip(t, t + 0.016, 0.053, brass);
+
+    const center = axis.clone().multiplyScalar(0.215);
+    const spool = (x: number, radius: number, length: number, color: number) => {
+      part(rod, 'cylinder', color, x, center.y, center.z, radius, length, radius).rotation.z = Math.PI / 2;
+    };
+    spool(-0.065, 0.102, 0.032, teal);
+    spool(-0.103, 0.074, 0.048, 0xffe6af);
+    spool(-0.133, 0.099, 0.018, brass);
+    spool(-0.145, 0.079, 0.012, teal);
+    spool(-0.158, 0.037, 0.026, brass);
+    part(rod, 'box', 0x704831, -0.176, center.y - 0.03, center.z, 0.02, 0.09, 0.027);
+    part(rod, 'cylinder', cork, -0.201, center.y - 0.064, center.z, 0.023, 0.052, 0.023).rotation.z = Math.PI / 2;
+
+    const cane = new CatmullRomCurve3([axis.clone().multiplyScalar(0.31),
+      new Vector3(-0.055, 0.56, 0.36), new Vector3(-0.119, 0.795, 0.61), new Vector3(-0.19, 0.96, 0.88)]);
+    const taper = (t: number) => 0.031 - 0.019 * t;
+    let thread = new Vector3(-0.104, center.y, center.z + 0.073);
+    for (let i = 1; i <= 6; i++) {
+      const t = i / 6, tip = cane.getPoint(t), tangent = cane.getTangent(t);
+      const shaft = branch(rod, i < 4 ? 0xc07d3b : 0xe7a857, cane.getPoint(t - 1 / 6), tip, 1);
+      shaft.geometry = new CylinderGeometry(taper(t), taper(t - 1 / 6), 1.014, 8);
+      if (i % 2) continue;
+      branch(rod, teal, tip.clone().addScaledVector(tangent, -0.056), tip, taper(t) + 0.006);
+      branch(rod, brass, tip, tip.clone().addScaledVector(tangent, 0.013), taper(t) + 0.007);
+      const guide = new Mesh(new TorusGeometry(0.021, 0.006, 4, 8), paint(brass));
+      guide.position.copy(tip);
+      guide.position.x -= taper(t) + 0.023;
+      guide.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), tangent);
+      rod.add(guide);
+      branch(rod, 0xe4ddbb, thread, guide.position, 0.003);
+      thread = guide.position;
+    }
+    this.rodTip = joint(rod, 'rod-tip', thread.x, thread.y, thread.z);
     this.models = { sword, shield, frog, pogo, rod };
     for (const model of Object.values(this.models)) { bake(model); model.visible = false; }
   }
@@ -183,7 +223,9 @@ export class EquipmentVisual {
       this.swordRotation.setFromUnitVectors(bladeAxis, this.swordDirection);
       this.models.sword.quaternion.copy(this.swordGrip.parent!.quaternion).invert().multiply(this.swordRotation);
     }
-    this.models.rod.rotation.set(castAngle, castAngle * 0.13, -castAngle * 0.12);
+    // Sweep the tip past the outside of the headphone cup on the backswing.
+    const outward = MathUtils.smoothstep(-castAngle, 0.18, 0.92);
+    this.models.rod.rotation.set(castAngle, castAngle * 0.13, 0.12 + outward * 0.62);
     if (item !== 'frog') return;
     const frog = this.models.frog;
     frog.position.y = rise;

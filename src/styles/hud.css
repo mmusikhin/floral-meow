@@ -111,7 +111,6 @@
   opacity: 0; visibility: hidden; translate: 0 4px; transition: 140ms var(--lift); transition-property: opacity, translate;
 }
 .icon:last-child .hint { right: -4px; }
-:is(.icon, .gear-slot):focus-visible .hint { opacity: 1; visibility: visible; translate: none; }
 @media (hover: hover) {
   :is(.icon,.gear-slot):enabled:hover:not(:active) { transform: translateY(-4px); border-color: #66512a; background-color: #ffedb9; }
   .icon:hover svg { rotate: -9deg; }

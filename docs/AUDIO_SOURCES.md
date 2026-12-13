@@ -24,4 +24,15 @@ Edit `src/content/audioMix.ts` to set the gain for each recording. The sound-ban
 
 The revised grass steps use trimmed [Dry Grass Steps by qubodup](https://freesound.org/people/qubodup/sounds/442826/). The stone steps use isolated taps from [Retro-Styled Footsteps – Stone by MalikArsYasakani](https://freesound.org/people/MalikArsYasakani/sounds/845027/). Both recordings are CC0. The copies used to build the bank are in `assets/audio-source/`.
 
-`public/audio/foley.mp3` also contains the original synthesized cues for flower pickup, window close, jumping, sword impact, hostile plants and fishing. Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank and its time index. Production builds load the checked-in audio files directly.
+The six recordings below were supplied for Floral Meow. The CC0 designation above does not apply to them. The original files are stored in `assets/audio-source/`. The builder trims unused silence, sets peaks and packs the clips into `foley.mp3`.
+
+| Supplied file | Local source | Cue and trigger |
+| --- | --- | --- |
+| Click.wav | click.wav | `ui` on control activation |
+| Hint_Light.mp3 | hint-light.mp3 | `hint` on entering a control with a pointer |
+| Meow.mp3 | meow.mp3 | `meow` on drowning, being eaten, falling out of the world or dropping from the summit |
+| Preparation_Atack.mp3 | preparation.mp3 | `warning` when a snapflower winds up |
+| Teeth_Chattering.mp3 | teeth.mp3 | `snap` on a miss and `shield` on a block share a clip |
+| Сrunch.mp3 | crunch.mp3 | `bite` and `caveBite` share a clip when the kitten is caught |
+
+The bank also contains synthesized cues for flower pickup, jumping, sword impact, plant lunges and fishing. Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank and its time index. Production builds load the checked-in audio files directly.

@@ -1,4 +1,4 @@
-import type { soundClips } from './soundClips';
+import type { CueName } from './foleyClips';
 
 // Linear volume multipliers. 0 mutes a recording, 1 uses its original level.
 // The in-game volume controls still apply on top of these values.
@@ -15,7 +15,9 @@ export const audioMix = {
   effects: {
     // Interface and quest cues
     begin: 0.90,
-    ui: 0.50,
+    ui: 0.70,
+    hint: 0.54,
+    meow: 0.84,
     menu: 0.65,
     close: 0.65,
     book: 0.58,
@@ -40,7 +42,7 @@ export const audioMix = {
     // Equipment, plants and the cave
     sword: 0.78,
     strike: 0.54,
-    shield: 0.58,
+    shield: 0.90,
     warning: 0.94,
     lunge: 0.99,
     snap: 0.90,
@@ -58,5 +60,5 @@ export const audioMix = {
     catchSplash: 0.64,
     catchFish: 0.83,
     miss: 0.66,
-  } satisfies Record<keyof typeof soundClips, number>,
+  } satisfies Record<CueName, number>,
 };

@@ -233,9 +233,9 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
   for (const answer of intro.answers) await expect(page.getByRole('button', { name: answer.label })).toBeVisible();
   await expect(page.locator('.dialog-card .portrait')).toHaveAttribute('data-animal', 'fox');
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('button', { name: intro.answers[1].label })).toBeFocused();
+  await expect(page.getByRole('button', { name: intro.answers[1].label })).not.toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expect(page.getByRole('button', { name: intro.answers[0].label })).toBeFocused();
+  await expect(page.getByRole('button', { name: intro.answers[0].label })).not.toBeFocused();
   await page.getByRole('button', { name: intro.answers[0].label }).click();
   await expect(page.locator('#line')).toHaveText(intro.answers[0].reply);
   for (const choice of intro.answers[0].followUp) await expect(page.getByRole('button', { name: choice.label, exact: true })).toBeVisible();
@@ -453,6 +453,7 @@ test('a snapflower takes the glade haul, revives the kitten at the entrance and 
   await expect(page.locator('#count')).toHaveText('1/10');
   await moveTo(page, [22.45, -18.99]);
   await expect(page.locator('#notice')).toContainText('Lost 1 glade flower');
+  await expect.poll(() => page.evaluate(() => window.playedEffects.map(e => e.offset))).toContain(foleyClips.meow![0][0]);
   for (const cue of ['turf', 'warning', 'lunge', 'bite'] as const) await expectEffect(page, cue);
   await expect.poll(async () => (await state(page)).state).toBe('idle');
   expect((await state(page)).x).toBeCloseTo(gladeEntry.at[0], 1);
@@ -538,7 +539,7 @@ test('returns mouse control when closing the fish journal with the keyboard', as
     await expect(leaf).toHaveCSS('grid-template-rows', /^([\d.]+px ){2}[\d.]+px$/);
     await expect(leaf).toHaveCSS('grid-template-columns', /^[\d.]+px [\d.]+px$/);
   }
-  await expect(book.getByRole('button', { name: 'Close' })).toBeFocused();
+  await expect(book.getByRole('button', { name: 'Close' })).not.toBeFocused();
   await expect.poll(locked).toBe('');
   await page.keyboard.press('b');
   await expect(book).toBeHidden();
@@ -567,16 +568,12 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   await expect(first).toBeVisible();
   await expect(second).toBeHidden();
   await page.keyboard.press('Tab');
-  await expect(book.getByRole('button', { name: /Next page/ })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await expect(first).toBeVisible();
+  await book.getByRole('button', { name: /Next page/ }).click();
   await expect(first).toBeHidden();
   await expect(second).toBeVisible();
-  await expect(book.getByRole('button', { name: /Previous page/ })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(first).toBeVisible();
-  await page.keyboard.press('ArrowRight');
-  await expect(second).toBeVisible();
-  await page.keyboard.press('ArrowLeft');
+  await book.getByRole('button', { name: /Previous page/ }).click();
   await expect(first).toBeVisible();
 });
 
@@ -597,8 +594,8 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
   const reward = page.getByRole('dialog', { name: 'Choose a gift' });
   await expect(reward.getByRole('button', { name: /Pogo Stick/ })).toBeVisible();
   await page.keyboard.press('ArrowRight');
-  await expect(reward.getByRole('button', { name: /Riding Frog/ })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await expect(reward.getByRole('button', { name: /Riding Frog/ })).not.toBeFocused();
+  await reward.getByRole('button', { name: /Riding Frog/ }).click();
   const frog = page.getByRole('button', { name: '2 · Riding Frog' });
   const frogVisible = () => frog.locator('canvas').evaluate((canvas: HTMLCanvasElement) =>
     canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0);
@@ -937,9 +934,9 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await expect(result.getByText(rarityName[entry.rarity], { exact: true })).toBeVisible();
   await expect(result.getByText('New entry in your fish journal')).toBeVisible();
   const nice = result.getByRole('button', { name: 'Nice!' });
-  await expect(nice).toBeFocused();
+  await expect(nice).not.toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(nice).toBeFocused();
+  await expect(nice).not.toBeFocused();
   await expect(nice).toHaveCSS('outline-style', 'none');
   await nice.click();
   await expect(prompt).toContainText('Cast the line');
@@ -1005,7 +1002,7 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   await page.keyboard.press('Tab');
   await expect(frame.getByRole('dialog', { name: 'Taking a breather' })).toBeVisible();
   const resume = frame.getByRole('button', { name: 'Resume' });
-  await expect(resume).toBeFocused();
+  await expect(resume).not.toBeFocused();
   await expect(resume).toHaveCSS('outline-style', 'none');
   await page.keyboard.press('Tab');
   await expect(frame.getByRole('dialog')).toBeHidden();
@@ -1023,14 +1020,18 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   expect(external).toEqual([]);
 });
 
-test('keeps HUD keyboard actions and modal focus separate from gameplay', async ({ page }) => {
+test('plays one sound per UI interaction and keeps only direct game shortcuts', async ({ page }) => {
+  await trackEffects(page);
   await denyPointerLock(page);
   await page.goto(url);
   await begin(page);
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
   const pouch = page.getByRole('button', { name: '4 · Flower pouch' });
-  await pouch.focus();
-  await page.keyboard.press('Space');
+  await expectEffect(page, 'ui');
+  await page.evaluate(() => { window.playedEffects = []; });
+  await pouch.hover();
+  await expect.poll(() => page.evaluate(() => window.playedEffects.map(e => e.offset))).toContain(foleyClips.hint![0][0]);
+  await pouch.click();
   await expect(pouch).toHaveAttribute('aria-pressed', 'true');
   expect((await state(page)).grounded).toBe(true);
   const firstSlot = page.getByRole('button', { name: '1 · Empty' });
@@ -1044,8 +1045,7 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await expect(pouch).toHaveAttribute('aria-pressed', 'true');
 
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
-  await pause.focus();
-  await page.keyboard.press('Space');
+  await pause.click();
   const menu = page.getByRole('dialog', { name: 'Taking a breather' });
   const music = menu.getByLabel('Music', { exact: true });
   const newGame = menu.getByRole('button', { name: 'New game' });
@@ -1053,27 +1053,34 @@ test('keeps HUD keyboard actions and modal focus separate from gameplay', async 
   await expect(page.locator('#hud')).toHaveAttribute('inert', '');
   await music.focus();
   await page.keyboard.press('Space');
+  await expect(music).toBeChecked();
+  await page.evaluate(() => { window.playedEffects = []; });
+  await music.locator('..').click({ position: { x: 8, y: 12 } });
   await expect(music).not.toBeChecked();
+  expect(await page.evaluate(offset => window.playedEffects.filter(e => e.bank === 'foley' && e.offset === offset).length,
+    foleyClips.ui![0][0])).toBe(1);
+  const effects = menu.getByLabel('Sound effects', { exact: true });
+  await effects.uncheck();
+  await page.evaluate(() => { window.playedEffects = []; });
+  await effects.check();
+  expect(await page.evaluate(() => window.playedEffects.map(e => e.offset))).toEqual([foleyClips.ui![0][0]]);
   const volume = menu.getByLabel('Music volume');
-  await volume.focus();
-  const before = Number(await volume.inputValue());
+  const before = await volume.inputValue();
   await page.keyboard.press('ArrowRight');
-  const after = Number(await volume.inputValue());
-  expect(after).toBeGreaterThan(before);
-  await expect(menu.locator('.volume-field span').first()).toHaveText(Math.round(after * 100) + '%');
-  await page.keyboard.press('Tab');
-  await expect(menu.getByLabel('Sound effects', { exact: true })).toBeFocused();
+  expect(await volume.inputValue()).toBe(before);
+  await volume.click({ position: { x: 9, y: 7 } });
+  await expect(menu.locator('.volume-field span').first()).toHaveText(Math.round(Number(await volume.inputValue()) * 100) + '%');
   await menu.getByRole('radio', { name: 'Low' }).check();
   await newGame.click();
   const confirmation = page.getByRole('alertdialog');
   await expect(confirmation).toBeVisible();
   const cancel = confirmation.getByRole('button', { name: 'Cancel' });
   const reset = confirmation.getByRole('button', { name: 'New game' });
-  await expect(cancel).toBeFocused();
+  await expect(cancel).not.toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(reset).toBeFocused();
+  await expect(reset).not.toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(cancel).toBeFocused();
+  await expect(cancel).not.toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toBeVisible();
   await page.keyboard.press('Tab');
@@ -1145,7 +1152,12 @@ test('serves valid local assets after malformed paths and decodes every audio-ba
       return (await context.decodeAudioData(await response.arrayBuffer())).duration;
     }, bank);
     let previousEnd = 0;
-    for (const [start, length] of Object.values(index).flat()) {
+    const { shield, caveBite, ...unique } = index;
+    if (bank === 'foley') {
+      expect(shield).toEqual(index.snap);
+      expect(caveBite).toEqual(index.bite);
+    }
+    for (const [start, length] of Object.values(bank === 'foley' ? unique : index).flat()) {
       expect(start).toBeGreaterThanOrEqual(previousEnd);
       expect(length).toBeGreaterThan(0);
       previousEnd = start + length;
@@ -1160,7 +1172,7 @@ test('recovers from corrupt saves and only jumps once when Space is held', async
   await page.addInitScript(key => localStorage.setItem(key, '{damaged'), SAVE_KEY);
   await page.goto(url);
   await begin(page);
-  await expectEffect(page, 'begin');
+  await expectEffect(page, 'ui');
   await expect(page.locator('#objective')).toHaveText('Meet Finch');
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
   await page.keyboard.down('Space');
