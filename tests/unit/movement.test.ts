@@ -594,6 +594,8 @@ describe('world collision and platforming', () => {
         expect(player.grounded).toBe(true);
         if (i > 22) expect(before - player.position.z).toBeGreaterThan(speed * STEP * 0.85);
       }
+      const contactsPerSecond = (player.steps - player.previousSteps) / STEP;
+      expect(contactsPerSecond).toBeCloseTo(sprint ? 5.01 : 3.84, 1);
     }
   });
 

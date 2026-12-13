@@ -70,7 +70,8 @@ export class Game {
   private time = 0;
   private mapTime = 1;
   private averageFrame = 0;
-  private footTravel = 0;
+  private sinceContact = 1;
+  private readonly lastFooting = new Vector3();
   private debugVisible = false;
   private failed = false;
   private readonly debugAllowed = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
@@ -199,7 +200,7 @@ export class Game {
   private teleport(id: string, arrival?: { at: Point; facing: number }, feet?: number) {
     const point = checkpoints.find(point => point.id === id) ?? start;
     this.caveArrivalRemaining = 0;
-    this.footTravel = 0;
+    this.sinceContact = 1;
     this.insideCave = id === caveEntry.id;
     this.blob.material = this.insideCave ? this.caveShadow : this.daylightShadow;
     this.blob.renderOrder = this.insideCave ? 1 : 0;
@@ -564,11 +565,16 @@ export class Game {
     if (this.fishing.phase === 'bite') return 'Reel in!';
   }
 
-  private playFootstep(at: Vector3, strength: number) {
-    this.audio.play(this.world.footstepSurface(at, this.player.height, this.player.collider), strength);
+  private playFootstep(at: Vector3, strength: number, run = 0) {
+    // A landing immediately followed by another push-off is a single contact.
+    if (this.sinceContact < 0.095) return;
+    this.sinceContact = 0;
+    const surface = this.world.footstepSurface(at, this.player.height, this.player.collider);
+    this.audio.play(surface, strength, 0, (surface === 'turf' ? 1.05 : 1) + 0.12 * run);
   }
 
   private simulate(dt: number) {
+    this.sinceContact += dt;
     if (this.input.take('Key' + shortcuts.music)) { this.audio.play('ui'); this.action('music'); }
     if (this.summitFall) { this.advanceSummitFall(dt); return; }
     if (this.ui.modal === 'reward') return;
@@ -611,6 +617,7 @@ export class Game {
     const previousState = this.player.state;
     const previousTransition = this.player.transition;
     const wasGrounded = this.player.grounded;
+    if (wasGrounded) this.lastFooting.copy(this.player.position);
     const verticalSpeed = this.player.velocity.y;
     const fallingProne = this.player.fallingProne;
     const wasOnSinkingStone = this.world.onSinkingStone;
@@ -619,9 +626,7 @@ export class Game {
     const { position, grounded } = this.player;
     this.world.streamAt(position.x, position.z, false);
     if (previousState !== 'jumping' && this.player.state === 'jumping') {
-      if (wasGrounded) this.playFootstep(this.player.previous, 0.64);
-      this.audio.play(item === 'frog' || item === 'pogo' ? item : 'jump');
-      this.footTravel = 0;
+      this.playFootstep(this.lastFooting, 0.68);
     }
     if (previousState !== 'tripping' && this.player.state === 'tripping') {
       if (fallingProne) this.playFootstep(position, 1.12);
@@ -629,18 +634,13 @@ export class Game {
       if (!fallingProne) this.ui.toast(text.tripped);
     } else if (!wasGrounded && grounded && verticalSpeed < -1.9) {
       this.playFootstep(position, MathUtils.clamp(-verticalSpeed / 6.5, 0.75, 1.28));
-      this.footTravel = 0;
     }
     if (this.player.state === 'tripping' && previousTransition < tripTiming.fall + tripTiming.rest
       && this.player.transition >= tripTiming.fall + tripTiming.rest) this.audio.play('rise');
     if (!wasOnSinkingStone && this.world.onSinkingStone) this.audio.play('sink');
-    if (grounded && this.player.state === 'moving') {
-      this.footTravel += Math.hypot(position.x - this.player.previous.x, position.z - this.player.previous.z);
-      const stride = sprint ? 1.16 : 0.98;
-      if (this.footTravel >= stride) {
-        this.footTravel -= stride;
-        this.playFootstep(position, sprint ? 1 : 0.77);
-      }
+    const { steps, previousSteps, runWeight } = this.player;
+    if (Math.floor(steps) > Math.floor(previousSteps)) {
+      this.playFootstep(position, 0.77 + 0.23 * runWeight, runWeight);
     }
     if (this.player.state === 'drowning' && this.player.transition >= this.drowning.duration) {
       this.teleport(this.riverBank.id); this.player.respawn();

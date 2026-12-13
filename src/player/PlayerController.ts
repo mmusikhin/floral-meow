@@ -36,6 +36,9 @@ export class PlayerController {
   private readonly collision = new RAPIER.CharacterCollision();
   facing = 0;
   previousFacing = 0;
+  steps = 0;
+  previousSteps = 0;
+  runWeight = 0;
   grounded = false;
   state: PlayerState = 'idle';
   transition = 0;
@@ -62,6 +65,7 @@ export class PlayerController {
 
   teleport(x: number, z: number, facing: number, y = this.height + config.skin + 0.04) {
     this.position.set(x, y, z); this.previous.copy(this.position);
+    this.steps = this.previousSteps = this.runWeight = 0;
     this.body.setTranslation(this.position, true);
     this.body.setNextKinematicTranslation(this.position);
     this.physics.world.propagateModifiedBodyPositionsToColliders();
@@ -97,6 +101,8 @@ export class PlayerController {
     this.velocity.x = this.velocity.z = this.buffer = this.attackTimer = 0;
     this.previous.copy(this.position);
     this.previousFacing = this.facing;
+    this.previousSteps = this.steps;
+    this.runWeight = 0;
     if (this.state === 'moving') this.state = 'idle';
   }
   trySwing() {
@@ -108,6 +114,8 @@ export class PlayerController {
   update(dt: number, x: number, z: number, yaw: number, jump: boolean, sprint = false, item?: Equipment | null) {
     this.previous.copy(this.position);
     this.previousFacing = this.facing;
+    this.previousSteps = this.steps;
+    this.runWeight = 0;
     this.transition += dt;
     this.immunity = Math.max(0, this.immunity - dt);
     this.landing = Math.max(0, this.landing - dt);
@@ -276,6 +284,14 @@ export class PlayerController {
         : this.velocity.y > 0 ? 'jumping' : 'falling';
     }
     this.position.x += result.x; this.position.y += result.y; this.position.z += result.z;
+    // Count paw contacts from actual ground travel, shared by animation and audio.
+    if (!grounded) {
+      this.steps = this.previousSteps = 0;
+    } else if (this.state === 'moving') {
+      const travel = Math.hypot(result.x, result.z);
+      this.runWeight = MathUtils.smoothstep(travel / dt, config.speed, config.speed * config.sprintMultiplier);
+      this.steps += travel / MathUtils.lerp(1.08, 1.20, this.runWeight);
+    }
     if (this.advancePlatforms) {
       const carried = this.advancePlatforms(dt, this.position, this.position.y - this.height, grounded, sinking);
       this.position.y += carried;

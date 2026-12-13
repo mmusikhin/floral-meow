@@ -319,6 +319,7 @@ test('drowning returns to the departure bank even with Hazel’s checkpoint save
 });
 
 test('drowns and returns to the bank if the kitten stays on a sinking stone', async ({ page }) => {
+  await trackEffects(page);
   await denyPointerLock(page);
   await page.goto(url);
   await begin(page);
@@ -326,6 +327,7 @@ test('drowns and returns to the bank if the kitten stays on a sinking stone', as
   await moveTo(page, [0, water.south + 0.72], 'walk', 0.22);
   const stones = river.obstacles.filter(obstacle => obstacle.look === 'stone');
   await crossStones(page, [stones[0].at, stones[1].at]);
+  await expectEffect(page, 'stone');
   const landed = await state(page);
   const transition = await page.evaluate(async landingY => {
     const end = performance.now() + 5000;
@@ -1175,6 +1177,7 @@ test('recovers from corrupt saves and only jumps once when Space is held', async
   await expectEffect(page, 'ui');
   await expect(page.locator('#objective')).toHaveText('Meet Finch');
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
+  await page.evaluate(() => { window.playedEffects = []; });
   await page.keyboard.down('Space');
   await expect.poll(async () => (await state(page)).state).toBe('jumping');
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
@@ -1182,7 +1185,6 @@ test('recovers from corrupt saves and only jumps once when Space is held', async
   await page.waitForTimeout(200);
   expect((await state(page)).state).toBe('idle');
   await page.keyboard.up('Space');
-  const played = await page.evaluate(() => window.playedEffects.filter(effect => effect.bank === 'foley'));
-  expect(played.filter(effect => foleyClips.jump!.some(([start]) => start === effect.offset))).toHaveLength(1);
-  expect(played.filter(effect => foleyClips.turf!.some(([start]) => start === effect.offset))).toHaveLength(2);
+  const played = await page.evaluate(() => window.playedEffects);
+  expect(played).toEqual(foleyClips.turf!.slice(0, 2).map(([offset]) => ({ bank: 'foley', offset })));
 });

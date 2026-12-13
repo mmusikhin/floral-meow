@@ -18,7 +18,7 @@ type MusicRamp = { from: number; to: number; start: number; end: number };
 type MusicTrack = { theme: Theme; element: HTMLAudioElement; gain: GainNode; pending?: Promise<void>; ramp?: MusicRamp };
 const foreground = new Set<CueName>(['sword', 'strike', 'shield', 'warning', 'lunge', 'snap', 'bite',
   'caveLunge', 'caveBite', 'crystal', 'collapse', 'floatBite', 'catchFish']);
-const echoes = new Set<CueName>(['stone', 'caveLunge', 'caveBite', 'crystal', 'trip', 'strike', 'shield', 'jump', 'pogo', 'frog']);
+const echoes = new Set<CueName>(['stone', 'caveLunge', 'caveBite', 'crystal', 'trip', 'strike', 'shield']);
 const footsteps = new Set<CueName>(['turf', 'stone', 'wood']);
 
 export function riverAmbience(z: number, inCave: boolean) {
@@ -267,7 +267,7 @@ export class Audio {
     }
   }
 
-  play(kind: CueName, strength = 1, pan = 0) {
+  play(kind: CueName, strength = 1, pan = 0, stepRate = 1) {
     const context = this.context, bus = this.cueFilter;
     const level = strength * audioMix.effects[kind];
     if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || level <= 0) return;
@@ -288,7 +288,7 @@ export class Audio {
       gain = context.createGain();
       source.buffer = buffer;
       const step = footsteps.has(kind);
-      if (step) source.playbackRate.value = 0.96 + (take % 5) * 0.02;
+      if (step) source.playbackRate.value = stepRate * (0.96 + (take % 5) * 0.02);
       // Smooth the cut points in the shared recording without blunting the cue.
       const length = duration / source.playbackRate.value;
       const attack = Math.min(0.003, length * 0.25);

@@ -112,7 +112,6 @@ export class PlayerVisual {
   private readonly groundContact = new Vector3();
   private readonly flower = joint(this.model, 'held-flower', -0.34, 0.41, 0.28);
   private readonly flowerHeads: Group[] = [];
-  private stride = 0;
   private gaitPace = 0;
   private tailPhase = 0;
   private proneSlide: number | undefined;
@@ -241,7 +240,7 @@ export class PlayerVisual {
   }
 
   resetMotion() {
-    this.frogPace = this.stride = this.gaitPace = this.tailPhase = 0;
+    this.frogPace = this.gaitPace = this.tailPhase = 0;
     this.gatherTime = 1;
     this.proneSlide = undefined;
     for (const paw of this.paws) paw.rotation.x = 0;
@@ -268,7 +267,7 @@ export class PlayerVisual {
     const pace = player.state === 'moving' ? Math.min(1.55, travel / (STEP * movement.speed)) : 0;
     this.gaitPace = MathUtils.damp(this.gaitPace, pace, 16, dt);
     const gaitWeight = Math.min(1, this.gaitPace);
-    this.stride += dt * 12 * this.gaitPace;
+    const stride = Math.PI * MathUtils.lerp(player.previousSteps, player.steps, alpha);
     this.tailPhase += dt * MathUtils.lerp(2.55, 5.1, gaitWeight);
     const sword = item === 'sword' ? swordMotion(1 - player.attackTimer / swingDuration) : undefined;
     const mounted = item === 'frog';
@@ -277,7 +276,7 @@ export class PlayerVisual {
       ? MathUtils.clamp(player.velocity.y / 7, -1, 1) : 0;
     const landing = Math.min(1, player.landing / 0.18);
     this.frogPace = mounted && player.grounded ? MathUtils.damp(this.frogPace, Math.min(1.25, pace), 13, dt) : 0;
-    const frogStep = Math.sin(this.stride) * this.frogPace;
+    const frogStep = Math.sin(stride) * this.frogPace;
     const frogRise = Math.abs(frogStep) * 0.045;
     const rodAngle = rodCastAngle(cast) + rodReelAngle(reel);
     const poseTime = Math.max(0, player.transition - (1 - alpha) * STEP);
@@ -293,7 +292,7 @@ export class PlayerVisual {
     const pawPlacement = mounted ? pawsSeated : pogo ? pawsOnPogo : pawsStanding;
     this.paws.forEach((paw, index) => {
       const forepaw = index % 2 === 1, side = index < 2 ? -1 : 1;
-      const phase = this.stride + (index === 0 || index === 3 ? Math.PI : 0);
+      const phase = stride + (index === 0 || index === 3 ? Math.PI : 0);
       const swing = player.state === 'jumping' ? -0.46 : player.state === 'falling' ? 0.23
         : Math.sin(phase) * (forepaw ? 0.44 : 0.64) * gaitWeight;
       const swordArm = index === 1 ? sword : undefined;
@@ -326,7 +325,7 @@ export class PlayerVisual {
     this.head.position.set(0, mounted ? 0.85 : 0.985, 0.037 - 0.182 * down);
     this.head.rotation.z = Math.sin(time * 1.7) * 0.044 * (1 - down) - 0.05 * down;
     this.head.rotation.x = bracing ? 0.28 * brace - 0.26 * down - 0.48 * headLift
-      : Math.cos(this.stride) * 0.054 * gaitWeight + 0.245 * nod;
+      : Math.cos(stride) * 0.054 * gaitWeight + 0.245 * nod;
     this.head.rotation.y = 0.23 * this.gatherSide * nod;
     this.tail.rotation.y = Math.sin(this.tailPhase) * 0.26 * (1 - down) + 0.34 * down;
     this.tail.rotation.x = 0.64 * brace + 0.96 * down + 0.23 * tuckFeet;
@@ -338,7 +337,7 @@ export class PlayerVisual {
     }
     const fallLean = Math.PI / 2 * down + 0.17 * brace;
     this.model.rotation.set(fallLean + (mounted ? 0.085 - hop * 0.10 : 0), 0, 0);
-    const bob = !bracing && !mounted && !pogo ? Math.sin(this.stride) ** 2 * 0.07 * gaitWeight : 0;
+    const bob = !bracing && !mounted && !pogo ? Math.sin(stride) ** 2 * 0.07 * gaitWeight : 0;
     this.model.position.y = bob + 0.36 * down + 0.045 * brace + 0.015 * plantPaws + 0.04 * tuckFeet;
     this.model.position.z = (0.16 + (this.proneSlide ?? 0)) * down + 0.055 * brace - 0.09 * tuckFeet;
     this.mounts.rotation.x = fallLean;

@@ -14,7 +14,7 @@ The original short effects load from `public/audio/effects.mp3` using the time i
 | [Swishes by artisticdude](https://opengameart.org/content/swishes-sound-pack) | Quick movement, casts, lunges and transitions |
 | [Interface Sounds](https://kenney.nl/assets/interface-sounds), [RPG Audio](https://kenney.nl/assets/rpg-audio) and [Short Music Jingles](https://opengameart.org/content/85-short-music-jingles) by Kenney | Menus, journal, equipment, jump foley, fishing reel and reward cues |
 | [Ambient Bird Sounds by isaiah658](https://opengameart.org/content/ambient-bird-sounds) | Birdsong in the forest ambience loop |
-| [Windy Mountain Plains by dwightsabeast](https://freesound.org/people/dwightsabeast/sounds/321412/), [restored by Godhasspoken4](https://freesound.org/people/Godhasspoken4/sounds/581531/) | Wind recorded on an exposed summit near Manti, Utah. A filtered excerpt with a crossfade forms the 22-second mono MP3 loop for Cedar Peak. |
+| [Mild Wind Background Noise by Bashar3A](https://opengameart.org/content/mild-wind-background-noise) | Cedar Peak wind. The section from 8 to 33 seconds uses two 120 Hz high-pass filters, a 7.6 kHz low-pass filter and a 3-second equal-power crossfade between the tail and head. The resulting 22-second loop is stored as mono MP3 at 24 kHz and 40 kbps. |
 
 The sound bank also contains level-matched edits of the project’s supplied sword swing, bobber landing and bite recordings. The unmodified source MP3s are kept in `assets/audio-source/` for editing the bank. The runtime loads the sword and bobber cues by offset from `effects.mp3`. The supplied menu, meadow, Pip and Hazel recordings are individual MP3 loops alongside the existing cave theme and river and forest ambience in `public/audio/`.
 
@@ -22,7 +22,17 @@ Level-match short cues over the loudest 100 ms using a perceptual filter and con
 
 Edit `src/content/audioMix.ts` to set the gain for each recording. The sound-bank clips use short fades at their boundaries and a high-shelf cut to soften sharp high frequencies.
 
-The revised grass steps use trimmed [Dry Grass Steps by qubodup](https://freesound.org/people/qubodup/sounds/442826/). The stone steps use isolated taps from [Retro-Styled Footsteps – Stone by MalikArsYasakani](https://freesound.org/people/MalikArsYasakani/sounds/845027/). Both recordings are CC0. The copies used to build the bank are in `assets/audio-source/`.
+The revised effects bank uses these CC0 recordings in `assets/audio-source/`.
+
+| Source | Local file | In-game use |
+| --- | --- | --- |
+| [SlowStepsOnGrass04 by falcospizaetus](https://freesound.org/people/falcospizaetus/sounds/489950/) | grass-steps.mp3 | Eight individual contacts, filtered and shortened to soften the scrape |
+| [Retro-Styled Footsteps – Stone by MalikArsYasakani](https://freesound.org/people/MalikArsYasakani/sounds/845027/) | stone-steps.mp3 | Three isolated taps for rocks and cave floors |
+| [Plant Harvest 03 by Valenspire](https://freesound.org/people/Valenspire/sounds/699492/) | flower-pick.wav | Flower harvest, 0.052–0.490 seconds with short fades |
+| [Swishes by artisticdude](https://opengameart.org/content/swishes-sound-pack) | plant-swish.wav | Swish 7 for the river plant, played at three-quarter speed in the cave |
+| [Water, Splash and Slime by rubberduck](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | fish-splash.wav | Splash 02 on a successful hook |
+
+Ground travel drives both the paw animation and the audio cadence. Running raises playback rate and gain. Takeoff and landing use the material at each contact, including wood from the original bank. There is no airborne jump cue. A push-off within 95 ms of the previous contact shares its sound.
 
 The six recordings below were supplied for Floral Meow. The CC0 designation above does not apply to them. The original files are stored in `assets/audio-source/`. The builder trims unused silence, sets peaks and packs the clips into `foley.mp3`.
 
@@ -35,4 +45,4 @@ The six recordings below were supplied for Floral Meow. The CC0 designation abov
 | Teeth_Chattering.mp3 | teeth.mp3 | `snap` on a miss and `shield` on a block share a clip |
 | Сrunch.mp3 | crunch.mp3 | `bite` and `caveBite` share a clip when the kitten is caught |
 
-The bank also contains synthesized cues for flower pickup, jumping, sword impact, plant lunges and fishing. Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank and its time index. Production builds load the checked-in audio files directly.
+The bank also contains synthesized cues for sword impact, the reel and the catch reward. Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank and its time index. Production builds load the checked-in audio files directly.
