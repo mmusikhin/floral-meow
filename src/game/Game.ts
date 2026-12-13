@@ -303,18 +303,23 @@ export class Game {
   private handleShortcut(code: string) {
     const modal = this.ui.modal;
     if (code === shortcuts.pause) {
-      if (modal === 'pause') this.close(true);
-      else if (modal === 'none' && !this.summitFall) { this.audio.play('ui'); this.pause(); }
+      if (modal === 'pause' || modal === 'none' && !this.summitFall) {
+        this.audio.play('ui');
+        if (modal === 'pause') this.close(true);
+        else this.pause();
+      }
       return true;
     }
     if (this.summitFall || modal === 'none' || modal === 'reward') return false;
     if (modal === 'confirm') {
       if (code !== 'Escape') return false;
+      this.audio.play('ui');
       this.action('cancel');
       return true;
     }
     const toggle = modal === 'dialogue' ? 'KeyE' : modal === 'book' ? 'Key' + shortcuts.book : undefined;
     if (code !== 'Escape' && code !== toggle) return false;
+    this.audio.play('ui');
     this.close(true);
     return true;
   }
@@ -362,7 +367,6 @@ export class Game {
       : dialogue[state === 'completed' ? 'complete' : state];
     this.ui.dialogue(npc, message, [{
       label: deliverable ? text.deliver : text.continue,
-      dismiss: !deliverable,
       action: () => {
         if (deliverable && this.log.deliver(quest, npc.id)) {
           if (quest.id === 'blue-flowers') this.award('clean-glade');

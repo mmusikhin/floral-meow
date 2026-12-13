@@ -484,6 +484,17 @@ test('a snapflower takes the glade haul, revives the kitten at the entrance and 
   await expect(page.locator('.slot-count')).toHaveText('1');
 });
 
+async function clickWithFeedback(page: Page, name: string) {
+  const button = page.getByRole('button', { name, exact: true });
+  await page.mouse.move(2, 2);
+  await page.evaluate(() => { window.playedEffects = []; });
+  await button.hover();
+  await expect(button).toHaveCSS('cursor', /, pointer$/);
+  await button.click();
+  const cues = await page.evaluate(() => window.playedEffects.filter(e => e.bank === 'foley').map(e => e.offset));
+  expect(cues).toEqual([foleyClips.hint![0][0], foleyClips.ui![0][0]]);
+}
+
 test('returns pointer lock after dialogue and after resuming from pause', async ({ page }) => {
   await trackEffects(page);
   await page.goto(url);
@@ -514,19 +525,15 @@ test('returns pointer lock after dialogue and after resuming from pause', async 
   await page.keyboard.press('e');
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
   await expect.poll(locked).toBe('');
-  await page.evaluate(() => { window.playedEffects = []; });
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await clickWithFeedback(page, 'Continue');
   await expect(page.getByRole('dialog')).toBeHidden();
-  expect(await page.evaluate(() => window.playedEffects)).toEqual([]);
   await expect.poll(locked).toBe('view');
 
   // The browser can release the mouse before pause opens, for example after Escape.
   await page.evaluate(() => document.exitPointerLock());
   await expect.poll(locked).toBe('');
   await page.keyboard.press('Tab');
-  await page.evaluate(() => { window.playedEffects = []; });
-  await page.getByRole('button', { name: 'Resume' }).click();
-  expect(await page.evaluate(() => window.playedEffects)).toEqual([]);
+  await clickWithFeedback(page, 'Resume');
   await expect(page.locator('#view')).toBeFocused();
   await expect.poll(locked).toBe('view');
 });
@@ -559,7 +566,7 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   await page.evaluate(() => { window.playedEffects = []; });
   await page.keyboard.press('b');
   await expect(book).toBeHidden();
-  expect(await page.evaluate(() => window.playedEffects)).toEqual([]);
+  await expectEffect(page, 'ui');
   await expect.poll(locked).toBe('view');
 
   await page.keyboard.press('b');
@@ -592,6 +599,8 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   await expect(second).toBeVisible();
   await book.getByRole('button', { name: /Previous page/ }).click();
   await expect(first).toBeVisible();
+  await clickWithFeedback(page, 'Close');
+  await expect(book).toBeHidden();
 });
 
 test('chooses Pip’s mobility gift and keeps both gifts after reloading', async ({ page }) => {
@@ -1045,6 +1054,9 @@ test('plays one sound per UI interaction and keeps only direct game shortcuts', 
   await trackEffects(page);
   await denyPointerLock(page);
   await page.goto(url);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expectEffect(page, 'ui');
+  await clickWithFeedback(page, 'Resume');
   await begin(page);
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
   const pouch = page.getByRole('button', { name: '4 · Flower pouch' });

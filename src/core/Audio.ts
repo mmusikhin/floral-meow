@@ -1,7 +1,7 @@
 import { water } from '../content/world';
 import { summit } from '../content/mountain';
 import { soundClips } from '../content/soundClips';
-import { foleyClips, type CueName } from '../content/foleyClips';
+import { foleyClips, foleyVersion, type CueName } from '../content/foleyClips';
 import { audioMix } from '../content/audioMix';
 import type { Settings } from '../systems/Progress';
 
@@ -18,7 +18,7 @@ const originalClips: typeof foleyClips = soundClips;
 type MusicRamp = { from: number; to: number; start: number; end: number };
 type MusicTrack = { theme: Theme; element: HTMLAudioElement; gain: GainNode; pending?: Promise<void>; ramp?: MusicRamp };
 const foreground = new Set<CueName>(['sword', 'strike', 'shield', 'warning', 'lunge', 'snap', 'bite',
-  'caveLunge', 'caveBite', 'crystal', 'collapse', 'floatBite', 'catchFish']);
+  'caveLunge', 'caveBite', 'crystal', 'collapse', 'floatBite', 'catchFish', 'quest', 'bouquet', 'reward']);
 const echoes = new Set<CueName>(['stone', 'caveLunge', 'caveBite', 'crystal', 'trip', 'strike', 'shield']);
 const footsteps = new Set<CueName>(['turf', 'stone', 'wood']);
 
@@ -52,9 +52,9 @@ export class Audio {
   private recordings?: AudioBuffer;
   private foley?: AudioBuffer;
   private readonly sampleFile = this.fetchRecording('effects.mp3');
-  private readonly foleyFile = this.fetchRecording('foley.mp3');
+  private readonly foleyFile = this.fetchRecording('foley.mp3?v=' + foleyVersion);
   private readonly takes: Partial<Record<CueName, number>> = {};
-  private clickPending = false;
+  private pendingCues?: Set<CueName> = new Set();
   private riverLevel = -1;
   private forestLevel = -1;
   private windLevel = -1;
@@ -117,9 +117,8 @@ export class Audio {
     }).catch(() => undefined);
     void this.foleyFile.then(bytes => bytes && context.decodeAudioData(bytes)).then(buffer => {
       this.foley = buffer;
-      if (buffer && this.clickPending) this.play('ui');
-      this.clickPending = false;
-    }).catch(() => { this.clickPending = false; });
+      if (buffer) this.pendingCues?.forEach(kind => this.play(kind));
+    }).catch(() => undefined).finally(() => { this.pendingCues = undefined; });
   }
 
   private musicTrack(context: AudioContext, output: GainNode, theme: Theme): MusicTrack {
@@ -272,9 +271,12 @@ export class Audio {
     const context = this.context, bus = this.cueFilter;
     const level = strength * audioMix.effects[kind];
     if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || level <= 0) return;
-    // Never queue a hover for later. The first click may arrive while the bank is decoding.
+    // Keep UI confirmations during decoding, but never replay a stale hover or a legacy gift sound.
     if (kind === 'hint' && context.state !== 'running') return;
-    if (kind === 'ui' && !this.foley) { this.clickPending = true; return; }
+    if (!this.foley && (kind === 'ui' || kind === 'reward' || kind === 'quest' || kind === 'bouquet')) {
+      this.pendingCues?.add(kind);
+      return;
+    }
     const revised = this.foley && foleyClips[kind];
     const buffer = revised ? this.foley : this.recordings;
     const clips = revised ?? originalClips[kind];

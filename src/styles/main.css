@@ -41,9 +41,13 @@ body { margin: 0; overflow: hidden; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 @media (any-pointer: fine) {
-  #game { cursor: url('../art/cursor-leaf.svg') 4 3, auto; }
-  #game :is(button,input,select):enabled { cursor: url('../art/cursor-bloom.svg') 4 3, pointer; }
-  #game :is(button,input,select):enabled:active { cursor: url('../art/cursor-press.svg') 4 3, pointer; }
+  #game { cursor: url('../art/cursor-paw.svg') 7 3, auto; }
+  #game :is(button:enabled,input:enabled,label:has(input:enabled)) {
+    cursor: url('../art/cursor-point.svg') 7 3, pointer;
+  }
+  #game :is(button:enabled,input:enabled,label:has(input:enabled)):active {
+    cursor: url('../art/cursor-press.svg') 7 3, pointer;
+  }
   #game button:disabled { cursor: not-allowed; }
   #game:has(.playing) #view { cursor: url('../art/cursor-pan.svg') 16 16, grab; }
   #game:has(.playing) #view.dragging-view { cursor: url('../art/cursor-grip.svg') 16 16, grabbing; }
@@ -142,13 +146,13 @@ kbd {
 @keyframes sheet-in { from { opacity: 0; transform: translateY(13px) scale(.975); } }
 @keyframes settle { from { scale: .88; rotate: -4deg; } }
 @media (max-aspect-ratio: 1/1) {
-  #menu-backdrop { object-position: 69% center; }
+  #menu-backdrop { object-position: 75% center; }
   #game:has(#start:not([hidden])) .vignette {
     background: linear-gradient(0deg, #122e25dc, #14332a63 32%, transparent 58%);
   }
   #start {
     display: flex; flex-direction: column; justify-content: space-between;
-    top: 5%; bottom: max(86px, 12%); left: 50%; translate: -50% 0; width: min(80vw, 49vh);
+    top: 4%; bottom: max(86px, 12%); left: 50%; translate: -50% 0; width: min(80vw, 44vh);
   }
   .start-actions { width: min(230px, 76vw); }
 }
