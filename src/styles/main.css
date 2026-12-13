@@ -41,12 +41,12 @@ body { margin: 0; overflow: hidden; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 @media (any-pointer: fine) {
-  #game { cursor: url('../art/cursor-paw.svg') 7 3, auto; }
+  #game { cursor: url('../art/cursor-paw.svg') 16 4, auto; }
   #game :is(button:enabled,input:enabled,label:has(input:enabled)) {
-    cursor: url('../art/cursor-point.svg') 7 3, pointer;
+    cursor: url('../art/cursor-point.svg') 16 4, pointer;
   }
   #game :is(button:enabled,input:enabled,label:has(input:enabled)):active {
-    cursor: url('../art/cursor-press.svg') 7 3, pointer;
+    cursor: url('../art/cursor-press.svg') 16 4, pointer;
   }
   #game button:disabled { cursor: not-allowed; }
   #game:has(.playing) #view { cursor: url('../art/cursor-pan.svg') 16 16, grab; }

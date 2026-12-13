@@ -105,7 +105,7 @@
 .icon kbd { left: 50%; translate: -50%; bottom: -9px; }
 #music[aria-pressed="true"] .muted { display: none; }
 #music[aria-pressed="false"] { background: #e4dcc7; }
-:is(.icon, .gear-slot) .hint {
+.icon .hint {
   position: absolute; bottom: calc(100% + 13px); padding: 5px 11px; border-radius: 10px;
   background: var(--pine); color: var(--paper); pointer-events: none; font-size: 13px; white-space: nowrap;
   opacity: 0; visibility: hidden; translate: 0 4px; transition: 140ms var(--lift); transition-property: opacity, translate;
@@ -114,7 +114,7 @@
 @media (hover: hover) {
   :is(.icon,.gear-slot):enabled:hover:not(:active) { transform: translateY(-4px); border-color: #66512a; background-color: #ffedb9; }
   .icon:hover svg { rotate: -9deg; }
-  :is(.icon, .gear-slot):hover .hint { opacity: 1; visibility: visible; translate: none; }
+  .icon:hover .hint { opacity: 1; visibility: visible; translate: none; }
 }
 
 #prompt, #notice {
@@ -200,7 +200,6 @@
   #prompt, #notice { font-size: 14px; }
   .buttons { gap: 9px; }
   .icon { width: 44px; }
-  .gear-slot:first-child .hint { left: 0; }
   #achievement-notices { width: min(288px, 90vw); }
   .achievement-notice { grid-template-columns: 54px minmax(0, 1fr); padding: 12px 15px 12px 7px; }
   .achievement-copy strong { font-size: 16px; }

@@ -1063,6 +1063,7 @@ test('plays one sound per UI interaction and keeps only direct game shortcuts', 
   await expectEffect(page, 'ui');
   await page.evaluate(() => { window.playedEffects = []; });
   await pouch.hover();
+  await expect(page.locator('.gear-slot .hint, .gear-slot[title]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.playedEffects.map(e => e.offset))).toContain(foleyClips.hint![0][0]);
   await pouch.click();
   await expect(pouch).toHaveAttribute('aria-pressed', 'true');

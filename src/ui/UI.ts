@@ -118,7 +118,7 @@ export class UI {
         ${controls}
         <div class="gear-bar" role="group" aria-label="Inventory">
           ${slotKeys.map((_, index) => `<button class="gear-slot${index === flowerSlot ? ' flower-slot' : ''}" aria-keyshortcuts="${index + 1}" type="button">
-            <span class="hint" aria-hidden="true"></span><kbd aria-hidden="true">${index + 1}</kbd>
+            <kbd aria-hidden="true">${index + 1}</kbd>
             ${index === flowerSlot ? flower + '<b class="slot-count" hidden></b>'
               : '<canvas width="96" height="96" aria-hidden="true"></canvas>'}
           </button>`).join('')}
@@ -227,14 +227,11 @@ export class UI {
     this.slots.forEach((button, index) => {
       const item = items[index];
       const kind = flowers?.kind;
-      const hint = index === flowerSlot
+      const name = index === flowerSlot
         ? flowers ? flowers.count + ' ' + flowers.kind + (flowers.count === 1 ? ' flower' : ' flowers') : 'Flower pouch'
         : item ? equipment[item].name : 'Empty';
-      const label = (index + 1) + ' · ' + hint;
-      if (button.getAttribute('aria-label') !== label) {
-        button.querySelector('.hint')!.textContent = hint;
-        button.setAttribute('aria-label', label);
-      }
+      const label = (index + 1) + ' · ' + name;
+      if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       const pressed = String(index === selected);
       if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
       if (index === flowerSlot) {
