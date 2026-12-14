@@ -371,9 +371,12 @@ export class Game {
       action: () => {
         if (deliverable && this.log.deliver(quest, npc.id)) {
           if (quest.id === 'blue-flowers') this.award('clean-glade');
-          this.save(); this.refreshHud(); this.audio.play('turnIn');
+          this.save(); this.refreshHud();
           if (this.log.pendingReward >= 0) this.showReward();
-          else this.showHazelReward();
+          else {
+            this.audio.play('turnIn');
+            this.showHazelReward();
+          }
         } else this.close(true);
       },
     }]);

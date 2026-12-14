@@ -631,6 +631,9 @@ test('chooses Pip’s mobility gift and keeps both gifts after reloading', async
   await interact(page, 'Give flowers');
   const reward = page.getByRole('dialog', { name: 'Choose a gift' });
   await expect(reward.getByRole('button', { name: /Pogo Stick/ })).toBeVisible();
+  const beforeChoice = await page.evaluate(() => window.playedEffects);
+  expect(beforeChoice).not.toContainEqual({ bank: 'effects', offset: soundClips.turnIn[0][0] });
+  expect(beforeChoice).not.toContainEqual({ bank: 'foley', offset: foleyClips.reward![0][0] });
   await page.keyboard.press('ArrowRight');
   await expect(reward.getByRole('button', { name: /Riding Frog/ })).not.toBeFocused();
   await reward.getByRole('button', { name: /Riding Frog/ }).click();
