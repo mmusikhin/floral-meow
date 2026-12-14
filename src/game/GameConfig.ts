@@ -10,6 +10,7 @@ export const movement = {
   radius: 0.28, halfSegment: 0.27, skin: 0.025,
 };
 export const cameraConfig = { near: 2.9, far: 9.3, distance: 6.6, pitch: 0.39, minPitch: -0.085, maxPitch: 1.37, sensitivity: 0.003 };
+export const mouseSensitivity = { min: 0.25, max: 2, step: 0.05 };
 export const profiles = {
   low: { ratio: 0.8, vegetation: 0.38, effects: false },
   medium: { ratio: 1.25, vegetation: 0.7, effects: true },

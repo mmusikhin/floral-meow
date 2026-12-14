@@ -26,7 +26,7 @@ import { nearestPoint, nearestTarget } from '../systems/Interaction';
 import { UI } from '../ui/UI';
 import type { Action } from '../ui/UI';
 import type { Marker } from '../ui/Minimap';
-import { playerModel, profiles, shortcuts, STEP, tripTiming } from './GameConfig';
+import { mouseSensitivity, playerModel, profiles, shortcuts, STEP, tripTiming } from './GameConfig';
 import type { Quality } from './GameConfig';
 
 const riverDrowning = { fadeStart: 0.12, duration: 0.57 };
@@ -163,6 +163,11 @@ export class Game {
     this.resize();
   }
   private setting(key: keyof Settings, value: boolean | number | string) {
+    if (key === 'sensitivity' && typeof value === 'number' && Number.isFinite(value)) {
+      this.settings.sensitivity = MathUtils.clamp(value, mouseSensitivity.min, mouseSensitivity.max);
+      this.save();
+      return;
+    }
     if (key === 'quality' && typeof value === 'string' && Object.hasOwn(profiles, value)) this.settings.quality = value as Quality;
     if ((key === 'music' || key === 'effects') && typeof value === 'boolean') this.settings[key] = value;
     if ((key === 'volume' || key === 'fxVolume') && typeof value === 'number' && Number.isFinite(value)) this.settings[key] = MathUtils.clamp(value, 0, 1);
@@ -296,9 +301,9 @@ export class Game {
     this.ui.pause(this.settings, this.started);
   }
   private openBook() {
-    if (!this.log.hasRod || !this.started || this.summitFall || this.ui.modal !== 'none') return;
+    if (!this.log.hasRod || !this.started || this.summitFall || (this.ui.modal !== 'none' && this.ui.modal !== 'catch')) return;
     this.audio.play('book');
-    this.freeze();
+    if (this.ui.modal === 'none') this.freeze();
     this.ui.book(this.log.progress.fish);
   }
   private handleShortcut(code: string) {
@@ -316,6 +321,10 @@ export class Game {
       if (code !== 'Escape') return false;
       this.audio.play('ui');
       this.action('cancel');
+      return true;
+    }
+    if (modal === 'catch' && code === 'Key' + shortcuts.book) {
+      this.openBook();
       return true;
     }
     const toggle = modal === 'dialogue' ? 'KeyE' : modal === 'book' ? 'Key' + shortcuts.book : undefined;
@@ -821,7 +830,7 @@ export class Game {
     }
     this.time += dt;
     const orbit = this.input.orbit();
-    if (this.input.enabled) this.camera.input(orbit.dx, orbit.dy, orbit.zoom);
+    if (this.input.enabled) this.camera.input(orbit.dx, orbit.dy, orbit.zoom, this.settings.sensitivity);
     this.avatar.update(this.player, dt, this.time, alpha, this.settings.music, !this.started, this.started ? this.heldItem : null, this.log.progress.accessory,
       this.started && this.selectedSlot === flowerSlot ? this.log.inventory.flowers?.kind : undefined, this.fishing.castProgress, this.fishing.reelProgress);
     const tripping = this.player.state === 'tripping';

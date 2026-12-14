@@ -62,7 +62,8 @@
 .kit-guide { max-width: 406px; margin: 12px auto 22px; line-height: 1.55; text-wrap: balance; }
 .kit-guide kbd, .menu .controls kbd { background: #efdfb9; }
 .catch-card { width: min(384px, 100%); display: grid; justify-items: center; gap: 12px; text-align: center; }
-.catch-card .primary { width: min(210px, 100%); margin-top: 4px; }
+.catch-card .modal-actions { width: 100%; margin-top: 4px; gap: 10px; }
+.catch-card .modal-actions button { flex: 1 0 auto; padding-inline: 14px; }
 .catch-specimen { display: grid; position: relative; isolation: isolate; justify-items: center; width: 100%; gap: 5px; }
 .catch-specimen::before {
   content: ''; position: absolute; inset: 0; z-index: -1; height: 141px; border-radius: 50%;

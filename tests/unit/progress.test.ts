@@ -244,6 +244,16 @@ describe('save format compatibility', () => {
     expect(loadQuality('low')).toBe('low');
   });
 
+  it('keeps the original mouse speed for existing saves and bounds the new multiplier', () => {
+    const load = (version: number, sensitivity?: unknown) =>
+      decodeSave(JSON.stringify({ version, settings: { sensitivity } })).settings.sensitivity;
+    for (let version = 1; version <= SAVE_VERSION; version++) expect(load(version)).toBe(1);
+    expect(load(SAVE_VERSION, 'fast')).toBe(1);
+    expect(load(SAVE_VERSION, 1.65)).toBe(1.65);
+    expect(load(SAVE_VERSION, 0)).toBe(0.25);
+    expect(load(SAVE_VERSION, 3)).toBe(2);
+  });
+
   it('clamps saved volume and tolerates read and write failures from LocalStorage', () => {
     const save = decodeSave(JSON.stringify({ version: SAVE_VERSION, settings: { volume: -1, fxVolume: 4 } }));
     expect(save.settings).toMatchObject({ volume: 0, fxVolume: 1 });

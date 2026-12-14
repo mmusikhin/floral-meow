@@ -446,6 +446,17 @@ describe('world collision and platforming', () => {
     expect(visual.root.getObjectByName('cat')!.position.y).toBeGreaterThan(0.35);
   });
 
+  it('scales both camera axes without changing wheel zoom', () => {
+    const slow = new OrbitCamera(new Set()), normal = new OrbitCamera(new Set());
+    const point = new Vector3(0, 0.55, 0);
+    for (const camera of [slow, normal]) camera.reset(point, Math.PI);
+    slow.input(120, -60, 2, 0.5);
+    normal.input(60, -30, 2);
+    for (const camera of [slow, normal]) camera.update(point, STEP);
+    expect(slow.yaw).toBeCloseTo(60 * cameraConfig.sensitivity);
+    expect(slow.camera.position.distanceTo(normal.camera.position)).toBeLessThan(0.00001);
+  });
+
   it('retracts for the edge of an instanced crown and damps back to the chosen zoom', () => {
     const crown = new InstancedMesh(new BoxGeometry(0.60, 1.10, 0.8), new MeshBasicMaterial(), 1);
     crown.setMatrixAt(0, new Matrix4().makeTranslation(0.47, 1.05, 3.10));
@@ -765,6 +776,35 @@ describe('world collision and platforming', () => {
         expect(landed).toBe(lands);
         if (lands) expect(Math.hypot(player.position.x - x, player.position.z - z)).toBeLessThan(0.015);
         else expect(player.position.y - player.height).toBeLessThan(stone.size[1] - 0.18);
+      }
+    }
+  });
+
+  const crossing = river.obstacles.filter(entry => entry.look === 'stone');
+  it.each(crossing)('brakes on the rim of $id but lets the player walk or jump off', stone => {
+    const outline = stoneOutline(stone);
+    for (const [i, [ax, az]] of outline.entries()) {
+      const [bx, bz] = outline[(i + 1) % outline.length];
+      const dx = (ax + bx) / 2, dz = (az + bz) / 2;
+      const yaw = Math.atan2(dx, -dz);
+      const x = stone.at[0] + dx * stoneTopScale, z = stone.at[1] + dz * stoneTopScale;
+      player.teleport(x, z, yaw, stone.size[1] + player.height + 0.1);
+      idle(12);
+      expect(player.grounded, 'landing on edge ' + i).toBe(true);
+      const rest = player.position.clone();
+      idle(60);
+      expect(player.position.distanceTo(rest), 'resting on edge ' + i).toBeLessThan(0.001);
+      // Releasing the key just inside the rim should brake on the stone.
+      spawn(x - Math.sin(yaw) * 0.04, z + Math.cos(yaw) * 0.04, stone.size[1]);
+      player.velocity.set(Math.sin(yaw) * movement.speed, 0, -Math.cos(yaw) * movement.speed);
+      idle(45);
+      expect(player.grounded, 'braking on edge ' + i).toBe(true);
+      if (i % 2 === 0) {
+        step(0, 1, yaw, true);
+        expect(player.state).toBe('jumping');
+      } else {
+        for (let j = 0; j < 12 && player.grounded; j++) step(0, 1, yaw);
+        expect(player.state).toBe('falling');
       }
     }
   });

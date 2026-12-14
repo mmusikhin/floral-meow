@@ -886,6 +886,14 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
   await page.waitForFunction(() => window.floralDebug.snapshot().fishing === 'bite');
   await page.mouse.click(520, 310);
   await expect.poll(async () => (await state(page)).progress.fish.length).toBe(1);
+  const caughtFish = page.getByRole('dialog', { name: 'Fish caught!' });
+  const journal = caughtFish.getByRole('button', { name: 'Fish journal' });
+  await expect(journal.locator('kbd')).toHaveText('B');
+  await journal.click();
+  await expect(book.locator('.fish-count')).toHaveText('×1');
+  await page.keyboard.press('b');
+  await expect(book).toBeHidden();
+  await expect(caughtFish).toBeHidden();
   await page.reload();
   await begin(page);
   await expect(story).toHaveCount(0);
@@ -1008,6 +1016,14 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await expect(prompt).toContainText('Cast the line');
   await reel();
   await expect(prompt).toContainText('Wait for a bite');
+  await expect(prompt).toContainText('Reel in!', { timeout: 10_000 });
+  await reel();
+  await expect(result).toBeVisible();
+  await page.keyboard.press('b');
+  await expect(page.getByRole('dialog', { name: 'Fish journal' })).toBeVisible();
+  await expect(result).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toContainText('Cast the line');
 });
 
 test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', async ({ page }, testInfo) => {
@@ -1072,6 +1088,29 @@ test('runs in a sandboxed iframe, supports mouse drag and resizes the HUD', asyn
   expect(await iframe.evaluate(() => window.floralDebug.snapshot().z)).toBeCloseTo(z, 1);
   await page.keyboard.up('w');
   expect(external).toEqual([]);
+});
+
+test('keeps mouse sensitivity after reload and applies it to camera dragging', async ({ page }) => {
+  await denyPointerLock(page);
+  await page.goto(url);
+  await begin(page);
+  await page.keyboard.press('Tab');
+  const sensitivity = page.getByLabel('Mouse sensitivity');
+  await expect(sensitivity).toHaveValue('1');
+  await sensitivity.click({ position: { x: 8, y: 7 } });
+  await expect(sensitivity).toHaveValue('0.25');
+  await expect(sensitivity).toHaveAttribute('aria-valuetext', '25%');
+  await page.reload();
+  await begin(page);
+  await page.keyboard.press('Tab');
+  await expect(sensitivity).toHaveValue('0.25');
+  await page.keyboard.press('Tab');
+  const yaw = (await state(page)).yaw;
+  await page.mouse.move(400, 300);
+  await page.mouse.down();
+  await page.mouse.move(520, 300, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await state(page)).yaw - yaw).toBeCloseTo(120 * cameraConfig.sensitivity * 0.25, 4);
 });
 
 test('plays one sound per UI interaction and keeps only direct game shortcuts', async ({ page }) => {

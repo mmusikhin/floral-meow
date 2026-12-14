@@ -1,4 +1,4 @@
-import { shortcuts, TITLE } from '../game/GameConfig';
+import { mouseSensitivity, shortcuts, TITLE } from '../game/GameConfig';
 import { text } from '../content/strings';
 import { achievements } from '../content/achievements';
 import type { Achievement } from '../content/achievements';
@@ -510,7 +510,10 @@ export class UI {
         <strong>${caught.name}</strong><small>${rarityName[caught.rarity]}</small>
         <p>${count === 1 ? 'New entry in your fish journal' : `Caught ${count} times`}</p>
       </div>
-      <button type="button" class="primary" data-action="close">Nice!</button>
+      <div class="modal-actions">
+        <button type="button" class="primary" data-action="close">Nice!</button>
+        <button type="button" class="ghost" data-action="book" aria-keyshortcuts="${shortcuts.book}">${text.book}<kbd aria-hidden="true">${shortcuts.book}</kbd></button>
+      </div>
     </section>`);
     drawFish(this.modalRoot.querySelector('canvas')!, caught);
   }
@@ -571,11 +574,13 @@ export class UI {
     });
   }
   pause(settings: Settings, playing: boolean) {
-    const volumeField = (label: string, setting: 'volume' | 'fxVolume') => {
+    const rangeField = (label: string, setting: 'volume' | 'fxVolume' | 'sensitivity') => {
+      const { min, max, step } = setting === 'sensitivity' ? mouseSensitivity : { min: 0, max: 1, step: 0.01 };
+      const fill = (settings[setting] - min) / (max - min) * 100;
       const percent = Math.round(settings[setting] * 100);
       return `<label>${label}<span class="volume-field">
-        <input data-setting="${setting}" type="range" min="0" max="1" step="0.01"
-          value="${settings[setting]}" style="--volume: ${percent}%">
+        <input data-setting="${setting}" type="range" min="${min}" max="${max}" step="${step}"
+          value="${settings[setting]}" style="--volume: ${fill}%" aria-valuetext="${percent}%">
         <span aria-hidden="true">${percent}%</span>
       </span></label>`;
     };
@@ -583,9 +588,10 @@ export class UI {
       <header class="menu-heading">${portrait('cat')}<h2 id="pause-title">${text.paused}</h2></header>
       <div class="fields">
         <label>${text.music} <input data-setting="music" type="checkbox" ${settings.music ? 'checked' : ''}></label>
-        ${volumeField(text.volume, 'volume')}
+        ${rangeField(text.volume, 'volume')}
         <label>${text.effects} <input data-setting="effects" type="checkbox" ${settings.effects ? 'checked' : ''}></label>
-        ${volumeField(text.fxVolume, 'fxVolume')}
+        ${rangeField(text.fxVolume, 'fxVolume')}
+        ${rangeField(text.sensitivity, 'sensitivity')}
         <div class="quality-field" role="radiogroup" aria-labelledby="quality-label">
           <span id="quality-label">${text.quality}</span>
           <div class="quality-options">${(['low', 'medium', 'high'] as const).map(value =>
@@ -604,7 +610,9 @@ export class UI {
         const value = element.type === 'checkbox' ? element.checked : element.type === 'radio' ? element.value : element.valueAsNumber;
         if (typeof value === 'number') {
           const percent = Math.round(value * 100) + '%';
-          element.style.setProperty('--volume', percent);
+          const fill = (value - Number(element.min)) / (Number(element.max) - Number(element.min));
+          element.style.setProperty('--volume', fill * 100 + '%');
+          element.setAttribute('aria-valuetext', percent);
           element.nextElementSibling!.textContent = percent;
         }
         this.setting(key, value);

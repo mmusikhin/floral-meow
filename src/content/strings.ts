@@ -7,6 +7,7 @@ export const text = {
   cancel: 'Cancel', accept: 'Accept quest', deliver: 'Give flowers', continue: 'Continue',
   close: 'Close', volume: 'Music volume', effects: 'Sound effects', fxVolume: 'Effects volume',
   quality: 'Graphics quality', low: 'Low', medium: 'Medium', high: 'High',
+  sensitivity: 'Mouse sensitivity',
   move: 'Move', sprint: 'Sprint', jump: 'Jump', interact: 'Interact',
   speak: (name: string) => 'Meet ' + name, return: (name: string) => 'Return to ' + name,
   pipUnlocked: 'Pip is farther along this bank', hazelUnlocked: 'Follow the trail to meet Hazel', checkpoint: 'Resting spot saved',

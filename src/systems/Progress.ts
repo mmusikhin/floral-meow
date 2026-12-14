@@ -7,11 +7,11 @@ import type { FishCatch, FishId } from '../content/fish';
 import { accessoryChoices, rewardGroups } from '../content/equipment';
 import type { Accessory, Equipment, Rewards } from '../content/equipment';
 import type { Flower, FlowerKind, Quest } from '../content/types';
-import { profiles } from '../game/GameConfig';
+import { mouseSensitivity, profiles } from '../game/GameConfig';
 import type { Quality } from '../game/GameConfig';
 
 export interface Settings {
-  music: boolean; volume: number; effects: boolean; fxVolume: number; quality: Quality;
+  music: boolean; volume: number; effects: boolean; fxVolume: number; quality: Quality; sensitivity: number;
 }
 export interface Progress {
   active: string | null; completed: string[]; collected: string[];
@@ -19,7 +19,7 @@ export interface Progress {
   expedition: 'sealed' | 'trapped' | 'escaped'; accessory: Accessory | null; kitClaimed: boolean; fish: FishCatch[];
   achievements: Achievement[]; failedRuns: CleanRun[];
 }
-export const defaultSettings: Settings = { music: true, volume: 0.5, effects: true, fxVolume: 0.5, quality: 'high' };
+export const defaultSettings: Settings = { music: true, volume: 0.5, effects: true, fxVolume: 0.5, quality: 'high', sensitivity: 1 };
 export const fresh = (): Progress => ({
   active: null, completed: [], collected: [], inventory: { blue: 0, yellow: 0, pink: 0 }, checkpoint: start.id, rewards: [null, null], expedition: 'sealed', accessory: null, kitClaimed: false, fish: [],
   achievements: [], failedRuns: [],
@@ -161,8 +161,8 @@ export const SAVE_VERSION = 8;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const records = (value: unknown): value is string[] => Array.isArray(value)
   && value.every(entry => typeof entry === 'string') && new Set(value).size === value.length;
-const bounded = (value: unknown, fallback: number) => typeof value === 'number' && Number.isFinite(value)
-  ? Math.max(0, Math.min(1, value)) : fallback;
+const bounded = (value: unknown, fallback: number, min = 0, max = 1) => typeof value === 'number' && Number.isFinite(value)
+  ? Math.max(min, Math.min(max, value)) : fallback;
 
 function validateProgress(value: unknown, version = 3): Progress | undefined {
   if (!object(value) || !records(value.completed) || !records(value.collected) || !object(value.inventory)
@@ -292,6 +292,7 @@ export function decodeSave(raw: string | null) {
         effects: typeof settings.effects === 'boolean' ? settings.effects : defaultSettings.effects,
         volume: bounded(settings.volume, defaultSettings.volume),
         fxVolume: bounded(settings.fxVolume, defaultSettings.fxVolume),
+        sensitivity: bounded(settings.sensitivity, defaultSettings.sensitivity, mouseSensitivity.min, mouseSensitivity.max),
         quality: typeof settings.quality === 'string' && Object.hasOwn(profiles, settings.quality)
           ? settings.quality as Quality : defaultSettings.quality,
       };

@@ -29,9 +29,10 @@ export class OrbitCamera {
 
   get avatarVisible() { return this.currentDistance > 1.18; }
 
-  input(dx: number, dy: number, zoom: number) {
-    this.yaw += dx * config.sensitivity;
-    this.pitch = MathUtils.clamp(this.pitch + dy * config.sensitivity, config.minPitch, config.maxPitch);
+  input(dx: number, dy: number, zoom: number, sensitivity = 1) {
+    const scale = config.sensitivity * sensitivity;
+    this.yaw += dx * scale;
+    this.pitch = MathUtils.clamp(this.pitch + dy * scale, config.minPitch, config.maxPitch);
     this.distance = MathUtils.clamp(this.distance + zoom * 0.53, config.near, config.far);
   }
   reset(point: Vector3, facing: number, pitch = config.pitch) {

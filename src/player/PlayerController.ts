@@ -201,6 +201,17 @@ export class PlayerController {
       const edge = normal.y > 0.05 && this.physics.needsEdgeFooting(collider);
       const supported = edge && !barrier && !risingOntoLedge && this.physics.edgeFooting(collider,
         this.position.x + result.x, feet, this.position.z + result.z);
+      // Brake on the last supported point. Neither residual speed nor the rounded
+      // capsule's downhill response should carry an idle player over the lip.
+      if (edge && !barrier && wasGrounded && !x && !z && !sinking && !this.mountShifting
+        && (!supported || normal.y < flatNormalY)
+        && this.physics.edgeFooting(collider, this.position.x, this.position.y - this.height, this.position.z)) {
+        result.set(0, 0, 0);
+        this.velocity.x = this.velocity.z = 0;
+        rimSupport = collider;
+        floorContact = true;
+        break;
+      }
       if (supported) rimSupport = collider;
       if (edge && !supported && !barrier && this.airborneJump && this.velocity.y <= 0
         && this.desired.x * normal.x + this.desired.z * normal.z < -0.009
@@ -271,8 +282,8 @@ export class PlayerController {
       this.velocity.z = result.z / dt;
     }
     if (grounded) {
-      // Static friction keeps a resting frog from creeping off a supported bevel.
-      if (mounted && wasGrounded && !x && !z && !this.mountShifting && result.lengthSq() < 0.000009) {
+      // Suppress tiny contact corrections on supported bevels.
+      if ((mounted || rimSupport) && wasGrounded && !x && !z && !this.mountShifting && result.lengthSq() < 0.000009) {
         result.set(0, 0, 0);
         this.velocity.x = this.velocity.z = 0;
       }
