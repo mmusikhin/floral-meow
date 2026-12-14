@@ -35,6 +35,8 @@ The revised effects bank uses these CC0 recordings in `assets/audio-source/`.
 | [reel.wav by j1987](https://freesound.org/people/j1987/sounds/95564/) | fishing-reel.wav | Line retrieval, 14.610–15.390 seconds with short fades |
 | [75 CC0 breaking / falling / hit sfx by rubberduck](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | wood-hit.wav | `bfh1_wood_hit_03.ogg` for `strike` on contact, separate from the swing |
 | [Water, Splash and Slime by rubberduck](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | fish-splash.wav | Splash 02 on a successful hook |
+| [Level up, power up, Coin get by WobbleBoxx](https://opengameart.org/content/level-up-power-up-coin-get-13-sounds) | gift-bells.wav | `Rise06.aif` (04 «Золотые колокольчики») for `reward` when claiming a gift |
+| [85 Short music jingles by Kenney](https://opengameart.org/content/85-short-music-jingles) | catch-jingle.wav | `jingles_STEEL15.ogg` (08 «Солнечный улов») for `catchFish` when showing the catch |
 
 Ground travel drives both the paw animation and the audio cadence. Running raises playback rate and gain. Takeoff and landing use the material at each contact, including wood from the original bank. A push-off within 95 ms of the previous contact shares its sound. Each jump also triggers a 156 ms air swish at takeoff, including frog and pogo jumps.
 
@@ -45,10 +47,9 @@ The recordings below were supplied for Floral Meow. The CC0 designation above do
 | Click.wav | click.wav | `ui` on control activation, including Resume, Close, dialogue replies and keyboard dismissals |
 | Hint_Light.mp3 | hint-light.mp3 | `hint` on entering a control with a pointer |
 | email-notification-inbox-click.wav | quest-notification.wav | `quest` on acceptance and `bouquet` on the last required flower use one clip with separate levels |
-| Ting_Coins.wav | ting-coins.wav | `reward` when claiming a gift, with the first 60 ms of silence removed |
 | Meow.mp3 | meow.mp3 | `meow` on drowning, being eaten, falling out of the world or dropping from the summit. The summit uses a single softer playback at original speed, delayed by 650 ms only when the floor breaks. Petting the kitten in the main menu uses two thirds of the normal defeat volume. |
 | Preparation_Atack.mp3 | preparation.mp3 | `warning` when a snapflower winds up |
 | Teeth_Chattering.mp3 | teeth.mp3 | `snap` on a miss and `shield` on a block share a clip |
 | Сrunch.mp3 | crunch.mp3 | `bite` and `caveBite` share a clip when the kitten is caught |
 
-The catch reward remains a separate synthesized cue. Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank, its time index and its content hash. The game appends this hash to the bank URL so cached audio stays in sync with the offsets. Production builds load the checked-in audio files directly.
+Run `python assets/audio-source/render_foley.py` with FFmpeg on PATH to regenerate the bank, its time index and its content hash. The game appends this hash to the bank URL so cached audio stays in sync with the offsets. Production builds load the checked-in audio files directly.

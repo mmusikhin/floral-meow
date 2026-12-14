@@ -161,7 +161,7 @@ export class UI {
       controlSound('meow');
       this.floatHeart(kitten);
     };
-    brand.onclick = () => this.pulse(brand.querySelector('img')!, 1.045);
+    brand.onclick = () => this.pulse(brand.querySelector('img')!, 0.95);
     root.addEventListener('pointermove', event => {
       if (this.start.hidden || this.start.inert || this.reducedMotion.matches || event.pointerType === 'touch') return;
       const yaw = (event.clientX / innerWidth - 0.5) * 9;

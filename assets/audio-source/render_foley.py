@@ -3,7 +3,7 @@
 import argparse
 from array import array
 from hashlib import sha256
-from math import exp, sin, tau
+from math import exp, tau
 from pathlib import Path
 from subprocess import check_output, run
 from tempfile import TemporaryDirectory
@@ -20,15 +20,6 @@ def samples(seconds):
 
 def envelope(t, length, attack, decay):
     return min(1, t / attack, max(0, (length - t) / 0.018)) * exp(-t / decay)
-
-
-def tone(length, start, end, gain=1, attack=0.009, decay=0.07):
-    result = []
-    for frame in range(samples(length)):
-        t = frame / RATE
-        phase = tau * t * (start + (end - start) * t / (2 * length))
-        result.append(gain * sin(phase) * envelope(t, length, attack, decay))
-    return result
 
 
 def lowpass(signal, cutoff):
@@ -92,7 +83,7 @@ def build(ffmpeg):
         'meow': (0.46, [read_recording(ffmpeg, 'meow.mp3')[samples(0.09):samples(1.02)]]),
         'gather': (0.35, [read_recording(ffmpeg, 'flower-pick.wav')]),
         'quest': (0.38, [read_recording(ffmpeg, 'quest-notification.wav')]),
-        'reward': (0.46, [read_recording(ffmpeg, 'ting-coins.wav')[samples(0.06):]]),
+        'reward': (0.40, [read_recording(ffmpeg, 'gift-bells.wav')]),
         # Each pair in the recording contains two contacts. Cut before the next rustle.
         'turf': (0.28, [paw_step(grass, start, length)
                         for start, length in [(0.255, 0.190), (0.566, 0.148), (1.213, 0.175), (1.465, 0.165),
@@ -108,9 +99,7 @@ def build(ffmpeg):
         'caveLunge': (0.39, [layer(len(growl) / RATE, (0, growl), (0.026, air))]),
         'reel': (0.26, [lowpass(read_recording(ffmpeg, 'fishing-reel.wav'), 4400)]),
         'catchSplash': (0.40, [read_recording(ffmpeg, 'fish-splash.wav')[:samples(0.57)]]),
-        'catchFish': (0.25, [layer(0.56, (0, tone(0.33, 392, 391, 0.65, 0.019, 0.11)),
-                                  (0.082, tone(0.39, 494, 492, 0.59, 0.020, 0.15)),
-                                  (0.165, tone(0.38, 587, 587, 0.50, 0.021, 0.14)))]),
+        'catchFish': (0.34, [read_recording(ffmpeg, 'catch-jingle.wav')]),
     }
 
     bank = array('h', [0] * samples(0.08))
