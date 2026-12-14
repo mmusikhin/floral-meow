@@ -275,7 +275,8 @@ test('switches menu and game music and continues saved progress from the main me
   await expect(page.locator('.kitten-heart')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => window.playedEffects.map(e => e.offset))).toContain(foleyClips.meow![0][0]);
   await expect(page.locator('.kitten-heart')).toHaveCount(0);
-  await page.locator('.brand img').click();
+  await expect(page.locator('.brand img')).toHaveCount(0);
+  await page.locator('.wordmark').click();
   await page.evaluate(() => { window.playedEffects = []; });
   await page.mouse.move(775, 300);
   expect(await page.evaluate(() => window.playedEffects.map(e => e.offset))).not.toContain(foleyClips.hint![0][0]);

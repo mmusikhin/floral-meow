@@ -64,10 +64,10 @@ button, input, select { font: inherit; }
 button { cursor: pointer; }
 @media (any-pointer: fine) {
   #game { cursor: url('../art/cursor-paw.svg') 16 4, auto; }
-  #game :is(button:enabled,input:enabled,label:has(input:enabled),.brand img) {
+  #game :is(button:enabled,input:enabled,label:has(input:enabled),.wordmark) {
     cursor: url('../art/cursor-point.svg') 16 4, pointer;
   }
-  #game :is(button:enabled,input:enabled,label:has(input:enabled),.brand img):active {
+  #game :is(button:enabled,input:enabled,label:has(input:enabled),.wordmark):active {
     cursor: url('../art/cursor-press.svg') 16 4, pointer;
   }
   #game button:disabled { cursor: not-allowed; }
@@ -138,10 +138,15 @@ kbd {
 #start[inert], #hud[inert] { opacity: 0; }
 #start, #hud { transition: opacity 125ms var(--lift); }
 .brand { display: grid; place-items: center; user-select: none; transition: transform 230ms var(--lift); }
-.brand img, .start-actions button { pointer-events: auto; }
-.brand img {
-  display: block; width: 100%; height: auto; margin-block: -10% -3%;
+.wordmark, .start-actions button { pointer-events: auto; }
+.wordmark {
+  display: block; width: 100%; margin-block: -10% -3%;
   filter: drop-shadow(0 6px 6px #19322559); transform-origin: 48% 80%; animation: settle 480ms var(--spring);
+}
+/* Keep the artwork out of image hover tools while the logo still receives clicks. */
+.wordmark::before {
+  content: ''; display: block; aspect-ratio: 900 / 768; pointer-events: none;
+  background: url('../art/floral-meow.webp') center / contain no-repeat;
 }
 .start-actions { display: grid; gap: 14px; width: clamp(210px, 54%, 286px); margin-inline: auto; }
 .start-actions button { min-height: 52px; font-size: clamp(18px, 1.52vw, 22px); letter-spacing: -.025em; }
@@ -186,7 +191,7 @@ kbd {
   .start-actions button { font-size: 16px; min-height: 42px; padding: 6px 14px; }
 }
 @media (max-height: 340px) {
-  .brand img { width: min(100%, 62vh); }
+  .wordmark { width: min(100%, 62vh); }
 }
 @media (prefers-reduced-motion: reduce) {
   .brand { transform: none !important; }

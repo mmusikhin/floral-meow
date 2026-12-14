@@ -17,7 +17,6 @@ type Modal = 'none' | 'dialogue' | 'pause' | 'confirm' | 'book' | 'reward' | 'ca
 const actions = ['continueGame', 'mainMenu', 'music', 'book', 'pause', 'resume', 'newGame', 'cancel', 'reset', 'close'] as const;
 const menuVideo = new URL('../art/menu-fishing.webm', import.meta.url).href;
 const menuPoster = new URL('../art/menu-fishing.webp', import.meta.url).href;
-const wordmark = new URL('../art/floral-meow.webp', import.meta.url).href;
 const silhouettes = new Map<string, string>();
 function fishSilhouette(entry: Fish) {
   const cached = silhouettes.get(entry.id);
@@ -141,7 +140,7 @@ export class UI {
         </div>
       </div>
       <div id="start">
-        <h1 class="brand"><img src="${wordmark}" width="900" height="768" draggable="false" alt="${TITLE}"></h1>
+        <h1 class="brand" aria-label="${TITLE}"><span class="wordmark" aria-hidden="true"></span></h1>
         <div class="start-actions">
           <button class="primary" data-action="continueGame" type="button" hidden disabled>${text.continue}</button>
           <button class="primary" data-action="newGame" type="button">${text.newGame}</button>
@@ -161,7 +160,7 @@ export class UI {
       controlSound('meow');
       this.floatHeart(kitten);
     };
-    const logo = get('.brand img');
+    const logo = get('.wordmark');
     let press: Animation | undefined;
     brand.onclick = () => {
       if (this.reducedMotion.matches || press?.playState === 'running') return;
