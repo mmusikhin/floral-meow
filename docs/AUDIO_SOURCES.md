@@ -20,7 +20,7 @@ The sound bank also contains level-matched edits of the project’s supplied swo
 
 Level-match short cues over the loudest 100 ms using a perceptual filter and control their peaks before encoding. In-game volume sliders control music and effects independently.
 
-Edit `src/content/audioMix.ts` to set the gain of each of the five music themes, three ambience loops and individual effects. The sound-bank clips use short fades at their boundaries and a high-shelf cut to soften sharp high frequencies. The original quest chime in `effects.mp3` is now the hand-in sound (`turnIn`).
+Edit `src/content/audioMix.ts` to set the shared gain of each of the five music themes, three ambience loops and individual effects. Local overrides in the optional, Git-ignored `src/content/audioMix.local.ini` are bundled by Vite as described in the [README](../README.md#настройка-звука). The sound-bank clips use short fades at their boundaries and a high-shelf cut to soften sharp high frequencies. The original quest chime in `effects.mp3` is now the hand-in sound (`turnIn`).
 
 The revised effects bank uses these CC0 recordings in `assets/audio-source/`.
 

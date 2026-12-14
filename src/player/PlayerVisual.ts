@@ -104,7 +104,7 @@ export class PlayerVisual {
   private readonly tail = joint(this.model, 'tail', 0, 0.4, -0.13);
   private readonly headphones = joint(this.head, 'headphones');
   private readonly shades = joint(this.head, 'sunglasses');
-  private readonly bow = joint(this.head, 'ribbon-bow', 0.339, 0.317, 0.245);
+  private readonly bow = joint(this.head, 'ribbon-bow', 0.278, 0.287, 0.256);
   private readonly paws: Group[] = [];
   private readonly landingTorso: Mesh[];
   private readonly landingHead: Mesh[];
@@ -193,14 +193,15 @@ export class PlayerVisual {
       const arm = new CatmullRomCurve3([hinge, temple, new Vector3(side * 0.472, -0.037, -0.041)]);
       this.shades.add(new Mesh(new TubeGeometry(arm, 8, 0.018, 6, false), paint(frameColor)));
       part(this.bow, 'ball', 0xd98c9e, side * 0.085, 0.009, 0, 0.092, 0.067, 0.046).rotation.z = side * 0.39;
-      part(this.bow, 'leaf', 0xb66c86, side * 0.046, -0.075, -0.012, 0.036, 0.077, 0.028).rotation.z = side * 0.41;
+      part(this.bow, 'leaf', 0xb66c86, side * 0.046, -0.075, 0, 0.036, 0.077, 0.028).rotation.z = side * 0.41;
     }
     const bridge = new CatmullRomCurve3([
       new Vector3(-0.055, -0.028, 0.477), new Vector3(0, -0.017, 0.483), new Vector3(0.055, -0.028, 0.477),
     ]);
     this.shades.add(new Mesh(new TubeGeometry(bridge, 12, 0.020, 8, false), paint(frameColor)));
     part(this.bow, 'ball', 0xf0acb8, 0, 0, 0.03, 0.049, 0.052, 0.037);
-    this.bow.rotation.z = -0.13;
+    // Follow the slope of the forehead while keeping the two loops level.
+    this.bow.rotation.set(-0.58, 0.51, 0, 'YXZ');
     bake(this.bow); bake(this.shades);
     this.bow.visible = this.shades.visible = false;
     branch(this.flower, 0x668849, new Vector3(0, -0.12, 0), new Vector3(-0.12, 0.43, 0.07), 0.024);

@@ -5,3 +5,4 @@ playwright-report/
 .env*
 *.log
 .opengame/
+src/content/audioMix.local.ini

@@ -276,6 +276,11 @@ test('switches menu and game music and continues saved progress from the main me
   await expect.poll(() => page.evaluate(() => window.playedEffects.map(e => e.offset))).toContain(foleyClips.meow![0][0]);
   await expect(page.locator('.kitten-heart')).toHaveCount(0);
   await page.locator('.brand img').click();
+  await page.evaluate(() => { window.playedEffects = []; });
+  await page.mouse.move(775, 300);
+  expect(await page.evaluate(() => window.playedEffects.map(e => e.offset))).not.toContain(foleyClips.hint![0][0]);
+  await newGame.hover();
+  await expect.poll(() => page.evaluate(() => window.playedEffects.map(e => e.offset))).toContain(foleyClips.hint![0][0]);
   await expectTheme(page, 'main-menu');
   await begin(page);
   await expect(backdrop).toBeHidden();

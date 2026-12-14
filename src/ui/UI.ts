@@ -161,7 +161,16 @@ export class UI {
       controlSound('meow');
       this.floatHeart(kitten);
     };
-    brand.onclick = () => this.pulse(brand.querySelector('img')!, 0.95);
+    const logo = get('.brand img');
+    let press: Animation | undefined;
+    brand.onclick = () => {
+      if (this.reducedMotion.matches || press?.playState === 'running') return;
+      press = logo.animate([
+        { transform: 'scale(1)', easing: 'ease-in-out' },
+        { transform: 'scale(.975)', offset: 0.42, easing: 'ease-in-out' },
+        { transform: 'scale(1)' },
+      ], 360);
+    };
     root.addEventListener('pointermove', event => {
       if (this.start.hidden || this.start.inert || this.reducedMotion.matches || event.pointerType === 'touch') return;
       const yaw = (event.clientX / innerWidth - 0.5) * 9;
@@ -191,7 +200,7 @@ export class UI {
     root.addEventListener('pointerover', event => {
       if (event.pointerType === 'touch' || event.buttons) return;
       const target = hoverTarget(event.target);
-      if (target && target !== hoverTarget(event.relatedTarget)) controlSound('hint');
+      if (target && target !== kitten && target !== hoverTarget(event.relatedTarget)) controlSound('hint');
     }, { capture: true });
     root.addEventListener('click', event => {
       if (event.target instanceof Element && event.target.closest('button:enabled:not(#pet-kitten), input:enabled')) controlSound('ui');
@@ -254,10 +263,10 @@ export class UI {
     this.continueButton.disabled = !canContinue;
     this.newGameButton.className = canContinue ? 'ghost' : 'primary';
   }
-  private pulse(element: Element, scale = 1.13) {
+  private pulse(element: Element) {
     if (this.reducedMotion.matches) return;
     for (const animation of element.getAnimations()) animation.cancel();
-    element.animate([{ scale: '1' }, { scale: String(scale), offset: 0.38 }, { scale: '1' }], {
+    element.animate([{ scale: '1' }, { scale: '1.13', offset: 0.38 }, { scale: '1' }], {
       duration: 230, easing: 'ease-out',
     });
   }
