@@ -91,6 +91,7 @@
   min-height: 46px; font-weight: 800; border-top: 1px solid #e6d4ad;
 }
 .fields label:has(input[type="range"]) { color: #4c6151; min-height: 35px; border: none; margin-bottom: 6px; font-size: 15px; }
+.fields label:has(input[data-setting="sensitivity"]) { border-top: 1px solid #e6d4ad; padding-top: 6px; }
 .fields label:has(input[type="checkbox"]) { cursor: pointer; }
 .fields input { margin: 0; cursor: pointer; }
 .fields input[type="checkbox"] {
