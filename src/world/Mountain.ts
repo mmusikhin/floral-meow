@@ -16,7 +16,10 @@ type Ring = { outline: ReturnType<typeof terraceOutline>; y: number };
 
 const stone = new Color(0xc0a895), slate = new Color(0x9194a2), seam = new Color(0x857a86);
 const moss = new Color(0x91aa78), bareTop = new Color(0xe4cba9);
-const summitTint = 0xd0bb97;
+const summitSurface = new MeshLambertMaterial({ color: 0xd0bb97, map: surfaces.stone, flatShading: true });
+const summitY = summit.elevation + 0.009;
+const fractureStart = 0.055;
+const summitUV = ([x, z]: Point) => [(x + summit.elevation * 0.48) * 0.22, (z + summit.elevation * 0.87) * 0.22];
 
 function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, camera: Group) {
   const positions: number[] = [], colors: number[] = [], uv: number[] = [], faces: number[] = [];
@@ -257,20 +260,26 @@ function mountainSkin(tiers: Ring[], shelves: Ring[][], physics: PhysicsWorld, c
 
 function summitFloor(root: Group) {
   const outline = terraceOutline(summit);
+  const count = outline.length;
+  const vertices = [...outline, ...terraceOutline(summit, false, summitHole)];
   const geometry = new BufferGeometry();
-  const points = outline.flatMap(([x, z]) => [x, summit.elevation + 0.009, z]);
+  const points = vertices.flatMap(([x, z]) => [x, summitY, z]);
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
-  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(outline.flatMap(([x, z]) => [
-    (x + summit.elevation * 0.48) * 0.22, (z + summit.elevation * 0.87) * 0.22,
-  ])), 2));
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(vertices.flatMap(summitUV)), 2));
   const faces: number[] = [];
-  for (let i = 1; i < outline.length - 1; i++) faces.push(0, i + 1, i);
+  // Keep the rim in the same draw call when the centre breaks into moving slabs.
+  for (let i = 0; i < count; i++) {
+    const next = (i + 1) % count;
+    faces.push(i, count + i, next, next, count + i, count + next);
+  }
+  const rimCount = faces.length;
+  for (let i = 1; i < count - 1; i++) faces.push(count, count + i + 1, count + i);
   geometry.setIndex(faces);
   geometry.computeVertexNormals();
-  const surface = new Mesh(geometry, new MeshLambertMaterial({ color: summitTint, map: surfaces.stone }));
-  surface.name = 'intact-summit';
+  const surface = new Mesh(geometry, summitSurface);
+  surface.name = 'summit-floor';
   root.add(surface);
-  return surface;
+  return (intact: boolean) => geometry.setDrawRange(0, intact ? faces.length : rimCount);
 }
 
 function mountainShaft(root: Group) {
@@ -317,7 +326,7 @@ function portalRockCollider(physics: PhysicsWorld, mesh: Mesh) {
 
 function summitDebris(root: Group) {
   const [sx, sz] = summit.at;
-  const lid = joint(root, 'summit-cap', sx, summit.elevation + 0.012, sz);
+  const lid = joint(root, 'summit-cap', sx, summitY, sz);
   const rim = terraceOutline(summit, false, summitHole);
   const split: Point = [sx - 0.34, sz + 0.24];
   const seam = rim.map(([x, z], i): Point => {
@@ -342,18 +351,17 @@ function summitDebris(root: Group) {
       const next = (n + 1) % count;
       faces.push(n, next, count + n, next, count + next, count + n);
     }
-    const uv = corners.flatMap(([px, pz]) => [(px + summit.elevation * 0.48) * 0.22, (pz + summit.elevation * 0.87) * 0.22]);
+    const uv = corners.flatMap(summitUV);
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([...top, ...bottom]), 3));
     geometry.setAttribute('uv', new BufferAttribute(new Float32Array([...uv, ...uv]), 2));
     geometry.setIndex(faces);
     geometry.computeVertexNormals();
-    const tone = new Color(summitTint).lerp(stone, (i % 4) * 0.033);
-    const surface = new MeshLambertMaterial({ color: tone, map: surfaces.stone, flatShading: true });
+    const surface = summitSurface.clone();
     chip.add(new Mesh(geometry, surface));
     // The core gives way first. Fragments at the lip hang on briefly, then tip inward.
     const delay = (i * 11 % 13) / 12;
     const breaksAt = summitDropAt + (i % 2 ? delay * 0.18 : -0.12 + delay * 0.10);
-    return { chip, x, z, surface, tone, breaksAt };
+    return { chip, x, z, surface, breaksAt };
   });
   const shape = new IcosahedronGeometry(1, 0);
   const rubble = new InstancedMesh(shape, new MeshLambertMaterial({ color: 0x9a907a, flatShading: true }), 26);
@@ -365,11 +373,11 @@ function summitDebris(root: Group) {
   const body = new Object3D();
 
   return (time: number | null) => {
-    lid.visible = time !== null && time >= 0.055;
+    lid.visible = time !== null && time >= fractureStart;
     rubble.visible = dust.visible = time !== null && time >= 0.18 && time < 1.6;
     if (time === null) return;
-    for (const [i, { chip, x, z, surface, tone, breaksAt }] of fragments.entries()) {
-      const split = MathUtils.smoothstep(time, 0.055 + i % 5 * 0.021, breaksAt);
+    for (const [i, { chip, x, z, surface, breaksAt }] of fragments.entries()) {
+      const split = MathUtils.smoothstep(time, fractureStart + i % 5 * 0.021, breaksAt);
       const drop = Math.max(0, time - breaksAt);
       const depth = drop * ((i % 2 ? 0.8 : 2.3) + drop * (8.3 + i % 4 * 0.46));
       const drift = 1 + split * 0.025 - drop * (i % 2 ? 0.36 : 0.06);
@@ -377,7 +385,7 @@ function summitDebris(root: Group) {
       chip.scale.setScalar(1 - split * (0.045 + i % 3 * 0.025));
       chip.position.set(x * drift, Math.sin(time * 52 + i * 1.7) * split * 0.024 - depth, z * drift);
       chip.rotation.set(-z * tilt, drop * (i % 2 ? 1 : -1) * 0.62, x * tilt);
-      surface.color.copy(tone).multiplyScalar(1 - 0.96 * MathUtils.smoothstep(depth, 0, 4.5));
+      surface.color.copy(summitSurface.color).multiplyScalar(1 - 0.96 * MathUtils.smoothstep(depth, 0, 4.5));
     }
     if (!rubble.visible) return;
     for (let i = 0; i < rubble.count; i++) {
@@ -481,7 +489,7 @@ export function cedarPeak(root: Group, physics: PhysicsWorld, excluded: Vegetati
     }
   }
   bake(trim, true);
-  const intact = summitFloor(group);
+  const updateFloor = summitFloor(group);
   const shaft = mountainShaft(group);
   const updateDebris = summitDebris(group);
   const hatch = physics.box(summit.at[0], summit.elevation - 0.12, summit.at[1], 4.55, 0.24, 4.5);
@@ -510,7 +518,7 @@ export function cedarPeak(root: Group, physics: PhysicsWorld, excluded: Vegetati
       entrance.visible = open;
       seal.visible = !open;
       physics.setColliderEnabled(sealCollider, !open);
-      intact.visible = !open || collapse !== null && collapse < 0.055;
+      updateFloor(!open || collapse !== null && collapse < fractureStart);
       shaft.visible = open;
       updateDebris(collapse);
     },

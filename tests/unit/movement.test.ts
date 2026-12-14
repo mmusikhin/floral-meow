@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Box3, BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { Box3, BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Raycaster, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PhysicsWorld } from '../../src/core/PhysicsWorld';
 import { OrbitCamera } from '../../src/player/OrbitCamera';
@@ -1344,6 +1344,35 @@ describe('world collision and platforming', () => {
       expect(approach(1.76)).toBeGreaterThan(-0.85);
       expect(approach(0)).toBeLessThan(-1.2);
       expect(player.grounded).toBe(true);
+    } finally { world.setCave(false, false); }
+  });
+
+  it('preserves the stone pattern on both the rim and the slabs as the summit fractures', () => {
+    const floor = world.scene.getObjectByName('summit-floor')!;
+    const slabs = world.scene.getObjectByName('summit-cap')!;
+    const sample = (offset: number) => {
+      const origin = new Vector3(summit.at[0] + offset, summit.elevation + 1, summit.at[1] + 0.17);
+      return new Raycaster(origin, new Vector3(0, -1, 0)).intersectObjects(slabs.visible ? [floor, slabs] : [floor], true)[0];
+    };
+    try {
+      world.setCave(false, false);
+      world.scene.updateMatrixWorld(true);
+      const centre = sample(0.35), rim = sample(3.2);
+      expect(centre.object).toBe(floor);
+      expect(rim.object).toBe(floor);
+      world.setCave(false, true);
+      world.update(STEP, 0.06, 0.06);
+      world.scene.updateMatrixWorld(true);
+      const fragment = sample(0.35);
+      expect(fragment.object).not.toBe(floor);
+      expect(fragment.uv!.distanceTo(centre.uv!)).toBeLessThan(0.0001);
+      const original = (floor as Mesh).material as MeshLambertMaterial;
+      const material = (fragment.object as Mesh).material as MeshLambertMaterial;
+      expect(material.map).toBe(original.map);
+      expect(material.color.equals(original.color)).toBe(true);
+      world.setCave(false, true);
+      expect(sample(0.35)).toBeUndefined();
+      expect(sample(3.2).uv!.distanceTo(rim.uv!)).toBeLessThan(0.0001);
     } finally { world.setCave(false, false); }
   });
 
