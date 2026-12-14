@@ -19,7 +19,7 @@ export interface Progress {
   expedition: 'sealed' | 'trapped' | 'escaped'; accessory: Accessory | null; kitClaimed: boolean; fish: FishCatch[];
   achievements: Achievement[]; failedRuns: CleanRun[];
 }
-export const defaultSettings: Settings = { music: true, volume: 0.46, effects: true, fxVolume: 0.55, quality: 'medium' };
+export const defaultSettings: Settings = { music: true, volume: 0.5, effects: true, fxVolume: 0.5, quality: 'medium' };
 export const fresh = (): Progress => ({
   active: null, completed: [], collected: [], inventory: { blue: 0, yellow: 0, pink: 0 }, checkpoint: start.id, rewards: [null, null], expedition: 'sealed', accessory: null, kitClaimed: false, fish: [],
   achievements: [], failedRuns: [],
