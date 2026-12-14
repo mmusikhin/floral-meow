@@ -280,6 +280,7 @@ test('switches menu and game music and continues saved progress from the main me
   await page.mouse.move(775, 300);
   expect(await page.evaluate(() => window.playedEffects.map(e => e.offset))).not.toContain(foleyClips.hint![0][0]);
   await newGame.hover();
+  expect(await newGame.evaluate(button => getComputedStyle(button, '::after').content)).toBe('none');
   await expect.poll(() => page.evaluate(() => window.playedEffects.map(e => e.offset))).toContain(foleyClips.hint![0][0]);
   await expectTheme(page, 'main-menu');
   await begin(page);
@@ -1207,11 +1208,12 @@ test('serves valid local assets after malformed paths and decodes every audio-ba
       return (await context.decodeAudioData(await response.arrayBuffer())).duration;
     }, bank);
     let previousEnd = 0;
-    const { shield, caveBite, bouquet, ...unique } = foleyClips;
+    const { shield, caveBite, bouquet, catchFish, ...unique } = foleyClips;
     if (bank === 'foley') {
       expect(shield).toEqual(index.snap);
       expect(caveBite).toEqual(index.bite);
       expect(bouquet).toEqual(foleyClips.quest);
+      expect(catchFish).toEqual(foleyClips.reward);
     }
     for (const [start, length] of Object.values(bank === 'foley' ? unique : index).flat()) {
       expect(start).toBeGreaterThanOrEqual(previousEnd);

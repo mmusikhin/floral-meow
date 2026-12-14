@@ -297,7 +297,7 @@ export class Audio {
     if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || strength * volume <= 0) return;
     // Keep UI confirmations during decoding, but never replay a stale hover or a legacy gift sound.
     if (kind === 'hint' && context.state !== 'running') return;
-    if (!this.foley && (kind === 'ui' || kind === 'reward' || kind === 'quest' || kind === 'bouquet' || kind === 'meow')) {
+    if (!this.foley && (kind === 'ui' || kind === 'reward' || kind === 'catchFish' || kind === 'quest' || kind === 'bouquet' || kind === 'meow')) {
       this.pendingCues?.set(kind, strength);
       return;
     }

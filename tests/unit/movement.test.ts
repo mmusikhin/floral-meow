@@ -848,6 +848,28 @@ describe('world collision and platforming', () => {
     }
   });
 
+  it('slides past Cedar Peak rims without bouncing back and forth on the frog', () => {
+    for (const [index, angle, hold] of [[0, 0.6, 98], [1, 0.9, 29], [11, 1.6, 29]] as const) {
+      const { at: [x, z], elevation } = ledges[index];
+      const facing = Math.atan2(summit.at[0] - x, summit.at[1] - z) + angle;
+      player.teleport(x, z, facing, elevation + player.height + 0.067);
+      for (let i = 0; i < 11; i++) player.update(STEP, 0, 0, 0, false, false, 'frog');
+      expect(player.grounded).toBe(true);
+      const last = new Vector3(), delta = new Vector3();
+      for (let i = 0; i < 240; i++) {
+        const falling = !player.grounded && player.velocity.y < -0.6;
+        player.update(STEP, 0, i < hold ? 1 : 0, Math.PI - facing, i === 0, false, 'frog');
+        delta.subVectors(player.position, player.previous);
+        if (falling && !player.grounded) {
+          expect(delta.x * last.x + delta.z * last.z).toBeGreaterThan(-0.00045);
+          expect(delta.distanceTo(last)).toBeLessThan(0.11);
+        }
+        last.copy(delta);
+      }
+      expect(player.grounded).toBe(true);
+    }
+  });
+
   it('clears blocked landings between Cedar Peak ledges on the pogo stick and on foot', () => {
     const routes = [
       ['pogo', 1, -1.05, 0, 0.7], ['pogo', 1, 0, -1.08, 0.7],

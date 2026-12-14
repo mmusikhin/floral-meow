@@ -154,14 +154,8 @@ kbd {
   background: #203e36; color: #fff6db; border-color: #f5e5bb;
   box-shadow: 0 3px #163027;
 }
-.start-actions [data-action="newGame"].primary::after {
-  content: ''; position: absolute; top: 50%; right: 20px; width: 9px; height: 9px;
-  border: solid currentColor; border-width: 3px 3px 0 0; rotate: 45deg; translate: 0 -50%;
-  transition: translate 175ms var(--spring);
-}
 @media (hover: hover) {
   .start-actions .primary:enabled:hover { background-color: #ffdd8f; }
-  .start-actions [data-action="newGame"].primary:enabled:hover::after { translate: 4px -50%; }
   .start-actions .ghost:enabled:hover { background-color: var(--binding); }
 }
 #shade { background: #294955; opacity: 0; }

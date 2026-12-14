@@ -35,8 +35,7 @@ The revised effects bank uses these CC0 recordings in `assets/audio-source/`.
 | [reel.wav by j1987](https://freesound.org/people/j1987/sounds/95564/) | fishing-reel.wav | Line retrieval, 14.610–15.390 seconds with short fades |
 | [75 CC0 breaking / falling / hit sfx by rubberduck](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | wood-hit.wav | `bfh1_wood_hit_03.ogg` for `strike` on contact, separate from the swing |
 | [Water, Splash and Slime by rubberduck](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | fish-splash.wav | Splash 02 on a successful hook |
-| [Level up, power up, Coin get by WobbleBoxx](https://opengameart.org/content/level-up-power-up-coin-get-13-sounds) | gift-bells.wav | `Rise06.aif` (04 «Золотые колокольчики») for `reward` when claiming a gift |
-| [85 Short music jingles by Kenney](https://opengameart.org/content/85-short-music-jingles) | catch-jingle.wav | `jingles_STEEL15.ogg` (08 «Солнечный улов») for `catchFish` when showing the catch |
+| [Level up, power up, Coin get by WobbleBoxx](https://opengameart.org/content/level-up-power-up-coin-get-13-sounds) | gift-bells.wav | `Rise06.aif` (04 «Золотые колокольчики») for both `reward` and `catchFish`, with independent volume controls |
 
 Ground travel drives both the paw animation and the audio cadence. Running raises playback rate and gain. Takeoff and landing use the material at each contact, including wood from the original bank. A push-off within 95 ms of the previous contact shares its sound. Each jump also triggers a 156 ms air swish at takeoff, including frog and pogo jumps.
 

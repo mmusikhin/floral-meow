@@ -99,7 +99,6 @@ def build(ffmpeg):
         'caveLunge': (0.39, [layer(len(growl) / RATE, (0, growl), (0.026, air))]),
         'reel': (0.26, [lowpass(read_recording(ffmpeg, 'fishing-reel.wav'), 4400)]),
         'catchSplash': (0.40, [read_recording(ffmpeg, 'fish-splash.wav')[:samples(0.57)]]),
-        'catchFish': (0.34, [read_recording(ffmpeg, 'catch-jingle.wav')]),
     }
 
     bank = array('h', [0] * samples(0.08))
@@ -116,7 +115,7 @@ def build(ffmpeg):
                 bank.append(round(value * multiplier * ramp * 32767))
             bank.extend([0] * samples(0.080))
         names = {'snap': ('snap', 'shield'), 'bite': ('bite', 'caveBite'),
-                 'quest': ('quest', 'bouquet')}.get(cue, (cue,))
+                 'quest': ('quest', 'bouquet'), 'reward': ('reward', 'catchFish')}.get(cue, (cue,))
         for name in names:
             index.append(f"  {name}: [{', '.join(timings)}],")
 

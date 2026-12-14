@@ -8,6 +8,8 @@ import type { PhysicsWorld } from '../core/PhysicsWorld';
 export const swingDuration = 0.38;
 const groundSnap = 0.11;
 const contactGap = 0.012;
+const flatNormalY = 0.995;
+const maxSlideSpeed = config.speed * config.sprintMultiplier;
 const headCenter = 1.045;
 const frogSeat = 0.43;
 const up = new Vector3(0, 1, 0);
@@ -193,7 +195,8 @@ export class PlayerController {
       if (!collider || !contact) continue;
       const id = collider.handle, normal = contact.normal1;
       const cliff = this.physics.cliffFaces.has(id);
-      terrainContact ||= this.physics.isTerrain(collider);
+      const terrain = this.physics.isTerrain(collider);
+      terrainContact ||= terrain;
       const barrier = this.physics.isBarrier(collider);
       const edge = normal.y > 0.05 && this.physics.needsEdgeFooting(collider);
       const supported = edge && !barrier && !risingOntoLedge && this.physics.edgeFooting(collider,
@@ -212,15 +215,18 @@ export class PlayerController {
           this.slide.x += this.position.x - centre.x;
           this.slide.z += this.position.z - centre.z;
         }
-      } else if (supported || normal.y >= 0.71) floorContact = true;
+      } else if (supported || normal.y >= (mounted && terrain ? flatNormalY : 0.71)) floorContact = true;
       if (this.physics.tripHazards.has(id) && Math.abs(normal.y) < 0.65) tripHit ??= id;
     }
     const reportsGround = (recoveredFloorMotion || this.controller.computedGrounded()) && !jumped && this.velocity.y <= 0 && !sinking;
-    // Ground snap can report a nearby edge without a collision under the feet.
+    // On a bevel the rounded capsule can report a landing even as the frog
+    // slides past the edge. Verify support below the feet as for ground snap.
     const validFooting = floorContact || reportsGround && !unstableContact && !approachingTop
       && this.physics.hasFooting(this.position.x + result.x, feet, this.position.z + result.z, this.collider);
     let grounded = reportsGround && validFooting;
-    if (this.velocity.y <= 0 && unstableContact && !validFooting && result.y > this.desired.y + 0.006) {
+    // Keep the continuous slide along a cliff unless the capsule actually stalls.
+    if (this.velocity.y <= 0 && unstableContact && !validFooting && result.y > this.desired.y + 0.006
+      && (!terrainContact || result.lengthSq() < 0.000001)) {
       // Separate gently from an unsupported rim. Accumulated fall speed must not
       // turn into an extra horizontal kick when the capsule catches the edge.
       if (clearBarrier && this.slide.lengthSq() < 0.001) this.slide.set(-Math.sin(this.facing), 0, -Math.cos(this.facing));
@@ -253,16 +259,30 @@ export class PlayerController {
       grounded = this.physics.hasFooting(this.position.x + result.x,
         this.position.y + result.y - this.height, this.position.z + result.z, this.collider);
       this.fallExit.copy(result).setY(0).normalize();
-    } else {
+    } else if (!terrainContact || grounded || result.y < -0.025 || this.velocity.y >= 0) {
       this.fallExit.set(0, 0, 0);
     }
+    if (terrainContact && !grounded && this.velocity.y <= 0) {
+      // Carry the resolved slide into the next step so held input cannot push
+      // the player straight back into the same corner. Bound the kick from a long fall.
+      const sideSpeed = Math.hypot(result.x, result.z) / dt;
+      if (sideSpeed > maxSlideSpeed) result.multiplyScalar(maxSlideSpeed / sideSpeed);
+      this.velocity.x = result.x / dt;
+      this.velocity.z = result.z / dt;
+    }
     if (grounded) {
+      // Static friction keeps a resting frog from creeping off a supported bevel.
+      if (mounted && wasGrounded && !x && !z && !this.mountShifting && result.lengthSq() < 0.000009) {
+        result.set(0, 0, 0);
+        this.velocity.x = this.velocity.z = 0;
+      }
       this.airborneJump = false;
       if (!wasGrounded) this.landing = 0.18;
-    } else if (!terrainContact && this.velocity.y < 0 && result.y > this.desired.y + 0.006) {
+    } else if (this.velocity.y < 0 && result.y > this.desired.y + 0.006) {
       // Remove the vertical speed absorbed by the contact rather than storing it
       // while the player clears the rim. Preserve a small downward motion.
-      this.velocity.y = Math.max(this.velocity.y, (approachingTop ? 0 : Math.min(0, result.y) / dt) - 1.2);
+      const descent = approachingTop ? 0 : Math.min(0, result.y) / dt;
+      this.velocity.y = Math.max(this.velocity.y, descent - (terrainContact ? 1.8 : 1.2));
     }
     if (grounded || (this.velocity.y > 0 && result.y < this.desired.y * 0.55)) this.velocity.y = 0;
     this.grounded = grounded;
@@ -307,7 +327,7 @@ export class PlayerController {
     let top: number | undefined;
     for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
       const contact = this.controller.computedCollision(i, this.collision);
-      if (!contact?.collider || contact.normal1.y < 0.995) return false;
+      if (!contact?.collider || contact.normal1.y < flatNormalY) return false;
       const height = this.physics.flatGroundHeight(contact.collider);
       if (height === undefined || top !== undefined && height !== top) return false;
       top = height;
@@ -334,12 +354,16 @@ export class PlayerController {
     const hit = this.upperHit(this.slide.set(0, this.desired.y, 0), mounted, false);
     const prop = hit && this.physics.needsEdgeFooting(hit.collider) && !this.physics.isBarrier(hit.collider);
     if (!terrainContact && !prop && !(hit && this.physics.isTerrain(hit.collider))) return false;
+    // Opposing surfaces can alternate as the nearest hit. Keep the same way
+    // out of the gap while it still clears the feet, head and mount.
     if (this.fallExit.lengthSq() > 0) {
-      this.slide.copy(this.fallExit).multiplyScalar(0.042).setY(-0.04);
-      this.limitStraightMotion(this.slide, mounted, false);
-      if (this.slide.y < -0.008) {
-        this.travel.copy(this.slide);
-        return true;
+      for (const y of [-0.04, 0]) {
+        this.slide.copy(this.fallExit).multiplyScalar(0.042).setY(y);
+        this.limitStraightMotion(this.slide, mounted, false);
+        if (this.slide.lengthSq() > 0.0004) {
+          this.travel.copy(this.slide);
+          return true;
+        }
       }
     }
     const nx = hit?.normal1.x ?? 0, nz = hit?.normal1.z ?? 0;
@@ -355,7 +379,8 @@ export class PlayerController {
         const angle = outward + turn;
         const motion = this.slide.set(Math.sin(angle) * 0.042, y, Math.cos(angle) * 0.042);
         this.limitStraightMotion(motion, mounted, false);
-        const score = -motion.y * 0.45 + Math.hypot(motion.x, motion.z) * (0.85 - Math.abs(turn) * 0.075);
+        const score = -motion.y * 0.45 + Math.hypot(motion.x, motion.z) * (0.85 - Math.abs(turn) * 0.075)
+          + motion.dot(this.fallExit) * 0.35;
         if (score <= best) continue;
         best = score;
         this.separation.copy(motion);
@@ -372,9 +397,20 @@ export class PlayerController {
     for (let i = 0; i < 3; i++) {
       const hit = this.upperHit(motion, mounted, tripping);
       if (!hit) return terrainContact;
-      terrainContact ||= this.physics.isTerrain(hit.collider);
+      const terrain = this.physics.isTerrain(hit.collider);
+      terrainContact ||= terrain;
       const normal = hit.normal1;
-      const clipped = (1 - hit.time_of_impact) * motion.dot(normal);
+      const remaining = 1 - hit.time_of_impact;
+      let clipped = remaining * motion.dot(normal);
+      if (terrain && normal.y > 0 && normal.y < flatNormalY && this.velocity.y <= 0) {
+        // Pushing into the side of a shelf must not lift the rider off the floor.
+        const inward = Math.min(0, motion.x * normal.x + motion.z * normal.z);
+        const push = remaining * inward / (normal.x * normal.x + normal.z * normal.z);
+        motion.x -= normal.x * push;
+        motion.z -= normal.z * push;
+        clipped -= remaining * inward;
+      }
+      if (terrain) clipped -= 0.0002;
       motion.x -= normal.x * clipped;
       motion.y -= normal.y * clipped;
       motion.z -= normal.z * clipped;
