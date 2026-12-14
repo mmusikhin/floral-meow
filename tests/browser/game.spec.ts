@@ -253,6 +253,26 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
   expect((await state(page)).progress.active).toBe(quests[0].id);
 });
 
+test('lands beside Finch with forward held through the jump', async ({ page }) => {
+  await denyPointerLock(page);
+  await page.goto(url);
+  await begin(page);
+  const [x, z] = river.npcs[0].at;
+  const start = await moveTo(page, [x, z], 'walk', 1.7);
+  await page.keyboard.down('w');
+  try {
+    await page.keyboard.press('Space');
+    await page.waitForFunction(({ x, z, y }) => {
+      const cat = window.floralDebug.snapshot();
+      return cat.y > y + 0.4 && Math.hypot(cat.x - x, cat.z - z) < 1;
+    }, { x, z, y: start.y }, { timeout: 3000 });
+    await page.waitForFunction(y => {
+      const cat = window.floralDebug.snapshot();
+      return cat.grounded && Math.abs(cat.y - y) < 0.05;
+    }, start.y, { timeout: 3000 });
+  } finally { await page.keyboard.up('w'); }
+});
+
 test('switches menu and game music and continues saved progress from the main menu', async ({ page }) => {
   await trackMusic(page);
   await trackEffects(page);

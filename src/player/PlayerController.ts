@@ -16,7 +16,7 @@ const up = new Vector3(0, 1, 0);
 const escapeTurns = [0, 0.79, -0.79, 1.57, -1.57, 2.36, -2.36, Math.PI];
 
 type PlayerState = 'idle' | 'moving' | 'jumping' | 'falling' | 'interacting' | 'tripping' | 'drowning' | 'eaten' | 'respawning';
-type AdvancePlatforms = (dt: number, position: Vector3, feet: number, grounded: boolean, drowning: boolean) => number;
+type AdvancePlatforms = (dt: number, support: Collider | undefined, drowning: boolean) => number;
 
 export class PlayerController {
   readonly body;
@@ -175,7 +175,9 @@ export class PlayerController {
       this.desired.add(this.separation);
     } else if (!mounted) this.mountShifting = false;
     this.mounted = mounted;
-    this.moveCapsule(this.desired, wasGrounded && !sinking);
+    let support = !sinking && this.desired.y < 0
+      ? this.prepareLanding(wasGrounded && !x && !z && !this.mountShifting) : undefined;
+    this.moveCapsule(this.desired, !support && wasGrounded && !sinking);
     const result = this.travel;
     const tripping = this.fallingProne || this.state === 'tripping';
     const recoveredFloorMotion = wasGrounded && !jumped && !sinking && this.retryAlongFloor();
@@ -188,6 +190,10 @@ export class PlayerController {
     let rimSupport: Collider | undefined;
     let tripHit: number | undefined;
     const feet = this.position.y + result.y - this.height;
+    if (support && result.distanceToSquared(this.desired) > 0.000004) {
+      // Another collider may have stopped us short of the predicted landing.
+      support = this.physics.landingBelow(this.position.x + result.x, feet, this.position.z + result.z, 0.004)?.collider;
+    }
     const risingOntoLedge = !wasGrounded && !this.airborneJump && this.velocity.y <= 0 && result.y > 0.006;
     for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
       const contact = this.controller.computedCollision(i, this.collision);
@@ -199,19 +205,8 @@ export class PlayerController {
       terrainContact ||= terrain;
       const barrier = this.physics.isBarrier(collider);
       const edge = normal.y > 0.05 && this.physics.needsEdgeFooting(collider);
-      const supported = edge && !barrier && !risingOntoLedge && this.physics.edgeFooting(collider,
-        this.position.x + result.x, feet, this.position.z + result.z);
-      // Brake on the last supported point. Neither residual speed nor the rounded
-      // capsule's downhill response should carry an idle player over the lip.
-      if (edge && !barrier && wasGrounded && !x && !z && !sinking && !this.mountShifting
-        && (!supported || normal.y < flatNormalY)
-        && this.physics.edgeFooting(collider, this.position.x, this.position.y - this.height, this.position.z)) {
-        result.set(0, 0, 0);
-        this.velocity.x = this.velocity.z = 0;
-        rimSupport = collider;
-        floorContact = true;
-        break;
-      }
+      const supported = support === collider || edge && !barrier && !risingOntoLedge
+        && this.physics.edgeFooting(collider, this.position.x + result.x, feet, this.position.z + result.z);
       if (supported) rimSupport = collider;
       if (edge && !supported && !barrier && this.airborneJump && this.velocity.y <= 0
         && this.desired.x * normal.x + this.desired.z * normal.z < -0.009
@@ -232,9 +227,9 @@ export class PlayerController {
     const reportsGround = (recoveredFloorMotion || this.controller.computedGrounded()) && !jumped && this.velocity.y <= 0 && !sinking;
     // On a bevel the rounded capsule can report a landing even as the frog
     // slides past the edge. Verify support below the feet as for ground snap.
-    const validFooting = floorContact || reportsGround && !unstableContact && !approachingTop
+    const validFooting = !!support || floorContact || reportsGround && !unstableContact && !approachingTop
       && this.physics.hasFooting(this.position.x + result.x, feet, this.position.z + result.z, this.collider);
-    let grounded = reportsGround && validFooting;
+    let grounded = !!support || reportsGround && validFooting;
     // Keep the continuous slide along a cliff unless the capsule actually stalls.
     if (this.velocity.y <= 0 && unstableContact && !validFooting && result.y > this.desired.y + 0.006
       && (!terrainContact || result.lengthSq() < 0.000001)) {
@@ -258,7 +253,8 @@ export class PlayerController {
     terrainContact = this.limitUpperBody(result, mounted, tripping) || terrainContact;
     if (Math.hypot(result.x - movedX, result.y - movedY, result.z - movedZ) > 0.002) {
       const x = this.position.x + result.x, y = this.position.y + result.y - this.height, z = this.position.z + result.z;
-      grounded = !sinking && !jumped && this.velocity.y <= 0 && (this.physics.hasFooting(x, y, z, this.collider)
+      if (support) support = this.physics.landingBelow(x, y, z, 0.004)?.collider;
+      grounded = !sinking && !jumped && this.velocity.y <= 0 && (!!support || this.physics.hasFooting(x, y, z, this.collider)
         || !!rimSupport && this.physics.edgeFooting(rimSupport, x, y, z));
     }
     if (!wasGrounded && !grounded && !approachingTop && this.velocity.y <= 0 && result.y > 0.002) {
@@ -324,12 +320,28 @@ export class PlayerController {
       this.steps += travel / MathUtils.lerp(1.08, 1.20, this.runWeight);
     }
     if (this.advancePlatforms) {
-      const carried = this.advancePlatforms(dt, this.position, this.position.y - this.height, grounded, sinking);
+      const carried = this.advancePlatforms(dt, grounded ? support ?? rimSupport : undefined, sinking);
       this.position.y += carried;
       this.carriedByPlatform = carried !== 0;
     }
     this.body.setNextKinematicTranslation(this.position);
     this.physics.world.step();
+  }
+
+  private prepareLanding(braking: boolean) {
+    const { x, y, z } = this.position, feet = y - this.height;
+    const motion = this.desired;
+    let landing = this.physics.landingBelow(x + motion.x, feet, z + motion.z, -motion.y);
+    if (!landing && braking && (motion.x || motion.z)) {
+      // Releasing movement must not carry the player off the last supported point.
+      landing = this.physics.landingBelow(x, feet, z, -motion.y);
+      if (landing) {
+        motion.x = motion.z = 0;
+        this.velocity.x = this.velocity.z = 0;
+      }
+    }
+    if (landing) motion.y = landing.dy;
+    return landing?.collider;
   }
 
   private retryAlongFloor() {
@@ -363,7 +375,7 @@ export class PlayerController {
 
   private releaseBlockedFall(terrainContact: boolean, mounted: boolean) {
     const hit = this.upperHit(this.slide.set(0, this.desired.y, 0), mounted, false);
-    const prop = hit && this.physics.needsEdgeFooting(hit.collider) && !this.physics.isBarrier(hit.collider);
+    const prop = hit && this.physics.needsEdgeFooting(hit.collider);
     if (!terrainContact && !prop && !(hit && this.physics.isTerrain(hit.collider))) return false;
     // Opposing surfaces can alternate as the nearest hit. Keep the same way
     // out of the gap while it still clears the feet, head and mount.
@@ -413,8 +425,9 @@ export class PlayerController {
       const normal = hit.normal1;
       const remaining = 1 - hit.time_of_impact;
       let clipped = remaining * motion.dot(normal);
-      if (terrain && normal.y > 0 && normal.y < flatNormalY && this.velocity.y <= 0) {
-        // Pushing into the side of a shelf must not lift the rider off the floor.
+      if ((terrain || this.physics.needsEdgeFooting(hit.collider)) && normal.y > 0 && normal.y < flatNormalY && this.velocity.y <= 0) {
+        // Remove inward input separately so leaning into a shelf or an NPC's
+        // rounded head cannot turn horizontal movement into lift.
         const inward = Math.min(0, motion.x * normal.x + motion.z * normal.z);
         const push = remaining * inward / (normal.x * normal.x + normal.z * normal.z);
         motion.x -= normal.x * push;

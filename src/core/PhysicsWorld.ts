@@ -1,8 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Collider, Vector } from '@dimforge/rapier3d-compat';
-import { STEP } from '../game/GameConfig';
+import { movement, STEP } from '../game/GameConfig';
 
 const down = { x: 0, y: -1, z: 0 };
+const upright = { x: 0, y: 0, z: 0, w: 1 };
 const footSamples = [[0, 0], [0.17, 0], [-0.17, 0], [0, 0.17], [0, -0.17]] as const;
 const edgeSamples = [[0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]] as const;
 const footProbeLift = 0.06;
@@ -12,6 +13,7 @@ export class PhysicsWorld {
   readonly world = new RAPIER.World({ x: 0, y: -18, z: 0 });
   private readonly flatGround = new Map<number, number>();
   private readonly surfaceSolids = new Set<number>();
+  private readonly paws = new RAPIER.Cylinder(0.01, movement.radius / 2);
   private readonly edgeSupports = new Map<number, boolean>();
   readonly cliffFaces = new Set<number>();
   private readonly terrain = new Set<number>();
@@ -101,6 +103,17 @@ export class PhysicsWorld {
       const ray = new RAPIER.Ray(origin, { x: Math.sin(angle), y: -0.1, z: Math.cos(angle) });
       return !!this.world.castRay(ray, 1.23, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, exclude);
     });
+  }
+
+  // A flat footprint catches the lip before the capsule can turn a downward
+  // step into a sideways slide. Never promote a side face or an NPC to a floor.
+  landingBelow(x: number, feet: number, z: number, descent: number) {
+    const lift = footProbeLift + movement.skin;
+    const hit = this.world.castShape({ x, y: feet + footProbeLift + this.paws.halfHeight, z }, upright,
+      down, this.paws, 0, footProbeLength + descent, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined, undefined, undefined, c => this.surfaceSolids.has(c.handle) && !this.cliffFaces.has(c.handle));
+    if (!hit || hit.normal1.y < 0.995 || hit.time_of_impact < lift - 0.004) return;
+    return { collider: hit.collider, dy: Math.min(0, lift - hit.time_of_impact) };
   }
 
   edgeFooting(collider: Collider, x: number, feet: number, z: number) {

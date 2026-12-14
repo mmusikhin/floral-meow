@@ -13,7 +13,7 @@ import { caveCreatures, caveEntry, caveMouth, caveRoomHeight, caveX, forestOpeni
 import { Fishing, castDuration, reelDuration } from '../../src/systems/Fishing';
 import { FishingVisual } from '../../src/world/FishingVisual';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
-import { clearsCedarPeak, insideSummitOpening, ledges, mountainLaunch, summit } from '../../src/content/mountain';
+import { clearsCedarPeak, insideSummitOpening, ledges, mountainLaunch, summit, terraceOutline } from '../../src/content/mountain';
 import { nearestTarget } from '../../src/systems/Interaction';
 import { checkpoints, flowers as questFlowers, glade, gladeEntry, mountain, npcs, pipGarden, quests, river, water, worldBounds } from '../../src/content/world';
 import { cameraConfig, movement, STEP, tripDuration, tripTiming } from '../../src/game/GameConfig';
@@ -726,7 +726,7 @@ describe('world collision and platforming', () => {
     expect(world.footstepSurface(player.position, player.height, player.collider)).toBe('turf');
   });
 
-  it('falls past the lip of a stone and a raised bed without the capsule riding the edge', () => {
+  it('falls past a stone or raised bed when the entire paw footprint misses the lip', () => {
     const stone = river.obstacles.find(obstacle => obstacle.look === 'stone');
     if (stone?.look !== 'stone') throw new Error('Crossing stone missing');
     const outline = stoneOutline(stone);
@@ -737,8 +737,8 @@ describe('world collision and platforming', () => {
     const [bedX, bedZ] = pipGarden.beds[0];
     const bed: Point = [bedX + pipGarden.width / 2, bedZ];
     for (const [x, y, z] of [
-      [stone.at[0] + edge + 0.055, stone.size[1], stone.at[1]],
-      [bed[0] + 0.055, 0.34, bed[1]],
+      [stone.at[0] + edge + 0.18, stone.size[1], stone.at[1]],
+      [bed[0] + 0.18, 0.34, bed[1]],
     ]) {
       player.teleport(x, z, 0, y + player.height + 0.06);
       idle(28);
@@ -759,11 +759,11 @@ describe('world collision and platforming', () => {
     if (stone?.look !== 'stone') throw new Error('Crossing stone missing');
     const [[ax, az], [bx, bz]] = stoneOutline(stone);
     const rimX = (ax + bx) * stoneTopScale / 2, rimZ = (az + bz) * stoneTopScale / 2;
-    const distance = Math.hypot(rimX, rimZ);
+    const length = Math.hypot(bx - ax, bz - az);
     for (const gear of [null, 'frog'] as const) {
-      for (const [offset, lands] of [[0.01, true], [0.06, false]] as const) {
-        const x = stone.at[0] + rimX * (1 + offset / distance);
-        const z = stone.at[1] + rimZ * (1 + offset / distance);
+      for (const [offset, lands] of [[0.01, true], [0.06, true], [0.12, true], [0.19, false]] as const) {
+        const x = stone.at[0] + rimX + (bz - az) / length * offset;
+        const z = stone.at[1] + rimZ - (bx - ax) / length * offset;
         player.teleport(x, z, 0, player.height + stone.size[1] + 0.65);
         let landed = false;
         for (let tick = 0; tick < 42; tick++) {
@@ -781,6 +781,67 @@ describe('world collision and platforming', () => {
   });
 
   const crossing = river.obstacles.filter(entry => entry.look === 'stone');
+  it('lands a short jump with only the front paws over the lip of a stone or a mountain shelf', () => {
+    const shelf = ledges[0], inward = Math.PI + shelf.angle!;
+    for (const [target, height, dx, dz, range, hold, gear] of [
+      [crossing[0].at, crossing[0].size[1], 0, -1, 2.64, 30, null],
+      [shelf.at, shelf.elevation, Math.sin(inward), Math.cos(inward), 4.19, 41, 'frog'],
+    ] as const) {
+      const yaw = Math.atan2(dx, -dz);
+      spawn(target[0] - dx * range, target[1] - dz * range);
+      for (let tick = 0; tick < 60; tick++) {
+        player.update(STEP, 0, tick < hold ? 1 : 0, yaw, tick === 0, false, gear);
+        if (tick === 0) expect(player.state).toBe('jumping');
+        if (player.grounded) break;
+      }
+      expect(player.grounded).toBe(true);
+      expect(player.position.y - player.height).toBeCloseTo(height + movement.skin, 2);
+      // The centre is still outside the top. Landing must not pull the player onto it.
+      expect(physics.restSurface(player.position.x, height, player.position.z, player.collider) ?? -1).toBeLessThan(height - 0.05);
+      for (let tick = 0; tick < 120; tick++) {
+        player.update(STEP, 0, 0, yaw, false, false, gear);
+        expect(player.grounded).toBe(true);
+        expect(player.position.y - player.height).toBeCloseTo(height + movement.skin, 2);
+      }
+      player.update(STEP, 0, 1, yaw, true, false, gear);
+      expect(player.state).toBe('jumping');
+    }
+  });
+
+  it('holds the exposed edges of every Cedar Peak ledge on foot and on the frog', () => {
+    for (const ledge of ledges) {
+      const rim = terraceOutline(ledge, true);
+      for (const i of [2, 3, 4]) {
+        const [ax, az] = rim[i], [bx, bz] = rim[i + 1];
+        const length = Math.hypot(ax - bx, az - bz);
+        const x = (ax + bx) / 2 + (bz - az) / length * 0.115;
+        const z = (az + bz) / 2 - (bx - ax) / length * 0.115;
+        for (const gear of [null, 'frog'] as const) {
+          player.teleport(x, z, Math.atan2(az - bz, bx - ax), player.height + ledge.elevation + 0.65);
+          for (let tick = 0; tick < 68; tick++) player.update(STEP, 0, 0, 0, false, false, gear);
+          expect(player.grounded).toBe(true);
+          expect(player.position.y - player.height).toBeCloseTo(ledge.elevation + movement.skin, 2);
+          expect(Math.hypot(player.position.x - x, player.position.z - z)).toBeLessThan(0.01);
+        }
+      }
+    }
+  });
+
+  it.each(npcs)('returns to the ground while holding forward into $id during a jump', npc => {
+    const [x, z] = npc.at;
+    for (const [yaw, distance] of [[0, 1.4], [Math.PI / 2, 1.9], [Math.PI, 1.4], [0.68, 2.4]]) {
+      spawn(x - Math.sin(yaw) * distance, z + Math.cos(yaw) * distance);
+      step(0, 1, yaw, true);
+      expect(player.state).toBe('jumping');
+      for (let i = 0; i < 75; i++) {
+        step(0, 1, yaw);
+        if (player.grounded) expect(player.position.y - player.height).toBeLessThan(0.08);
+      }
+      expect(player.grounded).toBe(true);
+      expect(player.position.y - player.height).toBeCloseTo(movement.skin, 2);
+    }
+  });
+
   it.each(crossing)('brakes on the rim of $id but lets the player walk or jump off', stone => {
     const outline = stoneOutline(stone);
     for (const [i, [ax, az]] of outline.entries()) {
@@ -1025,8 +1086,7 @@ describe('world collision and platforming', () => {
 
   it('carries the kitten with a small stone through drowning, then brings it back with its ripple', () => {
     const room = new PhysicsWorld(), riverWorld = new World(room);
-    const kitten = new PlayerController(room, (dt, position, feet, grounded, drowning) =>
-      riverWorld.moveRiverStones(dt, position, feet, grounded, drowning));
+    const kitten = new PlayerController(room, riverWorld.moveRiverStones.bind(riverWorld));
     const stones = river.obstacles.filter(obstacle => obstacle.look === 'stone');
     const stone = stones[1];
     const model = riverWorld.scene.getObjectByName(stone.id)!;
@@ -1042,6 +1102,17 @@ describe('world collision and platforming', () => {
       for (let i = 0; i < 32 && !kitten.grounded; i++) advance();
       expect(kitten.grounded).toBe(true);
     };
+    // The stone and player must agree on support even with only the front paws aboard.
+    const [[ax, az], [bx, bz]] = stoneOutline(stone);
+    const length = Math.hypot(ax - bx, az - bz);
+    const x = stone.at[0] + (ax + bx) * stoneTopScale / 2 + (bz - az) / length * 0.11;
+    const z = stone.at[1] + (az + bz) * stoneTopScale / 2 - (bx - ax) / length * 0.11;
+    kitten.teleport(x, z, 0, kitten.height + stone.size[1] + 0.2);
+    for (let i = 0; i < 36; i++) advance();
+    expect(riverWorld.onSinkingStone).toBe(true);
+    expect(Math.hypot(kitten.position.x - x, kitten.position.z - z)).toBeLessThan(0.01);
+    expect(kitten.position.y - kitten.height - model.position.y).toBeCloseTo(stone.size[1] + movement.skin, 2);
+    riverWorld.reset();
     land();
     for (let i = 0; i < 48; i++) advance();
     expect(kitten.grounded).toBe(true);

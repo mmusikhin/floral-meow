@@ -392,17 +392,14 @@ export class World {
 
   get onSinkingStone() { return this.riddenStone !== undefined; }
 
-  moveRiverStones(dt: number, position: Vector3, feet: number, grounded: boolean, drowning: boolean) {
+  moveRiverStones(dt: number, support: Collider | undefined, drowning: boolean) {
     if (this.inside) return 0;
     let carried = 0;
-    const { x, z } = position;
     const drowningStone = drowning ? this.riddenStone : undefined;
     this.riddenStone = undefined;
     for (const stone of this.sinkingStones) {
       stone.previous = stone.level;
-      const near = Math.abs(x - stone.model.position.x) < 1.55 && Math.abs(z - stone.model.position.z) < 1.55;
-      const sinkingTogether = near && stone === drowningStone;
-      const aboard = sinkingTogether || near && grounded && !drowning && this.physics.edgeFooting(stone.collider, x, feet, z);
+      const aboard = stone === drowningStone || support === stone.collider;
       if (!aboard && stone.progress === 0) continue;
       stone.progress = Math.max(0, stone.progress + dt * (aboard ? 1 / stoneSinkDuration : -1 / stoneRiseDuration));
       // Below the surface, continue at the speed at which the top entered the water.

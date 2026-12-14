@@ -92,8 +92,7 @@ export class Game {
     const resources = new Resources();
     this.world = new World(physics, resources);
     if (playerModel) void this.avatar.useModel(resources, playerModel);
-    this.player = new PlayerController(physics, (dt, position, feet, grounded, drowning) =>
-      this.world.moveRiverStones(dt, position, feet, grounded, drowning));
+    this.player = new PlayerController(physics, this.world.moveRiverStones.bind(this.world));
     this.camera = new OrbitCamera(this.world.cameraObstacles);
     this.caveShadow.color.setHex(0x100d17);
     this.caveShadow.opacity = 0.82;
