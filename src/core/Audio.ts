@@ -63,7 +63,24 @@ export class Audio {
   private hidden = false;
   private unavailable = false;
 
-  constructor(private readonly settings: Settings) {}
+  // Only the dev server needs to retune one-shots that are already playing.
+  private readonly liveCues = import.meta.hot ? new Map<GainNode, CueName>() : undefined;
+
+  constructor(private readonly settings: Settings) {
+    if (import.meta.hot) {
+      import.meta.hot.accept('../content/audioMix', next => {
+        if (!next?.audioMix) return;
+        const previous = audioMix.music[this.theme];
+        Object.assign(audioMix, next.audioMix);
+        // Force a new mix even when the player hasn't moved since the edit.
+        this.riverLevel = this.forestLevel = this.windLevel = -1;
+        if (previous !== audioMix.music[this.theme]) this.mixMusic(true);
+        this.liveCues?.forEach((cue, gain) => {
+          gain.gain.setTargetAtTime(audioMix.effects[cue], gain.context.currentTime, 0.015);
+        });
+      });
+    }
+  }
 
   unlock() {
     if (this.unavailable) return;
@@ -184,7 +201,7 @@ export class Audio {
     return this.settings.music && !this.hidden && audioMix.music[this.theme] > 0 ? this.theme : undefined;
   }
 
-  private mixMusic() {
+  private mixMusic(retune = false) {
     const theme = this.wantedTheme, context = this.context;
     if (!context || !this.musicDuck) return;
     let track = theme && this.tracks.get(theme);
@@ -197,12 +214,12 @@ export class Audio {
     const active = this.activeTrack;
     if (active) {
       if (active === track && this.restartTheme !== theme) {
-        if (active.ramp?.to === 0) this.rampMusic(active, audioMix.music[active.theme], musicFadeIn);
+        if (retune || active.ramp?.to === 0) this.rampMusic(active, audioMix.music[active.theme], retune ? 0.08 : musicFadeIn);
         return;
       }
       if (active.pending) this.pauseMusic();
       else {
-        if (active.ramp?.to !== 0) this.rampMusic(active, 0, musicFadeOut);
+        if (active.ramp?.to !== 0) this.rampMusic(active, 0, retune && active.theme === this.theme ? 0.08 : musicFadeOut);
         return;
       }
     }
@@ -276,8 +293,8 @@ export class Audio {
 
   play(kind: CueName, strength = 1, pan = 0, stepRate = 1) {
     const context = this.context, bus = kind === 'collapse' ? this.rockfallFilter : this.cueFilter;
-    const level = strength * audioMix.effects[kind];
-    if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || level <= 0) return;
+    const volume = audioMix.effects[kind];
+    if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || strength * volume <= 0) return;
     // Keep UI confirmations during decoding, but never replay a stale hover or a legacy gift sound.
     if (kind === 'hint' && context.state !== 'running') return;
     if (!this.foley && (kind === 'ui' || kind === 'reward' || kind === 'quest' || kind === 'bouquet' || kind === 'meow')) {
@@ -291,12 +308,24 @@ export class Audio {
     const take = this.takes[kind] ?? 0;
     const [offset, duration] = clips[take % clips.length];
     let source: AudioBufferSourceNode | undefined, gain: GainNode | undefined, panner: StereoPannerNode | undefined;
-    const release = () => { source?.disconnect(); gain?.disconnect(); panner?.disconnect(); };
+    let trim: GainNode | undefined;
+    const release = () => {
+      if (trim) { this.liveCues?.delete(trim); trim.disconnect(); }
+      source?.disconnect(); gain?.disconnect(); panner?.disconnect();
+    };
     try {
       const now = context.currentTime;
       source = context.createBufferSource();
       gain = context.createGain();
       source.buffer = buffer;
+      // Separate editable volume from the attack/release envelope in development.
+      if (this.liveCues) {
+        trim = context.createGain();
+        trim.gain.value = volume;
+        this.liveCues.set(trim, kind);
+        source.connect(trim).connect(gain);
+      } else source.connect(gain);
+      const level = trim ? strength : strength * volume;
       const step = footsteps.has(kind);
       if (step) source.playbackRate.value = stepRate * (0.96 + (take % 5) * 0.02);
       // Smooth the cut points in the shared recording without blunting the cue.
@@ -307,7 +336,6 @@ export class Audio {
       gain.gain.linearRampToValueAtTime(level, now + attack);
       gain.gain.setValueAtTime(level, releaseAt);
       gain.gain.linearRampToValueAtTime(0, now + length);
-      source.connect(gain);
       if (pan && typeof context.createStereoPanner === 'function') {
         panner = context.createStereoPanner();
         panner.pan.value = Math.max(-1, Math.min(1, pan));
