@@ -93,14 +93,14 @@
     <use href="#bib"/>
     <g transform="rotate(4 64 66)">
       <path d="M16 62C13-9 114-9 112 62" fill="none" stroke-width="13"/>
-      <path d="M16 62C13-9 114-9 112 62" fill="none" stroke="#fff3e5" stroke-width="8"/>
+      <path d="M16 62C13-9 114-9 112 62" fill="none" stroke="#fff" stroke-width="8"/>
       <path d="M22 55L27 27Q29 20 47 34Q64 30 81 34Q101 17 102 32L106 55C123 88 93 100 64 100C30 100 8 84 22 55Z"/>
       <path d="M30 48L32 32L43 39M85 39L97 32L97 48" fill="#efb1a1" stroke="none"/>
       <path d="M59 34Q64 33 69 34Q68 48 64 57Q59 45 59 34M44 37Q50 34 52 37L56 52ZM76 37Q78 34 84 37L72 52Z" fill="#765245" stroke="none"/>
       <path d="M30 69C41 48 55 54 64 71C75 50 92 54 98 69C103 85 87 98 64 98C37 98 23 83 30 69" fill="#fbd9bb" stroke="none"/>
       <path d="M26 68L35 70M29 75L35 74M102 68L93 70M99 75L93 74" stroke="#89584b" stroke-width="3"/>
       <use href="#eyes" fill="#915343"/>
-      <g fill="url(#cream)">
+      <g fill="#fff">
         <ellipse cx="17" cy="67" rx="12" ry="20"/><ellipse cx="111" cy="67" rx="12" ry="20"/>
       </g>
       <use href="#daisy" x="30" y="35"/>

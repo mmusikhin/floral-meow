@@ -46,7 +46,7 @@ The recordings below were supplied for Floral Meow. The CC0 designation above do
 | Hint_Light.mp3 | hint-light.mp3 | `hint` on entering a control with a pointer |
 | email-notification-inbox-click.wav | quest-notification.wav | `quest` on acceptance and `bouquet` on the last required flower use one clip with separate levels |
 | Ting_Coins.wav | ting-coins.wav | `reward` when claiming a gift, with the first 60 ms of silence removed |
-| Meow.mp3 | meow.mp3 | `meow` on drowning, being eaten, falling out of the world or dropping from the summit. The summit uses a single softer playback at original speed, delayed by 650 ms only when the floor breaks. |
+| Meow.mp3 | meow.mp3 | `meow` on drowning, being eaten, falling out of the world or dropping from the summit. The summit uses a single softer playback at original speed, delayed by 650 ms only when the floor breaks. Petting the kitten in the main menu uses two thirds of the normal defeat volume. |
 | Preparation_Atack.mp3 | preparation.mp3 | `warning` when a snapflower winds up |
 | Teeth_Chattering.mp3 | teeth.mp3 | `snap` on a miss and `shield` on a block share a clip |
 | Сrunch.mp3 | crunch.mp3 | `bite` and `caveBite` share a clip when the kitten is caught |

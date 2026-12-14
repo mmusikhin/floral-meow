@@ -82,7 +82,8 @@ export class Game {
     this.hasSave = save.hasSave;
     this.audio = new Audio(this.settings);
     this.ui = new UI(root, action => this.action(action), (key, value) => this.setting(key, value),
-      index => { if (this.input.enabled) this.selectSlot(index, true); }, cue => this.audio.play(cue));
+      index => { if (this.input.enabled) this.selectSlot(index, true); },
+      cue => this.audio.play(cue, cue === 'meow' ? 1 / 1.5 : 1));
     this.input = new Input(this.ui.surface, code => this.handleShortcut(code),
       () => this.heldItem === 'sword' || this.heldItem === 'rod' && this.fishing.phase === 'bite');
     this.renderer = new WebGLRenderer({ canvas: this.ui.surface, antialias: this.settings.quality !== 'low', powerPreference: 'low-power' });
@@ -540,10 +541,7 @@ export class Game {
         }
         this.audio.play('reel');
         if (caught) this.audio.play('catchSplash');
-        else {
-          this.audio.play('miss', 0.75);
-          this.ui.toast('Reeled in too soon.');
-        }
+        else this.ui.toast('Reeled in too soon.');
         return 'Reeling in…';
       }
       const event = this.fishing.step(dt);
@@ -553,7 +551,6 @@ export class Game {
         this.ui.toast('A bite! Left-click now.');
       } else if (event === 'missed') {
         this.player.halt();
-        this.audio.play('miss');
         this.ui.toast('The fish slipped away.');
         return 'Reeling in…';
       }

@@ -55,7 +55,7 @@ export class Audio {
   private readonly sampleFile = this.fetchRecording('effects.mp3');
   private readonly foleyFile = this.fetchRecording('foley.mp3?v=' + foleyVersion);
   private readonly takes: Partial<Record<CueName, number>> = {};
-  private pendingCues?: Set<CueName> = new Set();
+  private pendingCues?: Map<CueName, number> = new Map();
   private riverLevel = -1;
   private forestLevel = -1;
   private windLevel = -1;
@@ -124,7 +124,7 @@ export class Audio {
     }).catch(() => undefined);
     void this.foleyFile.then(bytes => bytes && context.decodeAudioData(bytes)).then(buffer => {
       this.foley = buffer;
-      if (buffer) this.pendingCues?.forEach(kind => this.play(kind));
+      if (buffer) this.pendingCues?.forEach((strength, kind) => this.play(kind, strength));
     }).catch(() => undefined).finally(() => { this.pendingCues = undefined; });
   }
 
@@ -280,8 +280,8 @@ export class Audio {
     if (!context || !bus || !this.settings.effects || this.hidden || context.state === 'closed' || level <= 0) return;
     // Keep UI confirmations during decoding, but never replay a stale hover or a legacy gift sound.
     if (kind === 'hint' && context.state !== 'running') return;
-    if (!this.foley && (kind === 'ui' || kind === 'reward' || kind === 'quest' || kind === 'bouquet')) {
-      this.pendingCues?.add(kind);
+    if (!this.foley && (kind === 'ui' || kind === 'reward' || kind === 'quest' || kind === 'bouquet' || kind === 'meow')) {
+      this.pendingCues?.set(kind, strength);
       return;
     }
     const revised = this.foley && foleyClips[kind];

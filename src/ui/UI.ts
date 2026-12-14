@@ -80,10 +80,13 @@ export class UI {
 
   constructor(root: HTMLElement, private readonly action: (action: Action) => void,
     private readonly setting: (key: keyof Settings, value: boolean | number | string) => void,
-    selectSlot: (index: number) => void, controlSound: (kind: 'ui' | 'hint') => void) {
+    selectSlot: (index: number) => void, controlSound: (kind: 'ui' | 'hint' | 'meow') => void) {
     root.innerHTML = `
       <canvas id="view" aria-label="${TITLE}" tabindex="-1"></canvas>
       <video id="menu-backdrop" muted loop playsinline preload="none" poster="${menuPoster}" aria-hidden="true"></video>
+      <div id="menu-scene">
+        <button id="pet-kitten" type="button" tabindex="-1" aria-label="Pet the kitten"></button>
+      </div>
       <div class="vignette" aria-hidden="true"></div>
       <div id="collapse-shade" aria-hidden="true" hidden></div>
       <div id="hud">
@@ -138,7 +141,7 @@ export class UI {
         </div>
       </div>
       <div id="start">
-        <h1 class="brand"><img src="${wordmark}" width="900" height="768" alt="${TITLE}"></h1>
+        <h1 class="brand"><img src="${wordmark}" width="900" height="768" draggable="false" alt="${TITLE}"></h1>
         <div class="start-actions">
           <button class="primary" data-action="continueGame" type="button" hidden disabled>${text.continue}</button>
           <button class="primary" data-action="newGame" type="button">${text.newGame}</button>
@@ -152,6 +155,20 @@ export class UI {
     this.minimap = new Minimap(get<HTMLCanvasElement>('#map'));
     this.debug = get('#debug'); this.overlay = get('#hud'); this.start = get('#start'); this.modalRoot = get('#modal');
     this.backdrop = get<HTMLVideoElement>('#menu-backdrop');
+    const kitten = get('#pet-kitten');
+    const brand = get('.brand');
+    kitten.onclick = () => {
+      controlSound('meow');
+      this.floatHeart(kitten);
+    };
+    brand.onclick = () => this.pulse(brand.querySelector('img')!, 1.045);
+    root.addEventListener('pointermove', event => {
+      if (this.start.hidden || this.start.inert || this.reducedMotion.matches || event.pointerType === 'touch') return;
+      const yaw = (event.clientX / innerWidth - 0.5) * 9;
+      const pitch = (0.5 - event.clientY / innerHeight) * 7;
+      brand.style.transform = `perspective(850px) rotateX(${pitch}deg) rotateY(${yaw}deg)`;
+    });
+    root.addEventListener('pointerleave', () => brand.style.removeProperty('transform'));
     this.reducedMotion.addEventListener('change', () => this.updateMenuBackdrop());
     this.continueButton = get('#start [data-action="continueGame"]');
     this.newGameButton = get('#start [data-action="newGame"]');
@@ -177,7 +194,7 @@ export class UI {
       if (target && target !== hoverTarget(event.relatedTarget)) controlSound('hint');
     }, { capture: true });
     root.addEventListener('click', event => {
-      if (event.target instanceof Element && event.target.closest('button:enabled, input:enabled')) controlSound('ui');
+      if (event.target instanceof Element && event.target.closest('button:enabled:not(#pet-kitten), input:enabled')) controlSound('ui');
     }, { capture: true });
     root.addEventListener('focusin', event => {
       if (event.target instanceof HTMLElement && event.target.matches('button, input')) event.target.blur();
@@ -194,6 +211,26 @@ export class UI {
     this.overlay.classList.toggle('playing', value);
     this.updateMenuBackdrop();
     if (value) this.surface.focus({ preventScroll: true });
+  }
+  private floatHeart(kitten: HTMLElement) {
+    const heart = document.createElement('span');
+    heart.className = 'kitten-heart';
+    heart.setAttribute('aria-hidden', 'true');
+    const bounds = kitten.getBoundingClientRect();
+    const side = bounds.right > innerWidth - 68 ? -1 : Math.random() < 0.5 ? -1 : 1;
+    const angle = Math.random() * 1.9 - 1.15;
+    heart.style.left = (50 + side * 49 * Math.cos(angle)) + '%';
+    heart.style.top = (40 + 46 * Math.sin(angle)) + '%';
+    kitten.append(heart);
+    const drift = side * (26 + Math.random() * 30);
+    const frames = this.reducedMotion.matches ? [{ opacity: 1 }, { opacity: 0 }] : [
+      { transform: 'scale(.5)', opacity: 0 },
+      { transform: `translate(${drift * .2}px, -12px) scale(1.1)`, opacity: 1, offset: .18 },
+      { opacity: 1, offset: .56 },
+      { transform: `translate(${drift}px, -76px) rotate(${side * 15}deg) scale(.8)`, opacity: 0 },
+    ];
+    const flight = heart.animate(frames, { duration: 920, easing: 'ease-out' });
+    flight.onfinish = () => heart.remove();
   }
   private updateMenuBackdrop() {
     const video = this.backdrop;
@@ -217,10 +254,10 @@ export class UI {
     this.continueButton.disabled = !canContinue;
     this.newGameButton.className = canContinue ? 'ghost' : 'primary';
   }
-  private pulse(element: Element) {
+  private pulse(element: Element, scale = 1.13) {
     if (this.reducedMotion.matches) return;
     for (const animation of element.getAnimations()) animation.cancel();
-    element.animate([{ scale: '1' }, { scale: '1.13', offset: 0.38 }, { scale: '1' }], {
+    element.animate([{ scale: '1' }, { scale: String(scale), offset: 0.38 }, { scale: '1' }], {
       duration: 230, easing: 'ease-out',
     });
   }

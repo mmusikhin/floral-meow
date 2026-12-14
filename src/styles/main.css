@@ -37,15 +37,37 @@ body { margin: 0; overflow: hidden; }
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--pine);
   pointer-events: none;
 }
+/* Mirror the video's 1920 × 1080 cover crop for the petting area. */
+#menu-scene {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  width: max(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9;
+  pointer-events: none;
+}
+#menu-backdrop[hidden] + #menu-scene, #game:has(#start[inert]) #menu-scene { display: none; }
+#pet-kitten {
+  position: absolute; left: 64.5%; top: 34%; width: 16.5%; height: 35%;
+  transform: none; pointer-events: none; touch-action: manipulation;
+}
+#pet-kitten::before {
+  content: ''; position: absolute; inset: 0; pointer-events: auto;
+  clip-path: polygon(20% 5%, 53% 0, 83% 6%, 100% 32%, 98% 56%, 78% 62%, 75% 82%,
+    70% 83%, 68% 100%, 27% 100%, 25% 80%, 12% 72%, 16% 58%, 0 52%, 2% 28%);
+}
+.kitten-heart {
+  position: absolute; width: clamp(24px, 22%, 52px); aspect-ratio: 1; translate: -50% -50%;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ff7085' stroke='%23fff8da' stroke-width='2.5' d='M20 36C16 33 2 24 2 14C2 4 14 0 20 10C26 0 38 4 38 14C38 24 24 33 20 36Z'/%3E%3Cpath d='M8 14Q8 10 12 10' fill='none' stroke='white' stroke-linecap='round' stroke-width='3'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 2px 2px #80353766);
+}
 [hidden] { display: none !important; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 @media (any-pointer: fine) {
   #game { cursor: url('../art/cursor-paw.svg') 16 4, auto; }
-  #game :is(button:enabled,input:enabled,label:has(input:enabled)) {
+  #game :is(button:enabled,input:enabled,label:has(input:enabled),.brand img) {
     cursor: url('../art/cursor-point.svg') 16 4, pointer;
   }
-  #game :is(button:enabled,input:enabled,label:has(input:enabled)):active {
+  #game :is(button:enabled,input:enabled,label:has(input:enabled),.brand img):active {
     cursor: url('../art/cursor-press.svg') 16 4, pointer;
   }
   #game button:disabled { cursor: not-allowed; }
@@ -109,12 +131,14 @@ kbd {
   background: linear-gradient(90deg, #1a3e304d, transparent 62%), linear-gradient(0deg, #122e257d, transparent 43%);
 }
 #start {
+  pointer-events: none;
   position: absolute; top: 48%; left: clamp(28px, 6vw, 148px); translate: 0 -50%;
   width: min(41vw, 73vh, 585px); text-align: center; animation: sheet-in 340ms var(--lift) both;
 }
 #start[inert], #hud[inert] { opacity: 0; }
 #start, #hud { transition: opacity 125ms var(--lift); }
-.brand { display: grid; place-items: center; pointer-events: none; user-select: none; }
+.brand { display: grid; place-items: center; user-select: none; transition: transform 230ms var(--lift); }
+.brand img, .start-actions button { pointer-events: auto; }
 .brand img {
   display: block; width: 100%; height: auto; margin-block: -10% -3%;
   filter: drop-shadow(0 6px 6px #19322559); transform-origin: 48% 80%; animation: settle 480ms var(--spring);
@@ -130,14 +154,14 @@ kbd {
   background: #203e36; color: #fff6db; border-color: #f5e5bb;
   box-shadow: 0 3px #163027;
 }
-.start-actions .primary::after {
+.start-actions [data-action="newGame"].primary::after {
   content: ''; position: absolute; top: 50%; right: 20px; width: 9px; height: 9px;
   border: solid currentColor; border-width: 3px 3px 0 0; rotate: 45deg; translate: 0 -50%;
   transition: translate 175ms var(--spring);
 }
 @media (hover: hover) {
   .start-actions .primary:enabled:hover { background-color: #ffdd8f; }
-  .start-actions .primary:enabled:hover::after { translate: 4px -50%; }
+  .start-actions [data-action="newGame"].primary:enabled:hover::after { translate: 4px -50%; }
   .start-actions .ghost:enabled:hover { background-color: var(--binding); }
 }
 #shade { background: #294955; opacity: 0; }
@@ -151,6 +175,7 @@ kbd {
 @keyframes settle { from { scale: .88; rotate: -4deg; } }
 @media (max-aspect-ratio: 1/1) {
   #menu-backdrop { object-position: 75% center; }
+  #menu-scene { left: 75%; translate: -75% -50%; }
   #game:has(#start:not([hidden])) .vignette {
     background: linear-gradient(0deg, #122e25dc, #14332a63 32%, transparent 58%);
   }
@@ -170,6 +195,7 @@ kbd {
   .brand img { width: min(100%, 62vh); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .brand { transform: none !important; }
   #game *, #game *::before, #game *::after { animation: none !important; transition: none !important; }
   #game button:enabled:is(:hover, :active) { transform: none; }
 }

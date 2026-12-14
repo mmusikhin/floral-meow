@@ -34,5 +34,4 @@ export const soundClips = {
   reel: [[16.867656, 0.357344]],
   catchSplash: [[17.290000, 0.360312]],
   catchFish: [[17.715312, 0.660312]],
-  miss: [[18.440625, 0.089375]],
 } as const;

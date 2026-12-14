@@ -255,6 +255,7 @@ test('shows a startup screen and gives Finch distinct replies that lead to the s
 
 test('switches menu and game music and continues saved progress from the main menu', async ({ page }) => {
   await trackMusic(page);
+  await trackEffects(page);
   await denyPointerLock(page);
   await page.goto(url);
   const start = page.locator('#start');
@@ -270,7 +271,11 @@ test('switches menu and game music and continues saved progress from the main me
     return video.currentSrc;
   });
   await expect.poll(() => backdrop.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeLessThan(3);
-  await page.mouse.click(10, 10);
+  await page.mouse.click(775, 300);
+  await expect(page.locator('.kitten-heart')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.playedEffects.map(e => e.offset))).toContain(foleyClips.meow![0][0]);
+  await expect(page.locator('.kitten-heart')).toHaveCount(0);
+  await page.locator('.brand img').click();
   await expectTheme(page, 'main-menu');
   await begin(page);
   await expect(backdrop).toBeHidden();
@@ -291,6 +296,7 @@ test('switches menu and game music and continues saved progress from the main me
   await expect(backdrop).not.toHaveAttribute('src');
   await expect(backdrop).toHaveAttribute('poster', /menu-fishing.*\.webp$/);
   await expect(resume).toBeEnabled();
+  expect(await resume.evaluate(button => getComputedStyle(button, '::after').content)).toBe('none');
   const saved = await state(page);
   await newGame.click();
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -934,8 +940,11 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await expect(prompt).toContainText('Cast the line');
   await reel();
   await expect(prompt).toContainText('Wait for a bite');
+  await page.evaluate(() => { window.playedEffects = []; });
   await reel();
   await expect(prompt).toContainText('Reeling in');
+  await expectEffect(page, 'reel');
+  expect(await page.evaluate(() => window.playedEffects.filter(e => e.bank === 'effects'))).toEqual([]);
   await expect(prompt).toContainText('Cast the line');
   await expect(result).toBeHidden();
   expect((await state(page)).progress.fish).toEqual([]);
