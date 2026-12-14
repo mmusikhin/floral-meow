@@ -234,6 +234,16 @@ describe('save format compatibility', () => {
     expect(decodeSave(JSON.stringify({ version: SAVE_VERSION, progress })).progress).toEqual(progress);
   });
 
+  it('defaults to high graphics unless a valid quality is saved', () => {
+    const loadQuality = (quality?: string) =>
+      decodeSave(JSON.stringify({ version: SAVE_VERSION, settings: { quality } })).settings.quality;
+    expect(decodeSave(null).settings.quality).toBe('high');
+    expect(loadQuality()).toBe('high');
+    expect(loadQuality('invalid')).toBe('high');
+    expect(loadQuality('medium')).toBe('medium');
+    expect(loadQuality('low')).toBe('low');
+  });
+
   it('clamps saved volume and tolerates read and write failures from LocalStorage', () => {
     const save = decodeSave(JSON.stringify({ version: SAVE_VERSION, settings: { volume: -1, fxVolume: 4 } }));
     expect(save.settings).toMatchObject({ volume: 0, fxVolume: 1 });

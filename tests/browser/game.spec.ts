@@ -377,6 +377,7 @@ test('plays the river quest first, crosses both ways and opens Pip’s quest', a
   await denyPointerLock(page);
   await page.goto(url);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'High' })).toBeChecked();
   await page.getByRole('radio', { name: 'Low' }).check();
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await begin(page);
