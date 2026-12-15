@@ -1,6 +1,6 @@
 export const equipment = {
   sword: { name: 'Wooden Sword', description: 'Left-click to swing. A hit makes a snapflower curl up for 8 seconds.' },
-  shield: { name: 'Wooden Shield', description: 'Blocks bites from ahead and a little to your right while held. Turn toward the snapflower.' },
+  shield: { name: 'Wooden Shield', description: 'Hold the shield toward the snapflower to block bites from the front and slightly to the side.' },
   pogo: { name: 'Pogo Stick', description: 'Bounces as soon as you touch down. Travel faster with less control in the air.' },
   rod: { name: 'Fishing Rod', description: 'Left-click from the riverbank to cast. Click again when the float dips.' },
   frog: { name: 'Riding Frog', description: 'Ride the frog and press Space for a high jump. Land to jump again.' },

@@ -199,21 +199,21 @@ export const quests: readonly Quest[] = [
       intro: {
         line: 'The river ran so loudly last night that it sounded like it had something to tell me.',
         answers: [
-          { label: 'What did it say?', reply: 'Mostly splashing. But when the sun came up, the far bank was covered in little golden blooms.', followUp: [
-            { label: 'Do they grow here too?', reply: 'Only on the sunny bank. Our cedars keep this side in the shade.' },
-            { label: 'What are they for?', reply: 'I dry them between the pages of my journal. On gray days they still look like little bits of sun.' },
+          { label: 'What did it say?', reply: 'Mostly splashing. But at dawn I spotted four yellow flowers across the river. They looked like little suns!', followUp: [
+            { label: 'Where did you spot them?', reply: 'Two by the water and two farther up the path. Look on both sides of the trail.' },
+            { label: 'What will you do with them?', reply: 'I press flowers between the pages of my journal. On gray days I can open it and find a little sunshine.' },
           ] },
-          { label: 'Did it keep you awake?', reply: 'For a while. I watched the water until I could count a way across the stones.', followUp: [
+          { label: 'Did it keep you awake?', reply: 'For a while. I counted stepping stones instead of sheep. All twenty-two of them. Twice!', followUp: [
             { label: 'Are the little stones safe?', reply: 'Only for a moment. The smallest ones sink under your paws, so jump again as soon as you land.' },
-            { label: 'Where can I catch my breath?', reply: 'Look for the flat, pale circles on the riverbanks. I stop there every time I cross.' },
+            { label: 'Where can I catch my breath?', reply: 'The big stones stay put. You can rest on one and watch the river go by.' },
           ] },
         ],
       },
-      offer: 'See those stepping stones? Hop across the river and bring me four yellow flowers from the far bank.',
-      active: 'Aim for the flat tops of the stepping stones. There’s a safe resting spot on each bank.',
-      ready: 'You made it back! They look like little suns. May I have them?',
-      thanks: 'Thanks! Pip is farther along this bank. Follow the path to your right when you face the water.',
-      complete: 'Pip is east of here, along this same bank.',
+      offer: 'I’ve saved a page in my journal for the flowers across the river. Could you bring me four yellow ones?',
+      active: 'The little stones sink under your paws. Keep hopping until you reach a big one.',
+      ready: 'There they are, all four little suns! May I have them?',
+      thanks: 'Thank you! Pip’s garden is just along this bank. Face the river and take the path to your right.',
+      complete: 'Four little suns on one page. I think it’s my favorite in the whole journal.',
     },
   },
   {
@@ -228,13 +228,13 @@ export const quests: readonly Quest[] = [
             { label: 'Do they eat the other flowers?', reply: 'They leave the little blue ones alone. Maybe they like having neighbors after all.' },
             { label: 'Will you make new labels?', reply: 'I’ll paint pebbles this time. Let’s see how they like chewing those.' },
           ] },
-          { label: 'Was anything left?', reply: 'Just a bite mark. I think it left me a hint about walking through the glade.', followUp: [
-            { label: 'What did you notice?', reply: 'The bite was straight ahead. I’d keep an eye on the sides whenever a snapflower leans back.' },
-            { label: 'Have you been in there lately?', reply: 'I got to the second clearing yesterday. The snapflowers grow much closer together there.' },
+          { label: 'Was anything left?', reply: 'One soggy corner of a label. I did get a good look at how they bite, though.', followUp: [
+            { label: 'What did you notice?', reply: 'They turn to follow you at first. Once they lunge, they go straight ahead.' },
+            { label: 'Have you been to the glade lately?', reply: 'I got to the second clearing yesterday. The snapflowers grow much closer together there.' },
           ] },
         ],
       },
-      offer: 'I need ten blue flowers from the glade. They grow through both clearings. The big snapflowers crouch before they bite. Step sideways when you see the warning, then run past while they recover.',
+      offer: 'I’d love ten blue flowers for my garden. Search both clearings in Snapflower Glade. When a snapflower crouches, sidestep the orange patch and run past after it bites.',
       active: 'Lure a snapflower into biting, then slip past. You have three seconds while it recovers. If one catches you, you’ll drop the glade flowers and start again at the entrance.',
       ready: 'You’re back! Are those blue flowers for my garden?',
       thanks: 'Beautiful! Look for Hazel by Cedar Peak. Take the trail behind my garden and use your gift to climb the cliffs.',
@@ -249,21 +249,21 @@ export const quests: readonly Quest[] = [
       intro: {
         line: 'When the wind comes down from Cedar Peak, I can tell which flowers have opened.',
         answers: [
-          { label: 'What do they smell like?', reply: 'Warm stone and the strawberries that grow behind my house.', followUp: [
-            { label: 'Do you grow flowers too?', reply: 'I try. These pink ones seem happiest where the wind can reach them.' },
+          { label: 'What do they smell like?', reply: 'Warm stone and wild strawberries. That’s how I know the pink ones are in bloom.', followUp: [
+            { label: 'Could you grow them down here?', reply: 'I’ve tried. The pink ones seem happiest where the wind can reach them.' },
             { label: 'Is it warm up there?', reply: 'The sun warms the flat ledges first. I used to stop for lunch on the widest one.' },
           ] },
-          { label: 'Can you see them from here?', reply: 'Only a flicker of pink through the clouds. That’s when I know to look up.', followUp: [
-            { label: 'How do I find the trail?', reply: 'Watch for the pale ledges. The route doubles back, even when the next ledge looks directly overhead.' },
+          { label: 'Can you see them from here?', reply: 'The ledges hide them from down here. Luckily, I’ve got a good nose!', followUp: [
+            { label: 'Which way is the trail?', reply: 'Follow the path past me to the foot of the mountain. The climb doubles back a few times, so look to both sides.' },
             { label: 'What’s the view like?', reply: 'On a clear day the river looks like a blue ribbon and Pip’s garden is no bigger than a pawprint.' },
           ] },
         ],
       },
-      offer: 'Could you bring me five pink flowers from the peak? Equip Pip’s gift in slot 2. Start on the pale ledge by the trail and follow them around the north face. For the long gaps, jump from near the edge.',
-      active: 'Ride the frog and press Space at each ledge, or guide the pogo stick as it bounces. All five pink flowers grow at the summit.',
-      ready: 'You made it to the summit! May I have those pink flowers?',
-      thanks: 'You found your way out! First, choose something to wear.',
-      complete: 'I’ll look after the summit flowers you brought me.',
+      offer: 'Could you bring me five pink flowers from the summit? Equip Pip’s gift in slot 2 and follow the pale ledges up the mountain. For long jumps, take off near the edge.',
+      active: 'All five pink flowers grow at the summit. With the frog, press Space to jump. With the pogo stick, steer as you bounce.',
+      ready: 'Oh, pink flowers from Cedar Peak! Are they for me?',
+      thanks: 'Thank you for the flowers! Pick something you’d like to wear.',
+      complete: 'Now I can smell those lovely flowers even when the wind is still.',
     },
   },
 ];
