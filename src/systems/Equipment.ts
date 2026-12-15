@@ -9,7 +9,8 @@ function relativeAngle(x: number, z: number, facing: number, [tx, tz]: Point) {
 
 export function shieldBlocks(x: number, z: number, facing: number, attacker: Point) {
   const angle = relativeAngle(x, z, facing, attacker);
-  return angle >= -Math.PI / 4 && angle <= Math.PI * 0.38;
+  // The shield covers the flank of the carrying paw, up to a square side hit.
+  return angle >= -Math.PI / 4 && angle <= Math.PI / 2 + 1e-10;
 }
 
 export function shieldReach(facing: number, attackHeading: number) {

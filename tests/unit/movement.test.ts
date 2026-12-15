@@ -241,8 +241,13 @@ describe('world collision and platforming', () => {
     for (let i = 0; i < 72 && !bitten; i++) bitten = stepPlants(0);
     expect(bitten).toBe(true);
     world.resetPlants();
-    for (let i = 0; i < 72; i++) expect(stepPlants(Math.PI * 0.69)).toBe(false);
+    for (let i = 0; i < 72; i++) expect(stepPlants(Math.PI / 2)).toBe(false);
     expect(plant.phase).toBe('recover');
+    expect(plant.deflected).toBe(true);
+    world.resetPlants();
+    bitten = false;
+    for (let i = 0; i < 72 && !bitten; i++) bitten = stepPlants(Math.PI * 0.45);
+    expect(bitten).toBe(true);
     world.resetPlants();
     bitten = false;
     for (let i = 0; i < 72 && !bitten; i++) bitten = stepPlants(Math.PI * 1.31);
@@ -409,7 +414,7 @@ describe('world collision and platforming', () => {
         const grip = pogo.localToWorld(new Vector3(side * 0.29, 0.72, 0));
         bounds.setFromObject(paws[i * 2 + 1], true);
         expect(bounds.distanceToPoint(grip)).toBeLessThan(0.008);
-        const pedal = pogo.localToWorld(new Vector3(side * 0.18, 0.188, -0.035));
+        const pedal = pogo.localToWorld(new Vector3(side * 0.18, 0.188, 0));
         expect(bounds.setFromObject(paws[i * 2], true).min.y).toBeCloseTo(pedal.y, 2);
       }
     }

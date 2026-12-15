@@ -12,7 +12,7 @@ import { surfaces } from './Textures';
 function snapHead(open: boolean) {
   const vertices: number[] = [], colors: number[] = [], triangles: number[] = [];
   const color = new Color(), olive = new Color(0xa6ac65);
-  const gap = (z: number) => open ? 0.297 * MathUtils.clamp((z + 0.224) / 0.69, 0, 1) : 0;
+  const gap = (z: number) => (open ? 0.297 : 0.066) * MathUtils.clamp((z + 0.224) / 0.69, 0, 1);
   function join(count: number, reverse: boolean, fromPole: boolean, toPole: boolean) {
     const start = vertices.length / 3 - count;
     for (let i = 0; i < count; i++) {
@@ -55,17 +55,17 @@ function snapHead(open: boolean) {
     for (const index of teeth) {
       const arc = index * 0.247;
       const x = 0.494 * Math.sin(arc), z = 0.438 * Math.cos(arc);
-      const length = top ? 0.115 : open ? 0.106 : 0;
-      for (const [row, [t, width]] of [[-0.52, 0.029], [0.06, 0.055], [0.58, 0.041], [0.93, 0.018], [1, 0]].entries()) {
-        color.setHex(row < 2 ? 0xffc99e : 0xffdfb5);
-        const inset = top && !open ? 0.063 * MathUtils.smoothstep(t, -0.49, 0.69) : -0.016 * t * t;
+      // Shorter corner teeth fit the narrowing gap without touching the opposite lip.
+      const base = gap(z), root = 0.014;
+      const length = Math.min(top ? 0.115 : 0.106, 1.75 * base);
+      for (const [row, [t, width]] of [[-0.42, 0.026], [0.09, 0.046], [0.58, 0.036], [0.93, 0.016], [1, 0]].entries()) {
+        color.setHex(row === 0 ? 0xffc99e : 0xffe6c6);
+        const inset = -0.012 * t * t, slope = 1 - t;
         for (let i = 0; i < 10; i++) {
           const angle = i * Math.PI / 5;
           const depth = z + width * Math.cos(angle) + inset * Math.cos(arc);
-          const root = !open && !top ? 0.057 : 0.014;
-          const slope = Math.max(0, 1 - t);
           vertices.push(x + width * Math.sin(angle) + inset * Math.sin(arc),
-            sign * (gap(z) + (gap(depth) - gap(z)) * slope + root - t * length), depth);
+            sign * (base + (gap(depth) - base) * slope + root - t * length), depth);
           colors.push(color.r, color.g, color.b);
         }
         if (row > 0) join(10, !top, false, row === 4);

@@ -155,12 +155,12 @@ export class EquipmentVisual {
       this.hindLegs.push(leg);
     }
 
-    const pogo = joint(mounts, 'pogo', 0, 0, 0.36);
+    const pogo = joint(mounts, 'pogo', 0, 0, 0.325);
     part(pogo, 'cylinder', 0x888c78, 0, 0.375, 0, 0.037, 0.70, 0.037);
-    part(pogo, 'cylinder', 0xb0665a, 0, 0.72, 0, 0.038, 0.60, 0.038).rotation.z = Math.PI / 2;
+    part(pogo, 'cylinder', 0xb0665a, 0, 0.72, 0, 0.038, 0.46, 0.038).rotation.z = Math.PI / 2;
     for (const side of [-1, 1]) {
-      part(pogo, 'cylinder', 0x52584d, side * 0.29, 0.72, 0, 0.052, 0.11, 0.052).rotation.z = Math.PI / 2;
-      part(pogo, 'box', 0xa15c53, side * 0.18, pogoPedalTop - 0.026, -0.035, 0.293, 0.052, 0.26);
+      part(pogo, 'cylinder', 0x52584d, side * 0.255, 0.72, 0, 0.044, 0.138, 0.044).rotation.z = Math.PI / 2;
+      part(pogo, 'box', 0xa15c53, side * 0.18, pogoPedalTop - 0.026, 0, 0.293, 0.052, 0.26);
     }
     part(pogo, 'cylinder', 0x444f43, 0, 0.021, 0, 0.06, 0.043, 0.06);
     for (let i = 0; i < 4; i++) {
