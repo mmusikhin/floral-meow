@@ -67,6 +67,8 @@ export class UI {
   private readonly label: HTMLElement;
   private readonly pin: HTMLElement;
   private readonly shade: HTMLElement;
+  private fadeOpacity = -1;
+  private caveTransition = false;
   private readonly count: HTMLElement;
   private readonly objectiveMeter: HTMLProgressElement;
   private readonly blossoms: HTMLElement;
@@ -387,8 +389,14 @@ export class UI {
     if (active) this.collapseShade.style.opacity = String(strength);
   }
   fade(value: number, caveTransition = false) {
-    this.shade.classList.toggle('cave-transition', caveTransition);
-    this.shade.style.opacity = String(value);
+    if (this.caveTransition !== caveTransition) {
+      this.caveTransition = caveTransition;
+      this.shade.classList.toggle('cave-transition', caveTransition);
+    }
+    if (this.fadeOpacity !== value) {
+      this.fadeOpacity = value;
+      this.shade.style.opacity = String(value);
+    }
   }
   toast(message: string, duration = 2750) {
     window.clearTimeout(this.toastTimer);

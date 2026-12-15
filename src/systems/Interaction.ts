@@ -10,12 +10,14 @@ const targets: Target[] = [
 export function nearestTarget(x: number, z: number, feet: number, facing: number, questLog: QuestLog): Target | undefined {
   let best = Infinity, selected: Target | undefined;
   for (const target of targets) {
-    if (target.type === 'flower' && !questLog.canGather(target.data)) continue;
-    const elevation = target.type === 'flower' ? target.data.elevation ?? 0 : 0;
+    const flower = target.type === 'flower' ? target.data : undefined;
+    const elevation = flower?.elevation ?? 0;
     if (Math.abs(feet - elevation) > 0.35) continue;
     const dx = target.data.at[0] - x, dz = target.data.at[1] - z;
+    const reach = flower ? flower.reach ?? 1.36 : 2.12;
+    if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
     const distance = Math.hypot(dx, dz);
-    if (distance > (target.type === 'npc' ? 2.12 : target.data.reach ?? 1.36)) continue;
+    if (distance > reach || (flower && !questLog.canGather(flower))) continue;
     const alignment = distance > 0.001 ? (dx * Math.sin(facing) + dz * Math.cos(facing)) / distance : 1;
     const score = distance - alignment * 0.25;
     if (score < best) { best = score; selected = target; }

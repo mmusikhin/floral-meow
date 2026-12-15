@@ -3,6 +3,7 @@ import {
   LineBasicMaterial, LineSegments, MathUtils, Mesh, PlaneGeometry, Scene, Vector3,
 } from 'three';
 import { Cave } from './Cave';
+import { RegionGroup } from './RegionGroup';
 import { AnimalVisual } from './AnimalVisual';
 import { caveMouth } from '../content/cave';
 import type { CaveChallenge } from '../systems/CaveChallenge';
@@ -47,7 +48,7 @@ export class World {
   private readonly outdoorObstacles = new Set<Object3D>();
   private readonly caveObstacles = new Set<Object3D>();
   get cameraObstacles(): ReadonlySet<Object3D> { return this.inside ? this.caveObstacles : this.outdoorObstacles; }
-  private readonly root = new Group();
+  private readonly root = new RegionGroup();
   private readonly foliage: GroundCoverBatch[] = [];
   private readonly flowers: PlacedFlower[] = [];
   private readonly animals: AnimalVisual[] = [];
@@ -137,10 +138,12 @@ export class World {
     this.setStoneRipple = riverSurface(this.root, worldBounds[0], worldBounds[1]);
     for (const plant of this.plants) {
       this.physics.characterBody(...plant.at, 0.21, 0.96);
-      this.plantHeads.push(this.physics.characterHead(plant.at[0], 1.35, plant.at[1], 0.48));
+      this.plantHeads.push(this.physics.characterHead(plant.at[0], plant.pose.height, plant.at[1], 0.48));
     }
     this.root.add(...this.plantVisuals.map(model => model.root));
+    // Prime both sets of camera obstacles before the first camera sweep.
     this.scene.updateMatrixWorld(true);
+    this.cavern.root.visible = false;
   }
 
   groundBelow(position: Vector3, body: Collider) {
@@ -225,11 +228,13 @@ export class World {
   updatePlants(dt: number, position: Vector3, halfHeight: number, vulnerable: boolean, shieldFacing?: number,
     sound?: (kind: 'warning' | 'lunge' | 'snap' | 'shield', at: Point) => void) {
     let caught = false;
-    for (const [i, plant] of this.plants.entries()) {
+    for (let i = 0; i < this.plants.length; i++) {
+      const plant = this.plants[i];
       const phase = plant.phase;
-      const guard = shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)
+      const guard = phase === 'bite' && shieldFacing !== undefined && shieldBlocks(position.x, position.z, shieldFacing, plant.at)
         ? shieldReach(shieldFacing, plant.facing) : undefined;
       const bite = plant.step(dt, position.x, position.y - halfHeight, position.z, vulnerable && !caught, guard);
+      if (phase === 'idle' && plant.phase === 'idle') continue;
       if (phase !== plant.phase) {
         if (plant.phase === 'windup') sound?.('warning', plant.at);
         if (plant.phase === 'bite') sound?.('lunge', plant.at);

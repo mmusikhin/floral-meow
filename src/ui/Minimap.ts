@@ -15,6 +15,7 @@ export class Minimap {
   private readonly terrain = document.createElement('canvas');
   private readonly cavern = document.createElement('canvas');
   private readonly caveScale = 7;
+  private lastDraw?: { x: number; z: number; facing: number; markers?: readonly Marker[]; target?: Point };
   constructor(canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas 2D is unavailable.');
@@ -113,7 +114,20 @@ export class Minimap {
     }
   }
 
+  // Marker positions come from the world data. A plant can change type while the player stands still.
+  private needsDraw(x: number, z: number, facing: number, markers?: readonly Marker[], target?: Point) {
+    const last = this.lastDraw;
+    if (last && last.x === x && last.z === z && last.facing === facing && last.target === target) {
+      const previous = last.markers;
+      if (markers === previous || (markers && previous && markers.length === previous.length &&
+        markers.every((marker, i) => marker.at === previous[i].at && marker.type === previous[i].type))) return false;
+    }
+    this.lastDraw = { x, z, facing, markers, target };
+    return true;
+  }
+
   drawCave(x: number, z: number, facing: number) {
+    if (!this.needsDraw(x, z, facing)) return;
     const ctx = this.context, k = this.caveScale;
     ctx.fillStyle = '#394c53'; ctx.fillRect(0, 0, size, size);
     ctx.drawImage(this.cavern, (caveX - x) * k, half - (z - caveBackZ) * k);
@@ -137,7 +151,8 @@ export class Minimap {
     ctx.restore();
   }
 
-  draw(px: number, pz: number, facing: number, markers: Marker[], target: Point | undefined) {
+  draw(px: number, pz: number, facing: number, markers: readonly Marker[], target: Point | undefined) {
+    if (!this.needsDraw(px, pz, facing, markers, target)) return;
     const ctx = this.context;
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = meadow; ctx.fillRect(0, 0, size, size);

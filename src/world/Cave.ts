@@ -1,9 +1,10 @@
-import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial,
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, Object3D, PlaneGeometry, PointLight, Vector2 } from 'three';
 import { caveBackZ, caveCreatureHeight, caveCreatureRadius, caveCreatures, caveCrystals, caveEndDepth, caveFrontZ,
   caveOpeningWidth, caveOpeningX, caveOpeningZ, caveRoomHeight, caveWallX, caveX } from '../content/cave';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
 import type { CaveChallenge } from '../systems/CaveChallenge';
+import { RegionGroup } from './RegionGroup';
 import { CaveBloom } from './CaveBloom';
 import { CavePortal } from './CavePortal';
 import { cavePassageWalls } from './CavePassage';
@@ -135,7 +136,7 @@ function caveFloor(west: number, east: number, middle: number, length: number) {
 }
 
 export class Cave {
-  readonly root = new Group();
+  readonly root = new RegionGroup();
   readonly portal = new CavePortal();
   private readonly creatures: CaveBloom[] = [];
   private readonly mainCrystals = new InstancedMesh(crystalShape, crystalMaterials[1], caveCrystals.length);
@@ -148,7 +149,6 @@ export class Cave {
 
   constructor(physics: PhysicsWorld, cameraObstacles: Set<Object3D>) {
     this.root.name = 'hush-cave';
-    this.root.visible = false;
     const front = caveFrontZ, length = front - caveBackZ + 1.3, middle = (front + caveBackZ) / 2;
     const westFloor = caveOpeningX - 0.65, eastFloor = caveX + 6.75, wallHeight = caveRoomHeight + 0.14;
     physics.box((westFloor + eastFloor) / 2, -0.28, middle, eastFloor - westFloor, 0.56, length);

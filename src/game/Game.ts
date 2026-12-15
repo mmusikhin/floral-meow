@@ -61,6 +61,7 @@ export class Game {
   private readonly caveShadow = this.daylightShadow.clone();
   private readonly projected = new Vector3();
   private meeting?: NPC;
+  private questMarkers: Marker[] = [];
   private readonly settings: Settings;
   private log: QuestLog;
   private hasSave: boolean;
@@ -441,6 +442,7 @@ export class Game {
   }
 
   private startSummitFall(breaksFloor: boolean) {
+    this.questMarkers = [];
     this.summitFall = {
       elapsed: 0, y: this.player.position.y, speed: breaksFloor ? 1.65 : Math.max(0.66, -this.player.velocity.y),
       breaksFloor, timing: breaksFloor ? collapseTiming : repeatFallTiming,
@@ -782,6 +784,7 @@ export class Game {
   private refreshHud() {
     this.syncInventory();
     this.meeting = undefined;
+    this.questMarkers = [];
     const quest = this.log.current;
     if (this.insideCave) this.ui.setObjective(text.caveObjective);
     else if (this.log.pendingReward >= 0) this.ui.setObjective('Choose your gift');
@@ -790,7 +793,14 @@ export class Game {
       const state = this.log.state(quest);
       const npc = npcs.find(npc => npc.id === (state === 'ready' ? quest.receiver : quest.giver));
       const task = { animal: npc?.animal, title: quest.name };
-      if (state === 'ready' || state === 'available') this.meeting = npc;
+      if (state === 'active') {
+        for (const flower of flowers) {
+          if (this.log.canGather(flower)) this.questMarkers.push({ at: flower.at, type: flower.kind });
+        }
+      } else if (npc && (state === 'ready' || state === 'available')) {
+        this.meeting = npc;
+        this.questMarkers.push({ at: npc.at, type: 'npc' });
+      }
       if (state === 'available') this.ui.setObjective(text.speak(npc?.name ?? ''), task);
       else this.ui.setObjective(state === 'ready' ? text.return(npc?.name ?? '') : quest.description, {
         ...task,
@@ -807,15 +817,12 @@ export class Game {
       this.ui.setZone('Hush Cave');
       return;
     }
-    const quest = this.summitFall ? undefined : this.log.current;
-    const state = quest && this.log.state(quest);
-    const visible = state === 'active' ? flowers.filter(flower => this.log.canGather(flower)) : [];
-    const npc = quest && this.meeting;
-    const target = state === 'active' ? nearestPoint(visible, x, z)?.at : npc?.at;
-    const markers: Marker[] = visible.length ? visible.map(flower => ({ at: flower.at, type: flower.kind }))
-      : npc ? [{ at: npc.at, type: 'npc' as const }] : [];
+    const target = nearestPoint(this.questMarkers, x, z)?.at;
+    let markers = this.questMarkers;
     for (const plant of this.world.plants) {
-      if (distance(x, z, plant.at) < 15) markers.push({ at: plant.at, type: plant.phase === 'recover' || plant.phase === 'stunned' ? 'spent' : 'danger' });
+      if (distance(x, z, plant.at) >= 15) continue;
+      if (markers === this.questMarkers) markers = markers.slice();
+      markers.push({ at: plant.at, type: plant.phase === 'recover' || plant.phase === 'stunned' ? 'spent' : 'danger' });
     }
     this.ui.minimap.draw(x, z, this.player.facing, markers, target);
     this.ui.setZone(this.world.zoneName(x, z));
@@ -937,7 +944,7 @@ export class Game {
       checkpoint: (id: string) => {
         if (this.summitFall || !checkpoints.some(entry => entry.id === id)
           || id === caveEntry.id && this.log.progress.expedition === 'sealed') return false;
-        this.teleport(id); return true;
+        this.teleport(id); this.refreshHud(); return true;
       },
       clearSave: () => { if (this.ui.modal !== 'reward') this.reset(); },
       colliders: (visible: boolean) => this.world.setDebug(visible),
