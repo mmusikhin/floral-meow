@@ -11,7 +11,7 @@ import { cedarPeak } from './Mountain';
 import { clearsCedarPeak } from '../content/mountain';
 import type { Collider } from '@dimforge/rapier3d-compat';
 import type { Object3D, PerspectiveCamera, WebGLRenderer } from 'three';
-import { contains, glade, hungryPlants, mountain, pipGarden, river, water, worldBounds, zones } from '../content/world';
+import { contains, glade, hungryPlants, mountain, pipGarden, river, sinkingStoneCount, water, worldBounds, zones } from '../content/world';
 import type { Obstacle, Point } from '../content/types';
 import type { Resources } from '../core/Resources';
 import type { PhysicsWorld } from '../core/PhysicsWorld';
@@ -41,7 +41,7 @@ type PlacedFlower = { id: string; root: Group; picked: number | null; elevation:
 type SinkingStone = { model: Group; collider: Collider; depthToWater: number; height: number; level: number; previous: number; progress: number };
 const riverStones = river.obstacles.filter(stone => stone.look === 'stone');
 const sinksBySize = new Set(riverStones.map(stone => ({ id: stone.id, area: stoneFootprintArea(stone) }))
-  .sort((a, b) => a.area - b.area).slice(0, 11).map(stone => stone.id));
+  .sort((a, b) => a.area - b.area).slice(0, sinkingStoneCount).map(stone => stone.id));
 
 export class World {
   readonly scene = new Scene();

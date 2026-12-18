@@ -41,29 +41,20 @@ export const hungryPlants = [
 ] as const satisfies readonly SnapflowerSeed[];
 
 const stones = [
-  { at: [0, -29.25], size: [1.66, 0.28, 1.16], shape: 'shelf', angle: -0.19 },
-  { at: [-2.04, -29.51], size: [1, 0.36, 1.12], shape: 'oval', angle: 0.42 },
-  { at: [-4.82, -30.55], size: [2, 0.38, 1.64], shape: 'wedge', angle: -0.12 },
-  { at: [-7.38, -31.78], size: [0.92, 0.38, 1.05], shape: 'crag', angle: 0.37 },
-  { at: [-8.22, -33.68], size: [1.94, 0.34, 1.88], shape: 'oval', angle: -0.51 },
-  { at: [-7.12, -36.41], size: [1.28, 0.35, 1.04], shape: 'wedge', angle: -0.43 },
-  { at: [-4.49, -37.02], size: [1.9, 0.41, 1.42], shape: 'shelf', angle: 0.23 },
-  { at: [-1.47, -37.47], size: [1.12, 0.41, 1.06], shape: 'crag', angle: 0.56 },
-  { at: [0.75, -37.82], size: [1.82, 0.35, 2.53], shape: 'wedge', angle: 0.19 },
-  { at: [3.79, -38.33], size: [2.72, 0.47, 1.12], shape: 'shelf', angle: -0.94 },
-  { at: [5.76, -39.22], size: [1.02, 0.42, 1.31], shape: 'oval', angle: 0.32 },
-  { at: [8.15, -40.93], size: [1.77, 0.44, 1.68], shape: 'wedge', angle: 0.3 },
-  { at: [8.19, -42.94], size: [1.28, 0.5, 1.98], shape: 'crag', angle: 0.16 },
-  { at: [7.01, -45.78], size: [1.98, 0.37, 1.43], shape: 'oval', angle: -0.33 },
-  { at: [4.61, -47.48], size: [1.29, 0.35, 1.02], shape: 'crag', angle: -0.51 },
-  { at: [2.65, -48.10], size: [2.16, 0.37, 1.75], shape: 'wedge', angle: 0.12 },
-  { at: [-0.21, -48.70], size: [1.2, 0.37, 1.12], shape: 'oval', angle: -0.28 },
-  { at: [-2.95, -49.90], size: [2.31, 0.37, 1.86], shape: 'shelf', angle: 0.41 },
-  { at: [-4.40, -52.28], size: [1.27, 0.49, 1.29], shape: 'crag', angle: 0.46 },
-  { at: [-4.18, -55.15], size: [1.84, 0.34, 1.75], shape: 'wedge', angle: -0.61 },
-  { at: [-1.99, -57.15], size: [1.03, 0.34, 1.3], shape: 'oval', angle: -0.34 },
-  { at: [0, -58.36], size: [1.94, 0.28, 1.32], shape: 'shelf', angle: 0.14 },
+  { at: [0, -29.25], size: [2.12, 0.28, 1.48], shape: 'shelf', angle: -0.19 },
+  { at: [-0.17, -31.86], size: [1.50, 0.36, 1.35], shape: 'oval', angle: 0.42 },
+  { at: [-0.4, -34.51], size: [2.26, 0.38, 1.72], shape: 'wedge', angle: -0.12 },
+  { at: [-0.28, -37.21], size: [2.1, 0.34, 1.68], shape: 'oval', angle: -0.51 },
+  { at: [0.06, -39.78], size: [1.45, 0.35, 1.33], shape: 'crag', angle: -0.43 },
+  { at: [0.38, -42.42], size: [2.28, 0.41, 1.54], shape: 'shelf', angle: 0.23 },
+  { at: [0.45, -45.1], size: [2.12, 0.37, 1.76], shape: 'wedge', angle: 0.19 },
+  { at: [0.21, -47.73], size: [1.5, 0.37, 1.35], shape: 'oval', angle: -0.28 },
+  { at: [-0.18, -50.33], size: [2.16, 0.35, 1.68], shape: 'crag', angle: -0.33 },
+  { at: [-0.34, -53.06], size: [2.72, 0.47, 1.12], shape: 'shelf', angle: -0.94 },
+  { at: [-0.12, -55.76], size: [1.46, 0.36, 1.34], shape: 'crag', angle: 0.46 },
+  { at: [0, -58.36], size: [2.12, 0.28, 1.52], shape: 'shelf', angle: 0.14 },
 ] as const satisfies readonly Pick<StoneObstacle, 'at' | 'size' | 'shape' | 'angle'>[];
+export const sinkingStoneCount = 4;
 
 export const river: Zone = {
   id: 'river', name: 'Willow Run', bounds: worldBounds,
@@ -203,7 +194,7 @@ export const quests: readonly Quest[] = [
             { label: 'Where did you spot them?', reply: 'Two by the water and two farther up the path. Look on both sides of the trail.' },
             { label: 'What will you do with them?', reply: 'I press flowers between the pages of my journal. On gray days I can open it and find a little sunshine.' },
           ] },
-          { label: 'Did it keep you awake?', reply: 'For a while. I counted stepping stones instead of sheep. All twenty-two of them. Twice!', followUp: [
+          { label: 'Did it keep you awake?', reply: 'For a while. I counted stepping stones instead of sheep. All twelve of them. Twice!', followUp: [
             { label: 'Are the little stones safe?', reply: 'Only for a moment. The smallest ones sink under your paws, so jump again as soon as you land.' },
             { label: 'Where can I catch my breath?', reply: 'The big stones stay put. You can rest on one and watch the river go by.' },
           ] },

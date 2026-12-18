@@ -1030,7 +1030,7 @@ test('animates an empty retrieve and reveals the caught fish before returning to
   await page.keyboard.press('b');
   await page.keyboard.press('1');
   await moveTo(page, [0, water.south + 0.72], 'walk', 0.22);
-  // Cross the two sinking rocks to fish from the first stable one.
+  // Cross the first sinking rock to fish from the next stable one.
   await crossStones(page, river.obstacles.slice(0, 3).map(stone => stone.at));
   await page.keyboard.press('3');
   await expect(prompt).toContainText('Cast the line');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { caveCreatures, caveCrystals, caveEntry, caveExit, caveOpeningX, caveOpeningZ, forestOpening, forestOutward, forestPosition } from '../../src/content/cave';
 import { fish } from '../../src/content/fish';
-import { water } from '../../src/content/world';
+import { river, water } from '../../src/content/world';
 import { summit } from '../../src/content/mountain';
 import { mountainWind, riverAmbience } from '../../src/core/Audio';
 import { CaveChallenge } from '../../src/systems/CaveChallenge';
@@ -30,10 +30,12 @@ it('brings in mountain wind progressively and reaches full level at the summit',
 });
 
 it('aims a cast along the kitten’s heading on stones and from the bank', () => {
-  expect(findCastTarget([0.75, -37.82], 0)).toEqual([0.75, -35.42]);
-  const opposite = findCastTarget([0.75, -37.82], Math.PI)!;
-  expect(opposite[0]).toBeCloseTo(0.75);
-  expect(opposite[1]).toBeCloseTo(-40.22);
+  const stone = river.obstacles.find(entry => entry.id === 'stone-3')!.at;
+  for (const side of [-1, 1]) {
+    const cast = findCastTarget(stone, side * Math.PI / 2)!;
+    expect(cast[0]).toBeCloseTo(stone[0] + side * 2.4);
+    expect(cast[1]).toBeCloseTo(stone[1]);
+  }
 
   const bank = [22, -26] as const;
   const facing = Math.PI - Math.atan(0.4);

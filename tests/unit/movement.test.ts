@@ -750,7 +750,8 @@ describe('world collision and platforming', () => {
       expect(player.position.y - player.height).toBeLessThan(y - 0.18);
       expect(player.position.x).toBeGreaterThan(x);
     }
-    spawn(3.267, -38.224, 0.47);
+    const shelf = river.obstacles.find(obstacle => obstacle.id === 'stone-10')!;
+    spawn(shelf.at[0] - 0.523, shelf.at[1] + 0.106, shelf.size[1]);
     expect(player.grounded).toBe(true);
     expect(player.position.y - player.height).toBeCloseTo(0.47, 1);
 
@@ -789,7 +790,7 @@ describe('world collision and platforming', () => {
   it('lands a short jump with only the front paws over the lip of a stone or a mountain shelf', () => {
     const shelf = ledges[0], inward = Math.PI + shelf.angle!;
     for (const [target, height, dx, dz, range, hold, gear] of [
-      [crossing[0].at, crossing[0].size[1], 0, -1, 2.64, 30, null],
+      [crossing[0].at, crossing[0].size[1], 0, -1, 2.79, 30, null],
       [shelf.at, shelf.elevation, Math.sin(inward), Math.cos(inward), 4.19, 41, 'frog'],
     ] as const) {
       const yaw = Math.atan2(dx, -dz);
@@ -1061,16 +1062,14 @@ describe('world collision and platforming', () => {
   it('lands on each stone in both directions without touching water', () => {
     const stones = river.obstacles.filter(entry => entry.look === 'stone');
     expect(water.south - water.north).toBeCloseTo(33.4);
-    expect(stones).toHaveLength(22);
+    expect(stones).toHaveLength(12);
     expect(new Set(stones.flatMap(stone => stone.look === 'stone' ? [stone.shape] : [])).size).toBe(4);
-    const xValues = stones.map(stone => stone.at[0]);
-    expect(Math.max(...xValues) - Math.min(...xValues)).toBeGreaterThan(14);
+    expect(stones.every(stone => Math.abs(stone.at[0]) <= 0.5)).toBe(true);
     const gaps = stones.slice(1).map(({ at }, i) => Math.hypot(at[0] - stones[i].at[0], at[1] - stones[i].at[1]));
-    expect(Math.min(...gaps)).toBeLessThan(2.15);
-    expect(Math.max(...gaps)).toBeGreaterThan(3.0);
-    expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(1);
+    expect(Math.min(...gaps)).toBeGreaterThan(2.5);
+    expect(Math.max(...gaps)).toBeLessThan(2.75);
     const widths = stones.map(stone => stone.size[0]);
-    expect(Math.min(...widths)).toBeLessThan(1);
+    expect(Math.min(...widths)).toBeGreaterThan(1.4);
     expect(Math.max(...widths)).toBeGreaterThan(2.6);
     function jumpTo(x: number, z: number) {
       for (let tick = 0; tick < 67; tick++) {
@@ -1083,9 +1082,10 @@ describe('world collision and platforming', () => {
       expect(Math.hypot(x - player.position.x, z - player.position.z)).toBeLessThan(0.53);
     }
     spawn(0, water.south + 0.72);
-    for (const { at } of stones) jumpTo(...at);
+    // The slight bends leave a straight route from the centre of either bank.
+    for (const { at } of stones) jumpTo(0, at[1]);
     jumpTo(0, water.north - 0.8);
-    for (const { at } of [...stones].reverse()) jumpTo(...at);
+    for (const { at } of [...stones].reverse()) jumpTo(0, at[1]);
     jumpTo(0, water.south + 0.85);
   });
 
@@ -1176,7 +1176,8 @@ describe('world collision and platforming', () => {
         return sum + x * nextZ - z * nextX;
       }, 0));
     };
-    const moving = new Set([...stones].sort((a, b) => area(a) - area(b)).slice(0, 11).map(entry => entry.id));
+    const moving = new Set([...stones].sort((a, b) => area(a) - area(b)).slice(0, 4).map(entry => entry.id));
+    expect(stones.filter(entry => moving.has(entry.id)).map(entry => entry.id)).toEqual(['stone-2', 'stone-5', 'stone-8', 'stone-11']);
     for (const entry of stones) {
       const mesh = riverWorld.scene.getObjectByName(entry.id)!;
       kitten.teleport(entry.at[0], entry.at[1], 0, kitten.height + entry.size[1] + 0.12);
@@ -1188,8 +1189,9 @@ describe('world collision and platforming', () => {
   it('keeps its footing when movement stops at the first landing on the raised shelf', () => {
     const shelf = river.obstacles.find(obstacle => obstacle.id === 'stone-10')!;
     const [x, z] = shelf.at;
-    for (const [startX, startZ] of [[0.584, -37.8], [0.647, -37.808]]) {
-      spawn(startX, startZ, 0.35);
+    const approach = crossing[8];
+    for (const offset of [0.166, 0.103]) {
+      spawn(approach.at[0], approach.at[1] + offset, approach.size[1]);
       let airborne = false;
       for (let tick = 0; tick < 67; tick++) {
         step(0, 1, Math.atan2(x - player.position.x, player.position.z - z), tick === 0);
