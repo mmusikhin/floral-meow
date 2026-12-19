@@ -1,7 +1,7 @@
 #modal.book { background: radial-gradient(ellipse at 50% 46%, #152b2969, #112621d9); }
 .fish-book {
   position: relative; width: min(870px, 100%); height: min(630px, 100%); color: #523823;
-  background: url('../art/river-journal.svg') center / 100% 100% no-repeat;
+  background: url('../art/river-journal.svg?inline') center / 100% 100% no-repeat;
   filter: drop-shadow(0 16px 16px #111f1dc9); animation: journal-open 280ms var(--lift) both;
 }
 .book-spread {

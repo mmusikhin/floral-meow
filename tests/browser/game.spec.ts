@@ -590,6 +590,7 @@ test('returns mouse control when closing the fish journal with the keyboard', as
   await expect.poll(locked).toBe('view');
   await page.keyboard.press('b');
   await expect(book).toBeVisible();
+  await expect(book).toHaveCSS('background-image', /^url\(["']?data:image\/svg\+xml/);
   for (const leaf of await book.locator('.fish-page').all()) {
     await expect(leaf.locator('.fish-slot')).toHaveCount(6);
     await expect(leaf).toHaveCSS('grid-template-rows', /^([\d.]+px ){2}[\d.]+px$/);
