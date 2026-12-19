@@ -925,6 +925,17 @@ test('survives the summit collapse and cave, chooses Hazel’s accessory, and ca
 });
 
 test('fades out before the second drop through the summit opening and fades back in underground', async ({ page }) => {
+  await trackMusic(page);
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.endsWith('/cave-theme.mp3')) {
+        HTMLMediaElement.prototype.play = play;
+        return Promise.reject(new DOMException('Gesture required', 'NotAllowedError'));
+      }
+      return play.call(this);
+    };
+  });
   const progress: Progress = {
     ...fresh(), active: 'pink-flowers', completed: ['yellow-flowers', 'blue-flowers'],
     checkpoint: summitRest.id, collected: flowers.map(flower => flower.id), inventory: { yellow: 0, blue: 0, pink: 5 },
@@ -955,6 +966,8 @@ test('fades out before the second drop through the summit opening and fades back
   expect(samples.filter(sample => !sample.cave && partial(sample)).length).toBeGreaterThan(1);
   expect(samples.some(sample => !sample.cave && sample.opacity === 1)).toBe(true);
   expect(samples.filter(sample => sample.cave && partial(sample)).length).toBeGreaterThan(1);
+  await page.keyboard.press('Shift');
+  await expectTheme(page, 'cave');
 });
 
 test('animates an empty retrieve and reveals the caught fish before returning to play', async ({ page }) => {
@@ -1206,6 +1219,8 @@ test('plays one sound per UI interaction and keeps only direct game shortcuts', 
 });
 
 test('continues inside Hush Cave when a migrated save already has all five flowers', async ({ page }) => {
+  await trackMusic(page);
+  await page.route('**/audio/cave-theme.mp3', route => route.abort('failed'), { times: 1 });
   const progress = { ...fresh(), completed: quests.map(quest => quest.id), checkpoint: mountainEntry.id,
     collected: flowers.map(flower => flower.id), rewards: ['shield', 'frog'] };
   await page.addInitScript(({ key, save }) => localStorage.setItem(key, save), {
@@ -1220,6 +1235,7 @@ test('continues inside Hush Cave when a migrated save already has all five flowe
   expect(resumed.progress.expedition).toBe('trapped');
   expect(resumed.progress.checkpoint).toBe('cave-entry');
   expect(resumed.progress.inventory.pink).toBe(5);
+  await expectTheme(page, 'cave');
 });
 
 test('shows a retry screen when WebGL throws during the first rendered frame', async ({ page }) => {

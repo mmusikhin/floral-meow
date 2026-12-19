@@ -42,6 +42,9 @@ export class Audio {
   private theme: Theme = 'menu';
   private restartTheme?: Theme;
   private activeTrack?: MusicTrack;
+  private musicRetries = 0;
+  private musicRetryAt = 0;
+  private awaitingGesture = false;
   private effects?: GainNode;
   private cueFilter?: BiquadFilterNode;
   private rockfallFilter?: BiquadFilterNode;
@@ -89,6 +92,10 @@ export class Audio {
       this.apply();
       if (this.context!.state !== 'running') void this.context!.resume().catch(() => undefined);
     } catch { this.unavailable = true; }
+  }
+
+  get needsGesture() {
+    return this.awaitingGesture || this.context?.state === 'suspended';
   }
 
   private setup(context: AudioContext) {
@@ -151,8 +158,10 @@ export class Audio {
     element.loop = true;
     gain.gain.value = 0;
     context.createMediaElementSource(element).connect(gain).connect(output);
+    const track = { theme, element, gain };
+    element.addEventListener('error', () => this.musicFailed(track));
     element.src = asset(musicFiles[theme]);
-    return { theme, element, gain };
+    return track;
   }
 
   private async fetchRecording(name: string) {
@@ -191,6 +200,8 @@ export class Audio {
   setTheme(theme: Theme, restart = false) {
     if (this.theme === theme && !restart) return;
     this.theme = theme;
+    this.musicRetries = this.musicRetryAt = 0;
+    this.awaitingGesture = false;
     this.restartTheme = restart ? theme : undefined;
     const track = this.tracks.get(theme);
     if (track && track !== this.activeTrack) track.element.currentTime = 0;
@@ -225,6 +236,10 @@ export class Audio {
     }
 
     if (!track) return;
+    this.musicRetryAt = 0;
+    this.awaitingGesture = false;
+    // A failed preload leaves the element unusable until its source is reloaded.
+    if (track.element.error) track.element.load();
     if (this.restartTheme === theme) {
       track.element.currentTime = 0;
       this.restartTheme = undefined;
@@ -235,8 +250,24 @@ export class Audio {
     void pending.then(() => {
       if (track.pending !== pending) return;
       track.pending = undefined;
+      this.musicRetries = 0;
       this.rampMusic(track, audioMix.music[track.theme], musicFadeIn);
-    }, () => { if (track.pending === pending) this.pauseMusic(); });
+    }, error => {
+      if (track.pending === pending) this.musicFailed(track, error?.name === 'NotAllowedError');
+    });
+  }
+
+  private musicFailed(track: MusicTrack, needsGesture = false) {
+    // Both play() and the media error event can report the same failure.
+    if (this.activeTrack !== track) return;
+    this.pauseMusic();
+    if (this.wantedTheme !== track.theme) {
+      this.mixMusic();
+    } else if (needsGesture) {
+      this.awaitingGesture = true;
+    } else if (this.musicRetries < 2) {
+      this.musicRetryAt = this.context!.currentTime + (this.musicRetries++ === 0 ? 0.3 : 1.5);
+    }
   }
 
   private rampMusic(track: MusicTrack, to: number, duration: number) {
@@ -283,6 +314,10 @@ export class Audio {
     if (Math.abs(wind - this.windLevel) > 0.005 || wind === 0 && this.windLevel > 0) {
       this.windLevel = wind;
       this.wind.gain.setTargetAtTime(wind * audioMix.ambience.wind, now, 0.28);
+    }
+    if (this.musicRetryAt && now >= this.musicRetryAt) {
+      this.musicRetryAt = 0;
+      this.mixMusic();
     }
     const ramp = this.activeTrack?.ramp;
     if (ramp?.to === 0 && now >= ramp.end) {

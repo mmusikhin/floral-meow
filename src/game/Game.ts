@@ -135,9 +135,11 @@ export class Game {
     });
     this.configureDebug();
     this.loop.start();
-    const unlockMenuMusic = () => { if (!this.started && !this.failed) this.audio.unlock(); };
-    window.addEventListener('pointerdown', unlockMenuMusic);
-    window.addEventListener('keydown', unlockMenuMusic);
+    const unlockMusic = () => {
+      if (!this.failed && (!this.started || this.audio.needsGesture)) this.audio.unlock();
+    };
+    window.addEventListener('pointerdown', unlockMusic);
+    window.addEventListener('keydown', unlockMusic);
     this.audio.unlock();
   }
 
